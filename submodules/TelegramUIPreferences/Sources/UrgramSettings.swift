@@ -61,20 +61,20 @@ private func urgramDecodeArgbField(_ container: KeyedDecodingContainer<StringCod
     // Each attempt is individually non-fatal: an Int32 read of a legacy
     // unsigned JSON number throws (out of range), and that must not skip
     // the UInt32 attempt.
-    if let value = try? container.decodeIfPresent(Int32.self, forKey: key), let value = value {
+    if let value = try? container.decodeIfPresent(Int32.self, forKey: key) {
         return value
     }
-    if let legacyValue = try? container.decodeIfPresent(UInt32.self, forKey: key), let legacyValue = legacyValue {
+    if let legacyValue = try? container.decodeIfPresent(UInt32.self, forKey: key) {
         return Int32(bitPattern: legacyValue)
     }
     return nil
 }
 
 private func urgramDecodeArgbArrayField(_ container: KeyedDecodingContainer<StringCodingKey>, _ key: StringCodingKey) -> [Int32]? {
-    if let values = try? container.decodeIfPresent([Int32].self, forKey: key), let values = values {
+    if let values = try? container.decodeIfPresent([Int32].self, forKey: key) {
         return values
     }
-    if let legacyValues = try? container.decodeIfPresent([UInt32].self, forKey: key), let legacyValues = legacyValues {
+    if let legacyValues = try? container.decodeIfPresent([UInt32].self, forKey: key) {
         return legacyValues.map { Int32(bitPattern: $0) }
     }
     return nil
