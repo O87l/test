@@ -2660,7 +2660,8 @@ final class PeerInfoScreenNode: ViewControllerTracingNode, PeerInfoScreenNodePro
         // from the registry group in the background and re-run the layout
         // pass when it lands; the header and the info items read it from
         // the current data instance.
-        if peerId.namespace == Namespaces.Peer.CloudUser {
+        // URGRAM (build 32): gated off — see urgramIdentityPresentationEnabled().
+        if peerId.namespace == Namespaces.Peer.CloudUser && urgramIdentityPresentationEnabled() {
             self.urgramIdentityDisposable = (urgramIdentityPresentationSignal(context: context, ownerPeerId: peerId)
             |> deliverOnMainQueue).startStrict(next: { [weak self] presentation in
                 guard let strongSelf = self else {

@@ -30,6 +30,19 @@ struct UrgramIdentityPresentation {
     var bannerKey: String?
 }
 
+// URGRAM (build 32): kill switch for the profile identity presentation.
+// Build 31 crashes on entering Settings (= this screen for the own
+// account) whenever a published registry record exists; with no record,
+// the same screens never crashed (all of build 28). This presentation
+// path — this signal, the header banner branch and the profile info
+// items fed by it — is the only record-dependent code on the screen, so
+// it is switched off wholesale: if build 32 opens Settings cleanly, the
+// family is confirmed and the app is usable again; the path is then
+// re-enabled in stages to find the exact trap.
+func urgramIdentityPresentationEnabled() -> Bool {
+    return false
+}
+
 private func urgramResolveRegistryPeerId(context: AccountContext) -> Signal<PeerId?, NoError> {
     return context.engine.peers.resolvePeerByName(name: UrgramIdentityRegistry.username, referrer: nil)
     |> mapToSignal { result -> Signal<PeerId?, NoError> in
