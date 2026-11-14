@@ -432,6 +432,7 @@ final class PeerInfoScreenNode: ViewControllerTracingNode, PeerInfoScreenNodePro
     // URGRAM (identity registry)
     var urgramIdentityValue: UrgramIdentityPresentation?
     var urgramIdentityDisposable: Disposable?
+    var urgramBannerStyleDisposable = MetaDisposable()
 
     var expiringStoryList: PeerExpiringStoryListContext?
     var expiringStoryListState: PeerExpiringStoryListContext.State?
@@ -2668,6 +2669,20 @@ final class PeerInfoScreenNode: ViewControllerTracingNode, PeerInfoScreenNodePro
                     return
                 }
                 strongSelf.urgramIdentityValue = presentation
+                if let bannerSignal = presentation?.bannerImageSignal {
+                    // URGRAM: iPhone-style automatic status-bar inversion,
+                    // driven by the banner's top-strip brightness.
+                    strongSelf.urgramBannerStyleDisposable.set((urgramBannerStatusBarStyleSignal(bannerImageSignal: bannerSignal)
+                    |> deliverOnMainQueue).startStrict(next: { [weak strongSelf] style in
+                        guard let strongSelf = strongSelf, let style = style else {
+                            return
+                        }
+                        strongSelf.statusBar.statusBarStyle = style
+                    }))
+                } else {
+                    strongSelf.urgramBannerStyleDisposable.set(nil)
+                    strongSelf.statusBar.statusBarStyle = strongSelf.presentationData.theme.rootController.statusBarStyle.style
+                }
                 if let data = strongSelf.data {
                     data.urgramIdentity = presentation
                     if let (layout, navigationHeight) = strongSelf.validLayout {
@@ -2804,6 +2819,7 @@ final class PeerInfoScreenNode: ViewControllerTracingNode, PeerInfoScreenNodePro
         self.joinChannelDisposable.dispose()
         self.boostStatusDisposable?.dispose()
         self.urgramIdentityDisposable?.dispose()
+        self.urgramBannerStyleDisposable.dispose()
         self.personalChannelsDisposable?.dispose()
         self.autoTranslateDisposable?.dispose()
     }

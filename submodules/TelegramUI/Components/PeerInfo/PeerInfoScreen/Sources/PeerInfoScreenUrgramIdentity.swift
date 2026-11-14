@@ -43,6 +43,53 @@ func urgramIdentityPresentationEnabled() -> Bool {
     return false
 }
 
+// URGRAM: iPhone-style automatic status-bar inversion for the banner
+// (user's pick over a top scrim, 2026-11-15). Samples the banner
+// image's top strip — the part that sits under the status bar — and
+// emits .Black (dark content) over a bright banner top or .White over
+// a dark one; emits nil while the image has not loaded yet.
+func urgramBannerStatusBarStyleSignal(bannerImageSignal: Signal<(TransformImageArguments) -> DrawingContext?, NoError>) -> Signal<StatusBarStyle?, NoError> {
+    return bannerImageSignal
+    |> map { transform -> StatusBarStyle? in
+        let sampleSize = CGSize(width: 16.0, height: 16.0)
+        let arguments = TransformImageArguments(corners: ImageCorners(), imageSize: sampleSize, boundingSize: sampleSize, intrinsicInsets: UIEdgeInsets(), emptyColor: nil)
+        guard let context = transform(arguments), let image = context.generateImage()?.cgImage else {
+            return nil
+        }
+        guard let isBright = urgramImageTopIsBright(image) else {
+            return nil
+        }
+        return isBright ? .Black : .White
+    }
+    |> distinctUntilChanged
+}
+
+private func urgramImageTopIsBright(_ image: CGImage) -> Bool? {
+    let cropHeight = max(1, image.height / 4)
+    guard let topStrip = image.cropping(to: CGRect(x: 0, y: 0, width: image.width, height: cropHeight)) else {
+        return nil
+    }
+    let width = 12
+    let height = 12
+    var pixels = [UInt8](repeating: 0, count: width * height * 4)
+    let colorSpace = CGColorSpaceCreateDeviceRGB()
+    let bitmapInfo = CGImageAlphaInfo.premultipliedLast.rawValue | CGBitmapInfo.byteOrder32Big.rawValue
+    guard let context = CGContext(data: &pixels, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4, space: colorSpace, bitmapInfo: bitmapInfo) else {
+        return nil
+    }
+    context.draw(topStrip, in: CGRect(x: 0, y: 0, width: CGFloat(width), height: CGFloat(height)))
+    var luminanceSum = 0.0
+    var sampleCount = 0
+    for index in stride(from: 0, to: pixels.count, by: 4) {
+        luminanceSum += 0.299 * Double(pixels[index]) + 0.587 * Double(pixels[index + 1]) + 0.114 * Double(pixels[index + 2])
+        sampleCount += 1
+    }
+    guard sampleCount > 0 else {
+        return nil
+    }
+    return (luminanceSum / Double(sampleCount)) / 255.0 > 0.62
+}
+
 private func urgramResolveRegistryPeerId(context: AccountContext) -> Signal<PeerId?, NoError> {
     return context.engine.peers.resolvePeerByName(name: UrgramIdentityRegistry.username, referrer: nil)
     |> mapToSignal { result -> Signal<PeerId?, NoError> in
