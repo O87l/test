@@ -123,6 +123,10 @@ final class PeerInfoHeaderNode: ASDisplayNode {
     /// resolved identity record carries one; hidden otherwise.
     let urgramBannerNode: TransformImageNode
     var urgramBannerKey: String?
+    /// URGRAM: gradient mask that dissolves the banner's lower part into
+    /// the theme background (TikTok-style), so the name / phone / username
+    /// sit on the plain background below the fade and stay readable.
+    let urgramBannerMaskLayer: CAGradientLayer
     let backgroundCover = ComponentView<Empty>()
     let giftsCover = ComponentView<Empty>()
     var didSetupBackgroundCover = false
@@ -355,6 +359,11 @@ final class PeerInfoHeaderNode: ASDisplayNode {
         self.urgramBannerNode = TransformImageNode()
         self.urgramBannerNode.isUserInteractionEnabled = false
         self.urgramBannerNode.isHidden = true
+        self.urgramBannerMaskLayer = CAGradientLayer()
+        self.urgramBannerMaskLayer.colors = [UIColor.white.cgColor, UIColor.white.cgColor, UIColor.clear.cgColor]
+        self.urgramBannerMaskLayer.locations = [0.0, 0.35, 0.62]
+        self.urgramBannerMaskLayer.startPoint = CGPoint(x: 0.5, y: 0.0)
+        self.urgramBannerMaskLayer.endPoint = CGPoint(x: 0.5, y: 1.0)
         
         self.buttonsContainerNode = SparseNode()
         self.buttonsContainerNode.clipsToBounds = true
@@ -2528,6 +2537,10 @@ final class PeerInfoHeaderNode: ASDisplayNode {
                 transition.updateFrame(node: self.urgramBannerNode, frame: urgramBannerFrame)
             }
             navigationTransition.updateAlpha(node: self.urgramBannerNode, alpha: backgroundBannerAlpha)
+            self.urgramBannerMaskLayer.frame = CGRect(origin: CGPoint(), size: urgramBannerSize)
+            if self.urgramBannerNode.layer.mask !== self.urgramBannerMaskLayer {
+                self.urgramBannerNode.layer.mask = self.urgramBannerMaskLayer
+            }
             if self.urgramBannerKey != bannerKey {
                 self.urgramBannerKey = bannerKey
                 self.urgramBannerNode.setSignal(bannerSignal, attemptSynchronously: false, dispatchOnDisplayLink: true)
@@ -2535,6 +2548,7 @@ final class PeerInfoHeaderNode: ASDisplayNode {
             self.urgramBannerNode.asyncLayout()(TransformImageArguments(corners: ImageCorners(), imageSize: urgramBannerSize, boundingSize: urgramBannerSize, intrinsicInsets: UIEdgeInsets(), emptyColor: nil))()
         } else {
             self.urgramBannerNode.isHidden = true
+            self.urgramBannerNode.layer.mask = nil
             self.urgramBannerKey = nil
         }
 
