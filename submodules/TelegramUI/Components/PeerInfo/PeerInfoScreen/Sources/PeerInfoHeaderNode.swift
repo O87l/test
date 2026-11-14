@@ -127,6 +127,10 @@ final class PeerInfoHeaderNode: ASDisplayNode {
     /// the theme background (TikTok-style), so the name / phone / username
     /// sit on the plain background below the fade and stay readable.
     let urgramBannerMaskLayer: CAGradientLayer
+    /// URGRAM: soft dark shade over the banner's top strip, so the iPhone
+    /// status bar (time / battery) and the header buttons stay visible
+    /// over any banner, including white ones (user brief 2026-11-15).
+    let urgramBannerScrimLayer: CAGradientLayer
     let backgroundCover = ComponentView<Empty>()
     let giftsCover = ComponentView<Empty>()
     var didSetupBackgroundCover = false
@@ -364,6 +368,10 @@ final class PeerInfoHeaderNode: ASDisplayNode {
         self.urgramBannerMaskLayer.locations = [0.0, 0.35, 0.62]
         self.urgramBannerMaskLayer.startPoint = CGPoint(x: 0.5, y: 0.0)
         self.urgramBannerMaskLayer.endPoint = CGPoint(x: 0.5, y: 1.0)
+        self.urgramBannerScrimLayer = CAGradientLayer()
+        self.urgramBannerScrimLayer.colors = [UIColor.black.withAlphaComponent(0.30).cgColor, UIColor.clear.cgColor]
+        self.urgramBannerScrimLayer.startPoint = CGPoint(x: 0.5, y: 0.0)
+        self.urgramBannerScrimLayer.endPoint = CGPoint(x: 0.5, y: 1.0)
         
         self.buttonsContainerNode = SparseNode()
         self.buttonsContainerNode.clipsToBounds = true
@@ -2541,6 +2549,10 @@ final class PeerInfoHeaderNode: ASDisplayNode {
             if self.urgramBannerNode.layer.mask !== self.urgramBannerMaskLayer {
                 self.urgramBannerNode.layer.mask = self.urgramBannerMaskLayer
             }
+            self.urgramBannerScrimLayer.frame = CGRect(origin: CGPoint(), size: CGSize(width: urgramBannerSize.width, height: max(54.0, urgramBannerSize.height * 0.18)))
+            if self.urgramBannerScrimLayer.superlayer !== self.urgramBannerNode.layer {
+                self.urgramBannerNode.layer.addSublayer(self.urgramBannerScrimLayer)
+            }
             if self.urgramBannerKey != bannerKey {
                 self.urgramBannerKey = bannerKey
                 self.urgramBannerNode.setSignal(bannerSignal, attemptSynchronously: false, dispatchOnDisplayLink: true)
@@ -2549,6 +2561,7 @@ final class PeerInfoHeaderNode: ASDisplayNode {
         } else {
             self.urgramBannerNode.isHidden = true
             self.urgramBannerNode.layer.mask = nil
+            self.urgramBannerScrimLayer.removeFromSuperlayer()
             self.urgramBannerKey = nil
         }
 
