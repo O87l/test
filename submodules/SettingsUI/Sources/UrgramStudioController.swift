@@ -766,14 +766,12 @@ enum UrgramStudioControllerEntry: ItemListNodeEntry {
     case previewHeader
     case chatPreview(PresentationTheme, TelegramWallpaper, PresentationChatBubbleCorners, PresentationFontSize, PresentationStrings, PresentationDateTimeFormat, PresentationPersonNameOrder, [ChatPreviewMessageItem])
     case chatListPreview(PresentationTheme, String, String)
-    case previewFooter
 
     case presetsHeader
     case preset(UrgramThemeDesign, String, Int)
 
     case interfaceHeader
     case accent(Int32)
-    case interfaceFooter
 
     case bubblesHeader
     case bubbleDerived(Bool)
@@ -806,25 +804,22 @@ enum UrgramStudioControllerEntry: ItemListNodeEntry {
     case homeHideEdit(Bool)
     case homeHideCompose(Bool)
     case homeHideStory(Bool)
-    case homeFooter
 
     case ambienceHeader
     case snowEnabled(Bool)
     case snowIntensity(Int32)
-    case ambienceFooter
 
     case designsHeader
     case importAction
-    case designsEmptyFooter
     case design(UrgramThemeDesign, Bool, Int)
 
     var section: ItemListSectionId {
         switch self {
-        case .previewHeader, .chatPreview, .chatListPreview, .previewFooter:
+        case .previewHeader, .chatPreview, .chatListPreview:
             return 40 + UrgramStudioSection.preview.rawValue
         case .presetsHeader, .preset:
             return 40 + UrgramStudioSection.presets.rawValue
-        case .interfaceHeader, .accent, .interfaceFooter:
+        case .interfaceHeader, .accent:
             return 40 + UrgramStudioSection.interface.rawValue
         case .bubblesHeader, .bubbleDerived, .bubbleColor1, .bubbleGradient, .bubbleColor2, .radius, .mergeCorners:
             return 40 + UrgramStudioSection.bubbles.rawValue
@@ -834,11 +829,11 @@ enum UrgramStudioControllerEntry: ItemListNodeEntry {
             return 40 + UrgramStudioSection.background.rawValue
         case .applyAction, .saveAction, .resetAction:
             return 40 + UrgramStudioSection.actions.rawValue
-        case .homeHeader, .homeHideStories, .homeArchiveHidden, .homeHideEdit, .homeHideCompose, .homeHideStory, .homeFooter:
+        case .homeHeader, .homeHideStories, .homeArchiveHidden, .homeHideEdit, .homeHideCompose, .homeHideStory:
             return 40 + UrgramStudioSection.home.rawValue
-        case .ambienceHeader, .snowEnabled, .snowIntensity, .ambienceFooter:
+        case .ambienceHeader, .snowEnabled, .snowIntensity:
             return 40 + UrgramStudioSection.ambience.rawValue
-        case .designsHeader, .importAction, .designsEmptyFooter, .design:
+        case .designsHeader, .importAction, .design:
             return 40 + UrgramStudioSection.designs.rawValue
         }
     }
@@ -848,7 +843,6 @@ enum UrgramStudioControllerEntry: ItemListNodeEntry {
         case .previewHeader: return 0
         case .chatPreview: return 1
         case .chatListPreview: return 2
-        case .previewFooter: return 3
         case .presetsHeader: return 10
         case let .preset(_, _, index):
             // URGRAM (build 40, stableId audit): was 100 + index. The
@@ -862,7 +856,6 @@ enum UrgramStudioControllerEntry: ItemListNodeEntry {
             return 11 + Int32(index)
         case .interfaceHeader: return 20
         case .accent: return 21
-        case .interfaceFooter: return 22
         case .bubblesHeader: return 30
         case .bubbleDerived: return 31
         case .bubbleColor1: return 32
@@ -890,14 +883,11 @@ enum UrgramStudioControllerEntry: ItemListNodeEntry {
         case .homeHideEdit: return 73
         case .homeHideCompose: return 74
         case .homeHideStory: return 75
-        case .homeFooter: return 76
         case .ambienceHeader: return 77
         case .snowEnabled: return 78
         case .snowIntensity: return 79
-        case .ambienceFooter: return 80
         case .designsHeader: return 90
         case .importAction: return 91
-        case .designsEmptyFooter: return 92
         case let .design(_, _, index):
             return 1000 + Int32(index)
         }
@@ -918,8 +908,6 @@ enum UrgramStudioControllerEntry: ItemListNodeEntry {
             if case let .chatPreview(rhsTheme, rhsWallpaper, rhsCorners, rhsFontSize, rhsStrings, rhsFormat, rhsOrder, rhsItems) = rhs, lhsTheme === rhsTheme, lhsWallpaper == rhsWallpaper, lhsCorners == rhsCorners, lhsFontSize == rhsFontSize, lhsStrings === rhsStrings, lhsFormat == rhsFormat, lhsOrder == rhsOrder, lhsItems == rhsItems { return true } else { return false }
         case let .chatListPreview(lhsTheme, lhsTitle, lhsMessage):
             if case let .chatListPreview(rhsTheme, rhsTitle, rhsMessage) = rhs, lhsTheme === rhsTheme, lhsTitle == rhsTitle, lhsMessage == rhsMessage { return true } else { return false }
-        case .previewFooter:
-            if case .previewFooter = rhs { return true } else { return false }
         case .presetsHeader:
             if case .presetsHeader = rhs { return true } else { return false }
         case let .preset(lhsDesign, lhsName, lhsIndex):
@@ -928,8 +916,6 @@ enum UrgramStudioControllerEntry: ItemListNodeEntry {
             if case .interfaceHeader = rhs { return true } else { return false }
         case let .accent(lhsValue):
             if case let .accent(rhsValue) = rhs, lhsValue == rhsValue { return true } else { return false }
-        case .interfaceFooter:
-            if case .interfaceFooter = rhs { return true } else { return false }
         case .bubblesHeader:
             if case .bubblesHeader = rhs { return true } else { return false }
         case let .bubbleDerived(lhsValue):
@@ -984,22 +970,16 @@ enum UrgramStudioControllerEntry: ItemListNodeEntry {
             if case let .homeHideCompose(rhsValue) = rhs, lhsValue == rhsValue { return true } else { return false }
         case let .homeHideStory(lhsValue):
             if case let .homeHideStory(rhsValue) = rhs, lhsValue == rhsValue { return true } else { return false }
-        case .homeFooter:
-            if case .homeFooter = rhs { return true } else { return false }
         case .ambienceHeader:
             if case .ambienceHeader = rhs { return true } else { return false }
         case let .snowEnabled(lhsValue):
             if case let .snowEnabled(rhsValue) = rhs, lhsValue == rhsValue { return true } else { return false }
         case let .snowIntensity(lhsValue):
             if case let .snowIntensity(rhsValue) = rhs, lhsValue == rhsValue { return true } else { return false }
-        case .ambienceFooter:
-            if case .ambienceFooter = rhs { return true } else { return false }
         case .designsHeader:
             if case .designsHeader = rhs { return true } else { return false }
         case .importAction:
             if case .importAction = rhs { return true } else { return false }
-        case .designsEmptyFooter:
-            if case .designsEmptyFooter = rhs { return true } else { return false }
         case let .design(lhsDesign, lhsActive, lhsIndex):
             if case let .design(rhsDesign, rhsActive, rhsIndex) = rhs, lhsDesign == rhsDesign, lhsActive == rhsActive, lhsIndex == rhsIndex { return true } else { return false }
         }
@@ -1015,8 +995,6 @@ enum UrgramStudioControllerEntry: ItemListNodeEntry {
             return ThemeSettingsChatPreviewItem(context: arguments.context, systemStyle: .glass, theme: theme, componentTheme: theme, strings: strings, sectionId: self.section, fontSize: fontSize, chatBubbleCorners: corners, wallpaper: wallpaper, dateTimeFormat: dateTimeFormat, nameDisplayOrder: nameDisplayOrder, messageItems: items)
         case let .chatListPreview(theme, title, message):
             return UrgramStudioChatListPreviewItem(systemStyle: .glass, theme: theme, titleText: title, messageText: message, sectionId: self.section)
-        case .previewFooter:
-            return ItemListTextItem(presentationData: presentationData, text: .plain(urgramText(presentationData, "The preview is built on your current theme. Applying a design tints that theme — you can switch the base theme in Telegram's Appearance settings at any time.", "تُبنى المعاينة على سِمتك الحالية. تطبيق التصميم يلوّن تلك السمة — يمكنك تغيير السمة الأساسية من إعدادات المظهر في تيليغرام في أي وقت.")), sectionId: self.section)
         case .presetsHeader:
             return ItemListSectionHeaderItem(presentationData: presentationData, text: urgramText(presentationData, "Ready Designs", "تصاميم جاهزة"), sectionId: self.section)
         case let .preset(design, name, _):
@@ -1029,8 +1007,6 @@ enum UrgramStudioControllerEntry: ItemListNodeEntry {
             return ItemListDisclosureItem(presentationData: presentationData, title: urgramText(presentationData, "Accent Color", "لون التمييز"), label: urgramStudioHexString(UInt32(bitPattern: value)), sectionId: self.section, style: .blocks, action: {
                 arguments.openColorEditor(.accent)
             })
-        case .interfaceFooter:
-            return ItemListTextItem(presentationData: presentationData, text: .plain(urgramText(presentationData, "The accent color drives the tab bar selection, navigation buttons, search, unread badges and checkmarks across the app.", "لون التمييز يقود لون تحديد شريط التبويبات وأزرار التنقّل والبحث وشارات غير المقروء وعلامات القراءة في كل التطبيق.")), sectionId: self.section)
         case .bubblesHeader:
             return ItemListSectionHeaderItem(presentationData: presentationData, text: urgramText(presentationData, "Bubbles", "الفقاعات"), sectionId: self.section)
         case let .bubbleDerived(checked):
@@ -1145,8 +1121,6 @@ enum UrgramStudioControllerEntry: ItemListNodeEntry {
             return ItemListSwitchItem(presentationData: presentationData, systemStyle: .glass, title: urgramText(presentationData, "Hide Add Story Button", "إخفاء زر إضافة قصة"), value: value, sectionId: self.section, style: .blocks, updated: { value in
                 arguments.updateHomeFlag(\.homeHideStoryButton, value)
             })
-        case .homeFooter:
-            return ItemListTextItem(presentationData: presentationData, text: .plain(urgramText(presentationData, "These switches apply immediately — they are interface preferences, not part of saved designs.", "هذه المفاتيح تُطبَّق فورًا — هي تفضيلات واجهة وليست جزءًا من التصاميم المحفوظة.")), sectionId: self.section)
         case .ambienceHeader:
             return ItemListSectionHeaderItem(presentationData: presentationData, text: urgramText(presentationData, "Ambience", "أجواء"), sectionId: self.section)
         case let .snowEnabled(value):
@@ -1157,16 +1131,12 @@ enum UrgramStudioControllerEntry: ItemListNodeEntry {
             return ItemListDisclosureItem(presentationData: presentationData, title: urgramText(presentationData, "Snow Intensity", "كثافة الثلج"), label: urgramStudioSnowIntensityName(value, isArabic: isArabic), sectionId: self.section, style: .blocks, action: {
                 arguments.cycleSnowIntensity()
             })
-        case .ambienceFooter:
-            return ItemListTextItem(presentationData: presentationData, text: .plain(urgramText(presentationData, "Snow falls over the whole app and slowly piles up at the top and bottom of the screen. It melts away when you turn it off.", "يتساقط الثلج على التطبيق كله ويتراكم ببطء أعلى الشاشة وأسفلها. يذوب عند إيقافه.")), sectionId: self.section)
         case .designsHeader:
             return ItemListSectionHeaderItem(presentationData: presentationData, text: urgramText(presentationData, "My Designs", "تصاميمي"), sectionId: self.section)
         case .importAction:
             return ItemListActionItem(presentationData: presentationData, title: urgramText(presentationData, "Import Design…", "استيراد تصميم…"), kind: .generic, alignment: .natural, sectionId: self.section, style: .blocks, action: {
                 arguments.importDesign()
             })
-        case .designsEmptyFooter:
-            return ItemListTextItem(presentationData: presentationData, text: .plain(urgramText(presentationData, "No saved designs yet. Shape your look above, then tap Save Design. Tap a design to apply, rename, share or delete it.", "لا تصاميم محفوظة بعد. شكّل مظهرك أعلاه ثم اضغط حفظ التصميم. اضغط أي تصميم لتطبيقه أو إعادة تسميته أو مشاركته أو حذفه.")), sectionId: self.section)
         case let .design(design, isActive, _):
             let title = design.name + (isActive ? (isArabic ? " • مفعّل" : " • Active") : "")
             return ItemListPeerActionItem(presentationData: presentationData, systemStyle: .glass, icon: urgramStudioSwatchImage(UInt32(bitPattern: design.accentColor)), title: title, sectionId: self.section, height: .generic, color: .accent, editing: false, action: {
@@ -1203,7 +1173,6 @@ func urgramStudioControllerEntries(presentationData: PresentationData, settings:
         ChatPreviewMessageItem(outgoing: true, reply: nil, text: presentationData.strings.Appearance_PreviewOutgoingText, nameColor: .preset(.blue), backgroundEmojiId: nil)
     ]))
     entries.append(.chatListPreview(previewTheme, isArabic ? "أورغرام" : "Urgram", isArabic ? "جرّب تصميمك الجديد 🎨" : "Try your new design 🎨"))
-    entries.append(.previewFooter)
 
     entries.append(.presetsHeader)
     for (index, preset) in urgramStudioPresets.enumerated() {
@@ -1212,7 +1181,6 @@ func urgramStudioControllerEntries(presentationData: PresentationData, settings:
 
     entries.append(.interfaceHeader)
     entries.append(.accent(parameters.accentColor))
-    entries.append(.interfaceFooter)
 
     entries.append(.bubblesHeader)
     entries.append(.bubbleDerived(parameters.bubbleColors.isEmpty))
@@ -1256,9 +1224,7 @@ func urgramStudioControllerEntries(presentationData: PresentationData, settings:
 
     entries.append(.designsHeader)
     entries.append(.importAction)
-    if settings.studioDesigns.isEmpty {
-        entries.append(.designsEmptyFooter)
-    } else {
+    if !settings.studioDesigns.isEmpty {
         for (index, design) in settings.studioDesigns.enumerated() {
             entries.append(.design(design, settings.studioActiveDesignId == design.id, index))
         }
@@ -1688,7 +1654,6 @@ private enum UrgramStudioColorControllerEntry: ItemListNodeEntry {
     case hue(CGFloat)
     case saturation(CGFloat)
     case brightness(CGFloat)
-    case customFooter
 
     var section: ItemListSectionId {
         switch self {
@@ -1696,7 +1661,7 @@ private enum UrgramStudioColorControllerEntry: ItemListNodeEntry {
             return UrgramStudioColorSection.current.rawValue
         case .presetsHeader, .preset:
             return UrgramStudioColorSection.presets.rawValue
-        case .customHeader, .hue, .saturation, .brightness, .customFooter:
+        case .customHeader, .hue, .saturation, .brightness:
             return UrgramStudioColorSection.custom.rawValue
         }
     }
@@ -1711,7 +1676,6 @@ private enum UrgramStudioColorControllerEntry: ItemListNodeEntry {
         case .hue: return 41
         case .saturation: return 42
         case .brightness: return 43
-        case .customFooter: return 44
         }
     }
 
@@ -1748,8 +1712,6 @@ private enum UrgramStudioColorControllerEntry: ItemListNodeEntry {
             return UrgramStudioSliderItem(systemStyle: .glass, theme: presentationData.theme, title: urgramText(presentationData, "Brightness", "السطوع"), value: value, sectionId: self.section, updated: { newValue in
                 arguments.updateComponent(.brightness, newValue)
             })
-        case .customFooter:
-            return ItemListTextItem(presentationData: presentationData, text: .plain(urgramText(presentationData, "Changes update the Studio preview behind this screen live.", "التغييرات تُحدّث معاينة الاستوديو خلف هذه الشاشة مباشرة.")), sectionId: self.section)
         }
     }
 }
@@ -1822,7 +1784,6 @@ public func urgramStudioColorController(context: AccountContext, title: String, 
         entries.append(.hue(hsb.hue))
         entries.append(.saturation(hsb.saturation))
         entries.append(.brightness(hsb.brightness))
-        entries.append(.customFooter)
 
         let controllerState = ItemListControllerState(presentationData: ItemListPresentationData(presentationData), title: .text(title), leftNavigationButton: nil, rightNavigationButton: nil, backNavigationButton: ItemListBackButton(title: presentationData.strings.Common_Back))
         let listState = ItemListNodeState(presentationData: ItemListPresentationData(presentationData), entries: entries, style: .blocks, animateChanges: true)
