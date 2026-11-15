@@ -133,4 +133,22 @@
         <key>UIPrerenderedIcon</key>
         <true/>
     </dict>
+    <key>Cyan</key>
+    <dict>
+        <key>CFBundleIconFiles</key>
+        <array>
+            <string>CyanIcon</string>
+        </array>
+        <key>UIPrerenderedIcon</key>
+        <true/>
+    </dict>
+    <key>VioletFilled</key>
+    <dict>
+        <key>CFBundleIconFiles</key>
+        <array>
+            <string>VioletFilledIcon</string>
+        </array>
+        <key>UIPrerenderedIcon</key>
+        <true/>
+    </dict>
 </dict>

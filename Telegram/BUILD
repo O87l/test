@@ -336,6 +336,8 @@ alternate_icon_folders = [
     "WhiteIcon",
     "VioletIcon",
     "DeepBlueIcon",
+    "CyanIcon",
+    "VioletFilledIcon",
     "WhiteFilledIcon",
     "New1",
     "New2",

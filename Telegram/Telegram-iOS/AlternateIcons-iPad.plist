@@ -142,4 +142,24 @@
         <key>UIPrerenderedIcon</key>
         <true/>
     </dict>
+    <key>Cyan</key>
+    <dict>
+        <key>CFBundleIconFiles</key>
+        <array>
+            <string>CyanIconIpad</string>
+            <string>CyanIconLargeIpad</string>
+        </array>
+        <key>UIPrerenderedIcon</key>
+        <true/>
+    </dict>
+    <key>VioletFilled</key>
+    <dict>
+        <key>CFBundleIconFiles</key>
+        <array>
+            <string>VioletFilledIconIpad</string>
+            <string>VioletFilledIconLargeIpad</string>
+        </array>
+        <key>UIPrerenderedIcon</key>
+        <true/>
+    </dict>
 </dict>

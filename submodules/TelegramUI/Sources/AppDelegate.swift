@@ -1054,7 +1054,9 @@ private func extractAccountManagerState(records: AccountRecordsView<TelegramAcco
                     PresentationAppIcon(name: "BlackFilledIcon", imageName: "BlackFilledIcon"),
                     PresentationAppIcon(name: "WhiteIcon", imageName: "WhiteIcon"),
                     PresentationAppIcon(name: "VioletIcon", imageName: "VioletIcon"),
-                    PresentationAppIcon(name: "DeepBlueIcon", imageName: "DeepBlueIcon")
+                    PresentationAppIcon(name: "DeepBlueIcon", imageName: "DeepBlueIcon"),
+                    PresentationAppIcon(name: "CyanIcon", imageName: "CyanIcon"),
+                    PresentationAppIcon(name: "VioletFilledIcon", imageName: "VioletFilledIcon")
                 ]
                 if buildConfig.isInternalBuild {
                     icons.append(PresentationAppIcon(name: "WhiteFilledIcon", imageName: "WhiteFilledIcon"))

@@ -407,6 +407,10 @@ class ThemeSettingsAppIconItemNode: ListViewItemNode, ItemListItemNode {
                                     name = "Violet"
                                 case "DeepBlueIcon":
                                     name = "Deep Blue"
+                                case "CyanIcon":
+                                    name = "Cyan"
+                                case "VioletFilledIcon":
+                                    name = "Violet Filled"
                                 case "WhiteFilled":
                                     name = "⍺ White"
                                 case "New1":
