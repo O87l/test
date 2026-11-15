@@ -2255,6 +2255,13 @@ public final class ChatListNode: ListViewImpl {
             // URGRAM (hidden chats): peers the user hid from the main chat
             // list. Only the main (root, unfiltered) list is affected.
             let urgramHiddenPeerIds: Set<Int64> = innerIsMainTab ? Set(urgramSettings.hiddenPeerIds) : []
+            // URGRAM (build 40, keyword filters): when enabled, the root
+            // list also hides every chat whose TITLE contains any of the
+            // user's keywords (case-insensitive substring). Titles only —
+            // never message bodies; the settings footer says exactly
+            // that. Same scope as the hidden chats above: root,
+            // unfiltered list only.
+            let urgramKeywords: [String] = (innerIsMainTab && urgramSettings.keywordFiltersEnabled) ? urgramSettings.keywordFilters.map { $0.lowercased() }.filter { !$0.isEmpty } : []
             
             var (rawEntries, isLoading) = chatListNodeEntriesForView(view: update.list, state: state, savedMessagesPeer: savedMessagesPeer, foundPeers: state.foundPeers, hideArchivedFolderByDefault: hideArchivedFolderByDefault, displayArchiveIntro: displayArchiveIntro, mode: mode, chatListLocation: location, contacts: contacts, accountPeerId: accountPeerId, isMainTab: innerIsMainTab)
             if isSideList, case .savedMessagesChats = location, let parentPeer = accountIsPremiumAndPeer.parentPeer, let allThreadsEntry = chatListSideListAllThreadsEntry(entries: rawEntries, parentPeer: parentPeer) {
@@ -2271,6 +2278,15 @@ public final class ChatListNode: ListViewImpl {
                     case .chatList:
                         if urgramHiddenPeerIds.contains(peer.peerId.toInt64()) {
                             return false
+                        }
+                        if !urgramKeywords.isEmpty, let urgramMainPeer = peer.chatMainPeer {
+                            // The same title the list itself renders
+                            // (ChatListItem uses chatMainPeer.displayTitle
+                            // with the entry's presentation data).
+                            let urgramTitle = urgramMainPeer.displayTitle(strings: peerEntry.presentationData.strings, displayOrder: peerEntry.presentationData.nameDisplayOrder).lowercased()
+                            if urgramKeywords.contains(where: { urgramTitle.contains($0) }) {
+                                return false
+                            }
                         }
                         isEmpty = false
                         return true

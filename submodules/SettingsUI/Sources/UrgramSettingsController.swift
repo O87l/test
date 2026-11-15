@@ -116,7 +116,6 @@ private enum UrgramSettingsControllerEntry: ItemListNodeEntry {
 
     case homeHeader
     case homeHideStoriesBar(Bool)
-    case foldersAtBottom(Bool)
     case homeHideEdit(Bool)
     case homeHideCompose(Bool)
     case homeHideStory(Bool)
@@ -151,11 +150,11 @@ private enum UrgramSettingsControllerEntry: ItemListNodeEntry {
 
     case chatsHeader
     case disableStories(Bool)
-    case sendWithEnter(Bool)
     case doubleTapEditOwnMessages(Bool)
     case mentionAll(Bool)
     case autoReplyEnabled(Bool)
     case autoReplyTemplate(String)
+    case foldersAtBottom(Bool)
     case keywordFiltersEnabled(Bool)
     case keywordFilter(Int, String)
     case addKeywordFilter
@@ -199,7 +198,7 @@ private enum UrgramSettingsControllerEntry: ItemListNodeEntry {
             return wrapped.section
         case let .studio(wrapped):
             return wrapped.section
-        case .homeHeader, .homeHideStoriesBar, .foldersAtBottom, .homeHideEdit, .homeHideCompose, .homeHideStory, .homeArchiveHidden, .homeFooter:
+        case .homeHeader, .homeHideStoriesBar, .homeHideEdit, .homeHideCompose, .homeHideStory, .homeArchiveHidden, .homeFooter:
             return UrgramSettingsSection.home.rawValue
         case .ambienceHeader, .snowEnabled, .snowIntensity, .ambienceFooter:
             return UrgramSettingsSection.ambience.rawValue
@@ -209,7 +208,7 @@ private enum UrgramSettingsControllerEntry: ItemListNodeEntry {
             return UrgramSettingsSection.privacy.rawValue
         case .contentHeader, .saveRestrictedBypass, .keepDeletedMessages, .keepEditedMessages, .openArchive, .openBookmarks, .hideSponsored, .contentFooter:
             return UrgramSettingsSection.content.rawValue
-        case .chatsHeader, .disableStories, .sendWithEnter, .doubleTapEditOwnMessages, .mentionAll, .autoReplyEnabled, .autoReplyTemplate, .keywordFiltersEnabled, .keywordFilter, .addKeywordFilter, .keywordFiltersFooter, .chatsFooter:
+        case .chatsHeader, .disableStories, .doubleTapEditOwnMessages, .mentionAll, .autoReplyEnabled, .autoReplyTemplate, .foldersAtBottom, .keywordFiltersEnabled, .keywordFilter, .addKeywordFilter, .keywordFiltersFooter, .chatsFooter:
             return UrgramSettingsSection.chats.rawValue
         case .mediaHeader, .defaultHDPhotos, .downloadBoost, .voiceNoiseSuppression:
             return UrgramSettingsSection.media.rawValue
@@ -241,12 +240,11 @@ private enum UrgramSettingsControllerEntry: ItemListNodeEntry {
         case let .studio(wrapped): return -300000 + wrapped.stableId
         case .homeHeader: return -200000
         case .homeHideStoriesBar: return -199999
-        case .foldersAtBottom: return -199998
-        case .homeHideEdit: return -199997
-        case .homeHideCompose: return -199996
-        case .homeHideStory: return -199995
-        case .homeArchiveHidden: return -199994
-        case .homeFooter: return -199993
+        case .homeHideEdit: return -199998
+        case .homeHideCompose: return -199997
+        case .homeHideStory: return -199996
+        case .homeArchiveHidden: return -199995
+        case .homeFooter: return -199994
         case .ambienceHeader: return -190000
         case .snowEnabled: return -189999
         case .snowIntensity: return -189998
@@ -267,11 +265,11 @@ private enum UrgramSettingsControllerEntry: ItemListNodeEntry {
         // room for the dynamic keyword rows inside the chats block.
         case .chatsHeader: return 20
         case .disableStories: return 21
-        case .sendWithEnter: return 22
-        case .doubleTapEditOwnMessages: return 23
-        case .mentionAll: return 24
-        case .autoReplyEnabled: return 25
-        case .autoReplyTemplate: return 26
+        case .doubleTapEditOwnMessages: return 22
+        case .mentionAll: return 23
+        case .autoReplyEnabled: return 24
+        case .autoReplyTemplate: return 25
+        case .foldersAtBottom: return 26
         case .keywordFiltersEnabled: return 27
         case let .keywordFilter(index, _): return 28 + Int32(index)
         case .addKeywordFilter: return 48
@@ -432,8 +430,6 @@ private enum UrgramSettingsControllerEntry: ItemListNodeEntry {
             return ItemListSectionHeaderItem(presentationData: presentationData, text: urgramText(presentationData, "Chats", "المحادثات"), sectionId: self.section)
         case let .disableStories(value):
             return self.switchItem(presentationData: presentationData, arguments: arguments, title: urgramText(presentationData, "Disable Stories", "تعطيل القصص"), value: value, keyPath: \.disableStories)
-        case let .sendWithEnter(value):
-            return self.switchItem(presentationData: presentationData, arguments: arguments, title: urgramText(presentationData, "Send with Enter", "الإرسال بزر الإدخال"), value: value, keyPath: \.sendWithEnter)
         case let .foldersAtBottom(value):
             return self.switchItem(presentationData: presentationData, arguments: arguments, title: urgramText(presentationData, "Folders at Bottom", "المجلدات في الأسفل"), value: value, keyPath: \.foldersAtBottom)
         case let .doubleTapEditOwnMessages(value):
@@ -522,9 +518,8 @@ private func urgramSettingsControllerEntries(settings: UrgramSettings, isArabic:
     // URGRAM (build 20, Clean Edition): in the clean edition the bypass
     // sections/rows and every stored-but-unwired (dead) toggle are omitted
     // entirely; the full edition shows everything as before.
-    // (build 40: foldersAtBottom, sendWithEnter and the keyword filters
-    // are wired now — they moved OUT of the dead set and show in both
-    // editions, in Main Interface / Chats respectively.)
+    // (build 40: the keyword filters are wired now — they moved OUT of
+    // the dead set and show in both editions, in Chats.)
     let isClean = UrgramEdition.isClean
 
     // URGRAM (build 39, unified page): (a) developer signature.
@@ -554,10 +549,8 @@ private func urgramSettingsControllerEntries(settings: UrgramSettings, isArabic:
     }
 
     // (d) main interface — hideStoriesBar's single home is here now.
-    // (build 40: foldersAtBottom lives here too, in both editions.)
     entries.append(.homeHeader)
     entries.append(.homeHideStoriesBar(settings.hideStoriesBar))
-    entries.append(.foldersAtBottom(settings.foldersAtBottom))
     entries.append(.homeHideEdit(settings.homeHideEditButton))
     entries.append(.homeHideCompose(settings.homeHideComposeButton))
     entries.append(.homeHideStory(settings.homeHideStoryButton))
@@ -599,16 +592,21 @@ private func urgramSettingsControllerEntries(settings: UrgramSettings, isArabic:
         entries.append(.contentFooter)
     }
 
-    // URGRAM (build 40): chats — sendWithEnter and the keyword filters
-    // are wired now and shown in BOTH editions; templates / hidden
-    // chats / auto-archive moved down to Utilities.
+    // URGRAM (build 40): chats — the keyword filters are wired now and
+    // shown in BOTH editions; templates / hidden chats / auto-archive
+    // moved down to Utilities. foldersAtBottom stays full-edition-only
+    // in this section: its bottom-tabs wiring was assessed and skipped
+    // (see the build-40 report — the folder tabs live inside the
+    // navigation-bar component; there is no bottom slot to gate).
     entries.append(.chatsHeader)
     entries.append(.disableStories(settings.disableStories))
-    entries.append(.sendWithEnter(settings.sendWithEnter))
     entries.append(.doubleTapEditOwnMessages(settings.doubleTapEditOwnMessages))
     entries.append(.mentionAll(settings.mentionAll))
     entries.append(.autoReplyEnabled(settings.autoReplyEnabled))
     entries.append(.autoReplyTemplate(settings.autoReplyText))
+    if !isClean {
+        entries.append(.foldersAtBottom(settings.foldersAtBottom))
+    }
     entries.append(.keywordFiltersEnabled(settings.keywordFiltersEnabled))
     if settings.keywordFiltersEnabled || !settings.keywordFilters.isEmpty {
         for (index, keyword) in settings.keywordFilters.prefix(20).enumerated() {
