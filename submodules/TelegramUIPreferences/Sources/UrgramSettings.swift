@@ -165,6 +165,19 @@ public struct UrgramThemeDesign: Codable, Equatable {
     }
 }
 
+// URGRAM: one auto-reply cooldown stamp, the persisted (array) form of
+// UrgramSettings.autoReplyLastSentAt — see the warning on that field:
+// dictionaries must never be persisted through Postbox Codable.
+public struct UrgramAutoReplyStamp: Codable, Equatable {
+    public var peerKey: String
+    public var sentAt: Double
+
+    public init(peerKey: String, sentAt: Double) {
+        self.peerKey = peerKey
+        self.sentAt = sentAt
+    }
+}
+
 public struct UrgramSettings: Codable, Equatable {
     // Ghost mode (item 1)
     public var ghostHideRead: Bool
@@ -230,6 +243,14 @@ public struct UrgramSettings: Codable, Equatable {
     // Auto-reply: last auto-reply send time per peer (key = packed peer id
     // as string, value = seconds since 1970). Enforces at most one
     // auto-reply per peer per 24 hours.
+    // PERSISTED AS AN ARRAY of UrgramAutoReplyStamp, never as a dictionary:
+    // Postbox's Adapted keyed decoding container implements allKeys as
+    // preconditionFailure(), so Swift's Dictionary.init(from:) TRAPS the
+    // moment any blob containing a dictionary field is read back (proven
+    // by the on-device crash log Telegram-2026-11-15-110855.ips: seed ->
+    // UrgramSettings.init(from:) -> Dictionary.init(from:) -> allKeys ->
+    // EXC_BREAKPOINT). The in-memory type stays a dictionary; only the
+    // persisted form is an array.
     public var autoReplyLastSentAt: [String: Double]
     // Ambience (snow): falling-snow overlay over the whole app window with
     // slowly accumulating snow caps. Intensity: 0 = light, 1 = medium,
@@ -432,7 +453,7 @@ public struct UrgramSettings: Codable, Equatable {
         self.homeHideComposeButton = urgramDecodeField({ try container.decodeIfPresent(Bool.self, forKey: "homeHideComposeButton") }, fallback: false)
         self.homeHideStoryButton = urgramDecodeField({ try container.decodeIfPresent(Bool.self, forKey: "homeHideStoryButton") }, fallback: false)
         self.hiddenPeerIds = urgramDecodeField({ try container.decodeIfPresent([Int64].self, forKey: "hiddenPeerIds") }, fallback: [])
-        self.autoReplyLastSentAt = urgramDecodeField({ try container.decodeIfPresent([String: Double].self, forKey: "autoReplyLastSentAt") }, fallback: [:])
+        self.autoReplyLastSentAt = Dictionary(uniqueKeysWithValues: urgramDecodeField({ try container.decodeIfPresent([UrgramAutoReplyStamp].self, forKey: "autoReplyLastSentAt") }, fallback: []).map { ($0.peerKey, $0.sentAt) })
         self.snowEnabled = urgramDecodeField({ try container.decodeIfPresent(Bool.self, forKey: "snowEnabled") }, fallback: false)
         self.snowIntensity = urgramDecodeField({ try container.decodeIfPresent(Int32.self, forKey: "snowIntensity") }, fallback: 0)
         self.identityBio = urgramDecodeField({ try container.decodeIfPresent(String.self, forKey: "identityBio") }, fallback: "")
@@ -481,7 +502,7 @@ public struct UrgramSettings: Codable, Equatable {
         try container.encode(self.homeHideComposeButton, forKey: "homeHideComposeButton")
         try container.encode(self.homeHideStoryButton, forKey: "homeHideStoryButton")
         try container.encode(self.hiddenPeerIds, forKey: "hiddenPeerIds")
-        try container.encode(self.autoReplyLastSentAt, forKey: "autoReplyLastSentAt")
+        try container.encode(self.autoReplyLastSentAt.map { UrgramAutoReplyStamp(peerKey: $0.key, sentAt: $0.value) }.sorted(by: { $0.peerKey < $1.peerKey }), forKey: "autoReplyLastSentAt")
         try container.encode(self.snowEnabled, forKey: "snowEnabled")
         try container.encode(self.snowIntensity, forKey: "snowIntensity")
         try container.encode(self.identityBio, forKey: "identityBio")

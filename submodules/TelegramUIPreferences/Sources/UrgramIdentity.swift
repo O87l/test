@@ -152,8 +152,28 @@ public struct UrgramIdentityCacheEntry: Codable, Equatable {
     }
 }
 
+// URGRAM: one cache row, the persisted (array) form of
+// UrgramIdentityCache.entries — see the warning on that struct:
+// dictionaries must never be persisted through Postbox Codable.
+public struct UrgramIdentityCacheEntryRecord: Codable, Equatable {
+    public var key: String
+    public var entry: UrgramIdentityCacheEntry
+
+    public init(key: String, entry: UrgramIdentityCacheEntry) {
+        self.key = key
+        self.entry = entry
+    }
+}
+
 public struct UrgramIdentityCache: Codable, Equatable {
     /// Keyed by the owner's plain user id as a string.
+    /// PERSISTED AS AN ARRAY of UrgramIdentityCacheEntryRecord, never as a
+    /// dictionary: Postbox's Adapted keyed decoding container implements
+    /// allKeys as preconditionFailure(), so Dictionary.init(from:) traps
+    /// on read-back (same proven defect as UrgramSettings'
+    /// autoReplyLastSentAt — crash log Telegram-2026-11-15-110855.ips).
+    /// The in-memory type stays a dictionary; only the persisted form is
+    /// an array.
     public var entries: [String: UrgramIdentityCacheEntry]
 
     public init(entries: [String: UrgramIdentityCacheEntry]) {
@@ -166,12 +186,13 @@ public struct UrgramIdentityCache: Codable, Equatable {
 
     public init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: StringCodingKey.self)
-        self.entries = try container.decodeIfPresent([String: UrgramIdentityCacheEntry].self, forKey: "entries") ?? [:]
+        let records = try container.decodeIfPresent([UrgramIdentityCacheEntryRecord].self, forKey: "entries") ?? []
+        self.entries = Dictionary(uniqueKeysWithValues: records.map { ($0.key, $0.entry) })
     }
 
     public func encode(to encoder: Encoder) throws {
         var container = encoder.container(keyedBy: StringCodingKey.self)
-        try container.encode(self.entries, forKey: "entries")
+        try container.encode(self.entries.map { UrgramIdentityCacheEntryRecord(key: $0.key, entry: $0.value) }.sorted(by: { $0.key < $1.key }), forKey: "entries")
     }
 }
 

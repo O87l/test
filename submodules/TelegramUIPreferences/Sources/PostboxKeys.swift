@@ -68,8 +68,10 @@ private enum ApplicationSpecificSharedDataKeyValues: Int32 {
     case chatSettings = 22
     case newsFeedSettings = 23
     case urgramSettings = 24 // URGRAM (retired in build 35: the blob written across the broken-encoder era and the type migration is crash-suspect — build 34 reverted every launch-path hunk to build-28 state and still crashed instantly at launch over the existing install, while build 28 over a fresh-equivalent state worked; the store moved to a fresh key so the app seeds defaults)
-    case urgramIdentityCache = 25 // URGRAM
-    case urgramSettingsV2 = 26 // URGRAM (build 35)
+    case urgramIdentityCache = 25 // URGRAM (retired: its blob holds a dictionary field — see urgramIdentityCacheV2)
+    case urgramSettingsV2 = 26 // URGRAM (build 35; retired by the dictionary-trap fix: blobs under it contain autoReplyLastSentAt in dictionary form, whose decode traps — see urgramSettingsV3)
+    case urgramSettingsV3 = 27 // URGRAM (dictionary-trap fix: no dictionary is ever persisted now; proven cause in crash log Telegram-2026-11-15-110855.ips — Postbox Adapted allKeys is preconditionFailure())
+    case urgramIdentityCacheV2 = 28 // URGRAM (same fix for the identity cache)
 }
 
 public struct ApplicationSpecificSharedDataKeys {
@@ -97,10 +99,10 @@ public struct ApplicationSpecificSharedDataKeys {
     public static let updateSettings: EngineDataBuffer = applicationSpecificPreferencesKey(ApplicationSpecificSharedDataKeyValues.updateSettings.rawValue)
     public static let chatSettings: EngineDataBuffer = applicationSpecificPreferencesKey(ApplicationSpecificSharedDataKeyValues.chatSettings.rawValue)
     public static let newsFeedSettings: EngineDataBuffer = applicationSpecificSharedDataKey(ApplicationSpecificSharedDataKeyValues.newsFeedSettings.rawValue)
-    // URGRAM (build 35): fresh key — see urgramSettings above.
-    public static let urgramSettings: EngineDataBuffer = applicationSpecificSharedDataKey(ApplicationSpecificSharedDataKeyValues.urgramSettingsV2.rawValue)
-    // URGRAM
-    public static let urgramIdentityCache: EngineDataBuffer = applicationSpecificSharedDataKey(ApplicationSpecificSharedDataKeyValues.urgramIdentityCache.rawValue)
+    // URGRAM (dictionary-trap fix): fresh key — see urgramSettingsV3 above.
+    public static let urgramSettings: EngineDataBuffer = applicationSpecificSharedDataKey(ApplicationSpecificSharedDataKeyValues.urgramSettingsV3.rawValue)
+    // URGRAM (dictionary-trap fix): fresh key — see urgramIdentityCacheV2 above.
+    public static let urgramIdentityCache: EngineDataBuffer = applicationSpecificSharedDataKey(ApplicationSpecificSharedDataKeyValues.urgramIdentityCacheV2.rawValue)
 }
 
 private enum ApplicationSpecificItemCacheCollectionIdValues: Int8 {
