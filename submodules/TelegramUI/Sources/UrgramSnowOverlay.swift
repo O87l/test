@@ -12,30 +12,66 @@ import TelegramUIPreferences
 // inside the app's own window — the keyboard and system alerts are
 // separate windows and are never covered.
 //
-// Falling snow is a CAEmitterLayer with a programmatically drawn soft
-// flake (radial-gradient disc — no image asset). Accumulation is the
-// classic cheap illusion: two wavy-edged white caps whose height grows
-// linearly over minutes to a small cap (top 5pt, bottom 7pt). Caps are
-// in-memory only: toggling snow off (which destroys this view), changing
-// intensity, or relaunching the app resets ("melts") them. Emission
-// pauses while the app is backgrounded.
+// Falling snow is a CAEmitterLayer with programmatically drawn flakes
+// (build 38: a six-arm crystal plus tiny hard-edged dots — no image
+// asset; build 37's radial-gradient disc read as glowing orbs on
+// device). Accumulation is the classic cheap illusion: two wavy-edged
+// white caps whose height grows over minutes (top 6pt, bottom 16pt,
+// starting from a thin visible layer). Caps are in-memory only:
+// toggling snow off (which destroys this view), changing intensity, or
+// relaunching the app resets ("melts") them. Emission pauses while the
+// app is backgrounded.
 //
 // Intensity presets (birth rates are flakes/second across both cells):
-// - light (0):  ~6/s,  fall speed 28–45 pt/s, full caps in ~12 minutes
-// - medium (1): ~14/s, fall speed 35–60 pt/s, full caps in ~8 minutes
-// - heavy (2):  ~30/s, fall speed 45–80 pt/s, full caps in ~5 minutes
+// - light (0):  ~6/s,  fall speed 28–45 pt/s, full caps in ~5 minutes
+// - medium (1): ~14/s, fall speed 35–60 pt/s, full caps in ~3.5 minutes
+// - heavy (2):  ~30/s, fall speed 45–80 pt/s, full caps in ~2.5 minutes
 
+// URGRAM (build 38): a real drawn snowflake — six dendrite arms with
+// branchlets — instead of build 37's radial-gradient disc, which rendered
+// as glowing light orbs on device («مو شكل ثلج، بس لايت مشع», 2026-11-15).
 private func urgramSnowflakeImage(diameter: CGFloat) -> UIImage? {
     let size = CGSize(width: diameter, height: diameter)
     let renderer = UIGraphicsImageRenderer(size: size)
     return renderer.image { context in
-        let colors = [UIColor.white.withAlphaComponent(0.95).cgColor, UIColor.white.withAlphaComponent(0.0).cgColor] as CFArray
-        let locations: [CGFloat] = [0.0, 1.0]
-        guard let gradient = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(), colors: colors, locations: locations) else {
-            return
-        }
+        let cgContext = context.cgContext
         let center = CGPoint(x: size.width / 2.0, y: size.height / 2.0)
-        context.cgContext.drawRadialGradient(gradient, startCenter: center, startRadius: 0.0, endCenter: center, endRadius: size.width / 2.0, options: [])
+        let radius = diameter * 0.46
+        cgContext.setStrokeColor(UIColor.white.withAlphaComponent(0.96).cgColor)
+        cgContext.setLineWidth(max(1.1, diameter * 0.055))
+        cgContext.setLineCap(.round)
+        for arm in 0 ..< 6 {
+            let angle = CGFloat(arm) * .pi / 3.0
+            let direction = CGPoint(x: cos(angle), y: sin(angle))
+            let tip = CGPoint(x: center.x + direction.x * radius, y: center.y + direction.y * radius)
+            cgContext.move(to: center)
+            cgContext.addLine(to: tip)
+            for fraction in [0.45, 0.7] as [CGFloat] {
+                let base = CGPoint(x: center.x + direction.x * radius * fraction, y: center.y + direction.y * radius * fraction)
+                let branchLength = radius * (1.0 - fraction) * 0.85
+                for sign in [-1.0, 1.0] as [CGFloat] {
+                    let branchAngle = angle + sign * .pi / 4.5
+                    let branchTip = CGPoint(x: base.x + cos(branchAngle) * branchLength, y: base.y + sin(branchAngle) * branchLength)
+                    cgContext.move(to: base)
+                    cgContext.addLine(to: branchTip)
+                }
+            }
+        }
+        cgContext.strokePath()
+        cgContext.setFillColor(UIColor.white.cgColor)
+        let coreRadius = diameter * 0.05
+        cgContext.fillEllipse(in: CGRect(x: center.x - coreRadius, y: center.y - coreRadius, width: coreRadius * 2.0, height: coreRadius * 2.0))
+    }
+}
+
+// URGRAM (build 38): the small companion particles — tiny hard-edged
+// dots (distant snow), no gradient halo.
+private func urgramSnowDotImage(diameter: CGFloat) -> UIImage? {
+    let size = CGSize(width: diameter, height: diameter)
+    let renderer = UIGraphicsImageRenderer(size: size)
+    return renderer.image { context in
+        context.cgContext.setFillColor(UIColor.white.withAlphaComponent(0.92).cgColor)
+        context.cgContext.fillEllipse(in: CGRect(origin: CGPoint(), size: size))
     }
 }
 
@@ -152,7 +188,7 @@ final class UrgramSnowView: UIView {
             guard let self = self, let gravity = motion?.gravity else {
                 return
             }
-            let target = CGFloat(max(-120.0, min(120.0, -gravity.x * 120.0)))
+            let target = CGFloat(max(-200.0, min(200.0, -gravity.x * 200.0)))
             self.smoothedTiltAcceleration += (target - self.smoothedTiltAcceleration) * 0.35
             self.smallCell?.xAcceleration = self.smoothedTiltAcceleration
             self.largeCell?.xAcceleration = self.smoothedTiltAcceleration * 0.7
@@ -161,35 +197,38 @@ final class UrgramSnowView: UIView {
 
     func configure(intensity: Int) {
         self.intensity = min(2, max(0, intensity))
-        self.growthProgress = 0.0
+        // URGRAM (build 38): a thin settled layer is visible from the
+        // start, so the landing reads immediately instead of after
+        // minutes of invisible growth.
+        self.growthProgress = 0.15
         self.updateCaps()
 
-        let smallFlake = urgramSnowflakeImage(diameter: 11.0)
-        let largeFlake = urgramSnowflakeImage(diameter: 18.0)
+        let smallFlake = urgramSnowDotImage(diameter: 7.0)
+        let largeFlake = urgramSnowflakeImage(diameter: 26.0)
 
         let smallCell = CAEmitterCell()
         smallCell.contents = smallFlake?.cgImage
         smallCell.lifetime = 16.0
         smallCell.lifetimeRange = 4.0
-        smallCell.scale = 0.55
-        smallCell.scaleRange = 0.3
+        smallCell.scale = 0.8
+        smallCell.scaleRange = 0.4
         smallCell.spin = 0.6
         smallCell.spinRange = 1.2
-        smallCell.alphaRange = 0.35
+        smallCell.alphaRange = 0.25
         smallCell.emissionLongitude = .pi
-        smallCell.emissionRange = 0.4
+        smallCell.emissionRange = 0.7
 
         let largeCell = CAEmitterCell()
         largeCell.contents = largeFlake?.cgImage
         largeCell.lifetime = 16.0
         largeCell.lifetimeRange = 4.0
-        largeCell.scale = 0.8
-        largeCell.scaleRange = 0.4
-        largeCell.spin = 0.4
-        largeCell.spinRange = 0.8
-        largeCell.alphaRange = 0.3
+        largeCell.scale = 0.62
+        largeCell.scaleRange = 0.35
+        largeCell.spin = 0.5
+        largeCell.spinRange = 1.0
+        largeCell.alphaRange = 0.2
         largeCell.emissionLongitude = .pi
-        largeCell.emissionRange = 0.4
+        largeCell.emissionRange = 0.7
 
         switch self.intensity {
         case 2:
@@ -225,10 +264,13 @@ final class UrgramSnowView: UIView {
     }
 
     private var growthFullDuration: CGFloat {
+        // URGRAM (build 38): the pile now completes in minutes, not a
+        // quarter of an hour — build 37's 5–12 minutes made the landing
+        // effectively invisible in a normal session.
         switch self.intensity {
-        case 2: return 5.0 * 60.0
-        case 1: return 8.0 * 60.0
-        default: return 12.0 * 60.0
+        case 2: return 150.0
+        case 1: return 210.0
+        default: return 300.0
         }
     }
 
@@ -256,8 +298,8 @@ final class UrgramSnowView: UIView {
         guard size.width > 1.0, size.height > 1.0 else {
             return
         }
-        let topHeight = 5.0 * self.growthProgress
-        let bottomHeight = 7.0 * self.growthProgress
+        let topHeight = 6.0 * self.growthProgress
+        let bottomHeight = 16.0 * self.growthProgress
         let opacity: Float = self.growthProgress > 0.0 ? 1.0 : 0.0
         CATransaction.begin()
         CATransaction.setDisableActions(true)

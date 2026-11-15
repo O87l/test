@@ -125,6 +125,26 @@ private func urgramFetchPostedMessage(context: AccountContext, messageId: Messag
     }
 }
 
+/// URGRAM (build 38): like urgramFetchPostedMessage, but keeps polling
+/// while the fetched message has no image yet — a just-posted photo
+/// message can be readable before its media lands locally, and build 37
+/// cached bannerMessageId = nil in exactly that window, which then hid
+/// the banner on the profile for the whole 24h cache life.
+private func urgramFetchPostedMessageExpectingMedia(context: AccountContext, messageId: MessageId, attemptsLeft: Int) -> Signal<EngineMessage?, NoError> {
+    return urgramFetchPostedMessage(context: context, messageId: messageId, attemptsLeft: 3)
+    |> mapToSignal { message -> Signal<EngineMessage?, NoError> in
+        if let message = message, message.media.contains(where: { $0 is TelegramMediaImage }) {
+            return .single(message)
+        }
+        if attemptsLeft <= 0 {
+            return .single(message)
+        }
+        return Signal<EngineMessage?, NoError>.complete()
+        |> delay(1.5, queue: Queue.concurrentDefaultQueue())
+        |> then(urgramFetchPostedMessageExpectingMedia(context: context, messageId: messageId, attemptsLeft: attemptsLeft - 1))
+    }
+}
+
 /// Publishes the identity record. Success is defined by the post itself:
 /// `enqueueMessages` returning a real message id (build 29 — previously
 /// success required a server search to find a byte-identical caption,
@@ -160,12 +180,16 @@ private func urgramPublishIdentitySeeded(context: AccountContext, card: UrgramId
             if newBanner == nil && !removeBanner {
                 existingBannerSignal = urgramSearchValidRecords(context: context, registryPeerId: registryPeerId, ownerUserId: ownerUserId)
                 |> map { records -> (Message, TelegramMediaImage)? in
-                    guard let message = records.first else {
-                        return nil
-                    }
-                    for media in message.media {
-                        if let image = media as? TelegramMediaImage {
-                            return (message, image)
+                    // URGRAM (build 38): scan ALL valid records, newest
+                    // first, for the first one carrying a photo — build 37
+                    // checked only the newest record, so a single text-only
+                    // record on top silently dropped the banner from every
+                    // later publish.
+                    for message in records {
+                        for media in message.media {
+                            if let image = media as? TelegramMediaImage {
+                                return (message, image)
+                            }
                         }
                     }
                     return nil
@@ -202,7 +226,8 @@ private func urgramPublishIdentitySeeded(context: AccountContext, card: UrgramId
                     // message by id only to learn whether it carries the
                     // banner image for the cache entry; if the fetch lags
                     // behind the upload, the sent id is trusted instead.
-                    return urgramFetchPostedMessage(context: context, messageId: postedId, attemptsLeft: 6)
+                    let fetchSignal: Signal<EngineMessage?, NoError> = expectsBanner ? urgramFetchPostedMessageExpectingMedia(context: context, messageId: postedId, attemptsLeft: 6) : urgramFetchPostedMessage(context: context, messageId: postedId, attemptsLeft: 6)
+                    return fetchSignal
                     |> map { fetched -> UrgramPublishResult in
                         let bannerMessageId: Int32?
                         if let fetched = fetched {

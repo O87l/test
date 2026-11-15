@@ -162,7 +162,13 @@ private func urgramIdentityPresentationSignalSeeded(context: AccountContext, own
     let cachedEntry = UrgramIdentityCacheStore.shared.entry(for: ownerUserId)
     let now = Date().timeIntervalSince1970
 
-    if let entry = cachedEntry, entry.isFresh(now: now) {
+    // URGRAM (build 38): a fresh cache entry WITH a card but WITHOUT a
+    // banner does not short-circuit — it may be a publish-time nil cached
+    // before the photo landed (build 37 hid the banner this way for the
+    // whole 24h cache life). It falls through to the stale path below:
+    // the cached card shows instantly, then the network search repairs
+    // the banner and refreshes the cache entry.
+    if let entry = cachedEntry, entry.isFresh(now: now), !(entry.card != nil && entry.bannerMessageId == nil) {
         return urgramPresentationFromCache(context: context, entry: entry, ownerUserId: ownerUserId)
     }
 
@@ -196,15 +202,36 @@ private func urgramIdentityPresentationSignalSeeded(context: AccountContext, own
                 }
                 return lhs.id.id > rhs.id.id
             })
+            // URGRAM (build 38): the card comes from the NEWEST valid
+            // record, but the banner comes from the newest valid record
+            // that actually carries a photo — build 37 took both from a
+            // single record, so one text-only publish on top (e.g. a
+            // bio-only update) made the banner vanish even though the
+            // photo record was still in the registry.
+            var newestCard: UrgramIdentityCard?
+            var cardMessage: Message?
+            var bannerMessage: Message?
             for message in candidates {
                 guard let author = message.author else {
                     continue
                 }
-                if let card = UrgramIdentityRegistry.parseRecord(text: message.text, authorUserId: author.id.id._internalGetInt64Value(), ownerUserId: ownerUserId) {
-                    let hasBanner = message.media.contains(where: { $0 is TelegramMediaImage })
-                    UrgramIdentityCacheStore.shared.setEntry(UrgramIdentityCacheEntry(card: card, bannerMessageId: hasBanner ? message.id.id : nil, fetchedAt: Date().timeIntervalSince1970), for: ownerUserId)
-                    return urgramPresentation(card: card, message: message, context: context)
+                guard let card = UrgramIdentityRegistry.parseRecord(text: message.text, authorUserId: author.id.id._internalGetInt64Value(), ownerUserId: ownerUserId) else {
+                    continue
                 }
+                if newestCard == nil {
+                    newestCard = card
+                    cardMessage = message
+                }
+                if bannerMessage == nil, message.media.contains(where: { $0 is TelegramMediaImage }) {
+                    bannerMessage = message
+                }
+                if newestCard != nil && bannerMessage != nil {
+                    break
+                }
+            }
+            if let card = newestCard {
+                UrgramIdentityCacheStore.shared.setEntry(UrgramIdentityCacheEntry(card: card, bannerMessageId: bannerMessage?.id.id, fetchedAt: Date().timeIntervalSince1970), for: ownerUserId)
+                return urgramPresentation(card: card, message: bannerMessage ?? cardMessage, context: context)
             }
             UrgramIdentityCacheStore.shared.setEntry(UrgramIdentityCacheEntry(card: nil, bannerMessageId: nil, fetchedAt: Date().timeIntervalSince1970), for: ownerUserId)
             return nil

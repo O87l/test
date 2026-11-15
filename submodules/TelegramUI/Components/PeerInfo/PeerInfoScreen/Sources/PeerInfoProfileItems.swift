@@ -1079,7 +1079,14 @@ func infoItems(
     if let peer = data.peer, case let .user(user) = peer, let identity = data.urgramIdentity {
         let isArabic = presentationData.strings.primaryComponent.languageCode.hasPrefix("ar")
         if !identity.card.bio.isEmpty {
-            items[.peerInfo]!.append(PeerInfoScreenCommentItem(id: "urgram-identity-bio-\(user.id.toInt64())", text: identity.card.bio))
+            // URGRAM (build 38): the extended bio renders as a labeled
+            // value item INSIDE the info card, directly in line with the
+            // stock bio — build 37 used a comment item, which rendered
+            // detached below the card as full-width gray text and looked
+            // broken («منفصل عن رئيسي و مخربط», on-device 2026-11-15).
+            items[.peerInfo]!.append(PeerInfoScreenLabeledValueItem(id: "urgram-identity-bio-\(user.id.toInt64())", label: isArabic ? "نبذة أورغرام" : "Urgram Bio", text: identity.card.bio, textColor: .primary, textBehavior: .multiLine(maxLines: 100, enabledEntities: []), action: nil, requestLayout: { animated in
+                interaction.requestLayout(animated)
+            }))
         }
         for (index, link) in identity.card.links.enumerated() {
             let url = UrgramIdentityRegistry.linkURL(link)
