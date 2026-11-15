@@ -40,6 +40,11 @@ private final class UrgramSettingsControllerArguments {
     // URGRAM (build 40): keyword-filter list editing.
     let keywordFilterAction: (Int) -> Void
     let addKeywordFilter: () -> Void
+    // URGRAM (build 41, A1): the snow-intensity row writes DIRECTLY
+    // through UrgramSettingsStore (the standard settings update path,
+    // like every switch on this page) instead of delegating to the
+    // studio inline state's cycle function.
+    let cycleSnowIntensity: () -> Void
 
     // URGRAM (build 39): the unified page renders the Studio and the
     // identity editor inline; wrapped entries delegate to these
@@ -60,7 +65,8 @@ private final class UrgramSettingsControllerArguments {
         cycleAutoArchive: @escaping () -> Void,
         markAllChatsAsRead: @escaping () -> Void,
         keywordFilterAction: @escaping (Int) -> Void,
-        addKeywordFilter: @escaping () -> Void
+        addKeywordFilter: @escaping () -> Void,
+        cycleSnowIntensity: @escaping () -> Void
     ) {
         self.update = update
         self.openFonts = openFonts
@@ -75,6 +81,7 @@ private final class UrgramSettingsControllerArguments {
         self.markAllChatsAsRead = markAllChatsAsRead
         self.keywordFilterAction = keywordFilterAction
         self.addKeywordFilter = addKeywordFilter
+        self.cycleSnowIntensity = cycleSnowIntensity
     }
 }
 
@@ -367,7 +374,7 @@ private enum UrgramSettingsControllerEntry: ItemListNodeEntry {
             return self.switchItem(presentationData: presentationData, arguments: arguments, title: urgramText(presentationData, "Snowfall ❄️", "تساقط الثلج ❄️"), value: value, keyPath: \.snowEnabled)
         case let .snowIntensity(value):
             return ItemListDisclosureItem(presentationData: presentationData, title: urgramText(presentationData, "Snow Intensity", "كثافة الثلج"), label: urgramStudioSnowIntensityName(value, isArabic: urgramIsArabicLanguage(presentationData)), sectionId: self.section, style: .blocks, action: {
-                arguments.studioArguments?.cycleSnowIntensity()
+                arguments.cycleSnowIntensity()
             })
         case .ambienceFooter:
             return ItemListTextItem(presentationData: presentationData, text: .plain(urgramText(presentationData, "Snow falls over the whole app and slowly piles up at the top and bottom of the screen. It melts away when you turn it off.", "يتساقط الثلج على التطبيق كله ويتراكم ببطء أعلى الشاشة وأسفلها. يذوب عند إيقافه.")), sectionId: self.section)
@@ -842,6 +849,15 @@ public func urgramSettingsController(context: AccountContext) -> ViewController 
                 }
             }))
             presentImpl?(alert)
+        },
+        cycleSnowIntensity: {
+            // URGRAM (build 41, A1): cycle 0 → 1 → 2 → 0 through the
+            // standard store update; the settings signal rebuilds this
+            // page (the row label follows the stored value) and drives
+            // the snow overlay, which reconfigures live.
+            UrgramSettingsStore.shared.update { settings in
+                settings.snowIntensity = (settings.snowIntensity + 1) % 3
+            }
         }
     )
 
