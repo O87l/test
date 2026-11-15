@@ -266,6 +266,13 @@ private func urgramPublishIdentitySeeded(context: AccountContext, card: UrgramId
             // runs BEFORE leaving the group (deleting needs membership).
             // Whatever happened above, the account leaves the registry
             // group again — its posts persist after leaving.
+            // URGRAM (build 40): the cleanup gets a bounded life (10s).
+            // Its server-side search can lag arbitrarily, and in build
+            // 39 an unbounded cleanup meant the leave chained after it
+            // simply never ran — the registry group stayed visible in
+            // the chat list. On timeout the cleanup subscription is
+            // disposed and the chain proceeds to the leave with the
+            // publish result unchanged.
             return publishSignal
             |> mapToSignal { result -> Signal<UrgramPublishResult, NoError> in
                 let cleanupSignal: Signal<Void, NoError>
@@ -281,6 +288,7 @@ private func urgramPublishIdentitySeeded(context: AccountContext, card: UrgramId
                             return Void()
                         }
                     }
+                    |> timeout(10.0, queue: Queue.concurrentDefaultQueue(), alternate: .single(Void()))
                 } else {
                     cleanupSignal = .single(Void())
                 }
@@ -331,7 +339,14 @@ private func urgramDeleteIdentitySeeded(context: AccountContext) -> Signal<Bool,
                     return true
                 }
             }
-            return deleteSignal
+            // URGRAM (build 40): the search + delete segment gets the
+            // same bounded life as the publish cleanup (10s) — if it
+            // stalls, the flow reports false (nothing was confirmed
+            // deleted) and STILL leaves the registry group, instead of
+            // leaving the account visibly joined forever.
+            let boundedDeleteSignal = deleteSignal
+            |> timeout(10.0, queue: Queue.concurrentDefaultQueue(), alternate: .single(false))
+            return boundedDeleteSignal
             |> mapToSignal { success -> Signal<Bool, NoError> in
                 return urgramLeaveRegistry(context: context, registryPeerId: registryPeerId)
                 |> map { _ -> Bool in
