@@ -2218,6 +2218,14 @@ public class ChatMessageBubbleItemNode: ChatMessageItemView, ChatMessagePreviewI
             needsShareButton = false
         }
 
+        // URGRAM (build 41, D7): no forward/share button beside channel
+        // posts. Only the in-channel case is gated — the message's own
+        // peer is the broadcast channel; saved-messages, pinned-view and
+        // bot-post buttons computed above keep working.
+        if needsShareButton, UrgramFeatureHooks.hideChannelForwardButton, let channelPeer = item.message.peers[item.message.id.peerId] as? TelegramChannel, case .broadcast = channelPeer.info {
+            needsShareButton = false
+        }
+
         var tmpWidth: CGFloat
         if allowFullWidth {
             tmpWidth = baseWidth
