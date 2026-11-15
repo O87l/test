@@ -422,7 +422,6 @@ enum UrgramIdentityControllerEntry: ItemListNodeEntry {
     case publish
     case deleteIdentity
     case status(String)
-    case footer
 
     var section: ItemListSectionId {
         switch self {
@@ -433,7 +432,7 @@ enum UrgramIdentityControllerEntry: ItemListNodeEntry {
             return 30
         case .linksHeader, .link, .addLink:
             return 31
-        case .publish, .deleteIdentity, .status, .footer:
+        case .publish, .deleteIdentity, .status:
             return 32
         }
     }
@@ -450,7 +449,6 @@ enum UrgramIdentityControllerEntry: ItemListNodeEntry {
         case .publish: return 110
         case .deleteIdentity: return 111
         case .status: return 112
-        case .footer: return 113
         }
     }
 
@@ -496,8 +494,6 @@ enum UrgramIdentityControllerEntry: ItemListNodeEntry {
             })
         case let .status(text):
             return ItemListTextItem(presentationData: presentationData, text: .plain(text), sectionId: self.section)
-        case .footer:
-            return ItemListTextItem(presentationData: presentationData, text: .plain(urgramText(presentationData, "Your banner and card are visible only to Urgram users, on your profile. Publishing happens in the background — you won't see any group or extra chat.", "بنرك وبطاقتك يظهران لمستخدمي أورغرام فقط، في ملفك الشخصي. النشر يتم بالخلفية — لن ترى أي مجموعة أو محادثة إضافية.")), sectionId: self.section)
         }
     }
 }
@@ -536,7 +532,6 @@ func urgramIdentityControllerEntries(settings: UrgramSettings, state: UrgramIden
     } else if let statusText = state.statusText {
         entries.append(.status(statusText))
     }
-    entries.append(.footer)
 
     return entries
 }
