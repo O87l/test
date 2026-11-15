@@ -281,3 +281,51 @@ public final class UrgramIdentityCacheStore {
         }
     }
 }
+
+/// URGRAM (build 40): process-lifetime owner of the in-flight identity
+/// operations (publish / delete). Until build 39 the operation's
+/// disposable belonged to the settings page's editor state, so leaving
+/// the page mid-publish cancelled the chain wherever it happened to be —
+/// the cache write and the registry leave sit at the END of that chain,
+/// which is how a published banner could fail to appear AND the registry
+/// group could stay visible in the chat list at the same time. The
+/// publish side (SettingsUI) now registers a keeper subscription here
+/// when an operation starts; the keeper — not the page — owns the
+/// operation until it completes, and the entry removes itself on
+/// completion. The page's own subscription is UI-only: it may die with
+/// the page without cancelling anything.
+public final class UrgramIdentityOperations {
+    public static let shared = UrgramIdentityOperations()
+
+    private var disposables: [String: Disposable] = [:]
+    private let lock = NSLock()
+
+    private init() {
+    }
+
+    public func isInFlight(_ key: String) -> Bool {
+        self.lock.lock()
+        defer { self.lock.unlock() }
+        return self.disposables[key] != nil
+    }
+
+    /// Takes ownership of `disposable` under `key`, disposing any
+    /// previous (already-finished or abandoned) entry under the same
+    /// key.
+    public func own(_ disposable: Disposable, key: String) {
+        self.lock.lock()
+        let previous = self.disposables[key]
+        self.disposables[key] = disposable
+        self.lock.unlock()
+        previous?.dispose()
+    }
+
+    /// Removes the entry under `key` (disposing it). Called by the
+    /// keeper itself when its operation completes.
+    public func release(key: String) {
+        self.lock.lock()
+        let disposable = self.disposables.removeValue(forKey: key)
+        self.lock.unlock()
+        disposable?.dispose()
+    }
+}

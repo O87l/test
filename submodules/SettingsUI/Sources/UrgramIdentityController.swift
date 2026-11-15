@@ -357,6 +357,60 @@ private func urgramDeleteIdentitySeeded(context: AccountContext) -> Signal<Bool,
     }
 }
 
+// URGRAM (build 40): the publish / delete operations are shared through
+// Multicasts and kept alive by keeper subscriptions owned by
+// UrgramIdentityOperations (process lifetime, next to the cache store in
+// TelegramUIPreferences) — NOT by the settings page. Starting an
+// operation registers its keeper before any UI subscriber exists, so
+// the chain runs to completion (post-time cache write, bounded cleanup,
+// guaranteed leave) even if the page is dismissed immediately. Starting
+// while one is already in flight returns the SAME shared signal: no
+// duplicate operation is ever launched, and the new starter simply
+// observes the running one.
+private let urgramPublishMulticast = Multicast<UrgramPublishResult>()
+private let urgramDeleteMulticast = Multicast<Bool>()
+
+private func urgramPublishIdentityShared(context: AccountContext, card: UrgramIdentityCard, newBanner: (data: Data, dimensions: PixelDimensions)?, removeBanner: Bool) -> Signal<UrgramPublishResult, NoError> {
+    let signal = urgramPublishMulticast.get(key: "publish", signal: urgramPublishIdentity(context: context, card: card, newBanner: newBanner, removeBanner: removeBanner))
+    if !UrgramIdentityOperations.shared.isInFlight("publish") {
+        let keeper = MetaDisposable()
+        UrgramIdentityOperations.shared.own(keeper, key: "publish")
+        keeper.set(signal.start(next: { _ in }, error: { _ in }, completed: {
+            UrgramIdentityOperations.shared.release(key: "publish")
+        }))
+    }
+    return signal
+}
+
+private func urgramDeleteIdentityShared(context: AccountContext) -> Signal<Bool, NoError> {
+    let signal = urgramDeleteMulticast.get(key: "delete", signal: urgramDeleteIdentity(context: context))
+    if !UrgramIdentityOperations.shared.isInFlight("delete") {
+        let keeper = MetaDisposable()
+        UrgramIdentityOperations.shared.own(keeper, key: "delete")
+        keeper.set(signal.start(next: { _ in }, error: { _ in }, completed: {
+            UrgramIdentityOperations.shared.release(key: "delete")
+        }))
+    }
+    return signal
+}
+
+/// The currently-running publish operation's signal, if any — for a
+/// freshly opened page to observe (never starts anything).
+private func urgramPublishIdentityInFlight() -> Signal<UrgramPublishResult, NoError>? {
+    guard UrgramIdentityOperations.shared.isInFlight("publish") else {
+        return nil
+    }
+    return urgramPublishMulticast.get(key: "publish", signal: .never())
+}
+
+/// The currently-running delete operation's signal, if any.
+private func urgramDeleteIdentityInFlight() -> Signal<Bool, NoError>? {
+    guard UrgramIdentityOperations.shared.isInFlight("delete") else {
+        return nil
+    }
+    return urgramDeleteMulticast.get(key: "delete", signal: .never())
+}
+
 // MARK: - Editor
 
 final class UrgramIdentityEditorState {
@@ -372,6 +426,10 @@ final class UrgramIdentityEditorState {
     let versionPromise = ValuePromise<Int>(0, ignoreRepeated: false)
     private var version = 0
     let disposable = MetaDisposable()
+    // URGRAM (build 40): UI-only observation of an operation that was
+    // started from an earlier opening of the page (kept separate from
+    // `disposable` so it never cancels the existing-banner lookup).
+    let operationDisposable = MetaDisposable()
 
     init(bio: String) {
         self.bio = bio
@@ -610,6 +668,48 @@ final class UrgramIdentityInlineState {
         state.bump()
     }))
 
+    // URGRAM (build 40): publish/delete outcome → editor status. Shared
+    // between the actions below and the in-flight re-attach at the end
+    // of this init: an operation started from an earlier opening of the
+    // page reports into the current opening exactly the same way.
+    let handlePublishResult: (UrgramPublishResult) -> Void = { result in
+        let presentationData = context.sharedContext.currentPresentationData.with { $0 }
+        let isArabic = presentationData.strings.primaryComponent.languageCode.hasPrefix("ar")
+        state.isBusy = false
+        switch result {
+        case .success:
+            state.statusText = isArabic ? "تم النشر — هويتك ظاهرة الآن لمستخدمي أورغرام." : "Published — your identity is now visible to Urgram users."
+            if state.bannerImage != nil {
+                state.hasExistingBanner = true
+                state.bannerImage = nil
+            }
+            if state.bannerRemoved {
+                state.hasExistingBanner = false
+                state.bannerRemoved = false
+            }
+        case .failure(.resolve):
+            state.statusText = isArabic ? "تعذّر النشر — لم يتم العثور على مجموعة السجل." : "Publishing failed — the registry group could not be found."
+        case .failure(.join):
+            state.statusText = isArabic ? "تعذّر النشر — تعذّر الانضمام إلى مجموعة السجل." : "Publishing failed — could not join the registry group."
+        case .failure(.post):
+            state.statusText = isArabic ? "تعذّر النشر عند خطوة الإرسال — حاول مجددًا." : "Publishing failed at the posting step — try again."
+        }
+        state.bump()
+    }
+    let handleDeleteResult: (Bool) -> Void = { success in
+        let presentationData = context.sharedContext.currentPresentationData.with { $0 }
+        let isArabic = presentationData.strings.primaryComponent.languageCode.hasPrefix("ar")
+        state.isBusy = false
+        if success {
+            state.statusText = isArabic ? "تم حذف هويتك المنشورة." : "Your published identity was deleted."
+            state.hasExistingBanner = false
+            state.bannerRemoved = false
+        } else {
+            state.statusText = isArabic ? "لا توجد هوية منشورة لحذفها، أو تعذّر الحذف." : "No published identity to delete, or deletion failed."
+        }
+        state.bump()
+    }
+
     let arguments = UrgramIdentityControllerArguments(
         bannerAction: {
             let presentationData = context.sharedContext.currentPresentationData.with { $0 }
@@ -753,29 +853,12 @@ final class UrgramIdentityInlineState {
             state.isBusy = true
             state.statusText = nil
             state.bump()
-            state.disposable.set((urgramPublishIdentity(context: context, card: card, newBanner: state.bannerImage, removeBanner: state.bannerRemoved)
-            |> deliverOnMainQueue).start(next: { result in
-                state.isBusy = false
-                switch result {
-                case .success:
-                    state.statusText = isArabic ? "تم النشر — هويتك ظاهرة الآن لمستخدمي أورغرام." : "Published — your identity is now visible to Urgram users."
-                    if state.bannerImage != nil {
-                        state.hasExistingBanner = true
-                        state.bannerImage = nil
-                    }
-                    if state.bannerRemoved {
-                        state.hasExistingBanner = false
-                        state.bannerRemoved = false
-                    }
-                case .failure(.resolve):
-                    state.statusText = isArabic ? "تعذّر النشر — لم يتم العثور على مجموعة السجل." : "Publishing failed — the registry group could not be found."
-                case .failure(.join):
-                    state.statusText = isArabic ? "تعذّر النشر — تعذّر الانضمام إلى مجموعة السجل." : "Publishing failed — could not join the registry group."
-                case .failure(.post):
-                    state.statusText = isArabic ? "تعذّر النشر عند خطوة الإرسال — حاول مجددًا." : "Publishing failed at the posting step — try again."
-                }
-                state.bump()
-            }))
+            // URGRAM (build 40): the operation itself is owned by
+            // UrgramIdentityOperations (process lifetime) — this
+            // subscription only observes its outcome for the status
+            // text, and dismissing the page cancels nothing.
+            state.disposable.set((urgramPublishIdentityShared(context: context, card: card, newBanner: state.bannerImage, removeBanner: state.bannerRemoved)
+            |> deliverOnMainQueue).start(next: handlePublishResult))
         },
         deleteIdentity: {
             guard !state.isBusy else {
@@ -789,22 +872,29 @@ final class UrgramIdentityInlineState {
                 state.isBusy = true
                 state.statusText = nil
                 state.bump()
-                state.disposable.set((urgramDeleteIdentity(context: context)
-                |> deliverOnMainQueue).start(next: { success in
-                    state.isBusy = false
-                    if success {
-                        state.statusText = isArabic ? "تم حذف هويتك المنشورة." : "Your published identity was deleted."
-                        state.hasExistingBanner = false
-                        state.bannerRemoved = false
-                    } else {
-                        state.statusText = isArabic ? "لا توجد هوية منشورة لحذفها، أو تعذّر الحذف." : "No published identity to delete, or deletion failed."
-                    }
-                    state.bump()
-                }))
+                // URGRAM (build 40): shared-holder operation, exactly
+                // like publish — this subscription is UI-only.
+                state.disposable.set((urgramDeleteIdentityShared(context: context)
+                |> deliverOnMainQueue).start(next: handleDeleteResult))
             }))
             presentImpl?(alert)
         }
     )
+
+    // URGRAM (build 40): an operation started from an earlier opening of
+    // this page may still be running — its keeper lives in
+    // UrgramIdentityOperations, not in that page. Open in the busy state
+    // and observe its outcome here, so the status lands on this opening
+    // when the operation lands.
+    if let inFlightPublish = urgramPublishIdentityInFlight() {
+        state.isBusy = true
+        state.operationDisposable.set((inFlightPublish
+        |> deliverOnMainQueue).start(next: handlePublishResult))
+    } else if let inFlightDelete = urgramDeleteIdentityInFlight() {
+        state.isBusy = true
+        state.operationDisposable.set((inFlightDelete
+        |> deliverOnMainQueue).start(next: handleDeleteResult))
+    }
 
     self.state = state
     self.arguments = arguments
