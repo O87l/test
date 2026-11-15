@@ -2677,11 +2677,11 @@ final class PeerInfoScreenNode: ViewControllerTracingNode, PeerInfoScreenNodePro
                         guard let strongSelf = strongSelf, let style = style else {
                             return
                         }
-                        strongSelf.statusBar.statusBarStyle = style
+                        strongSelf.controller?.statusBar.statusBarStyle = style
                     }))
                 } else {
                     strongSelf.urgramBannerStyleDisposable.set(nil)
-                    strongSelf.statusBar.statusBarStyle = strongSelf.presentationData.theme.rootController.statusBarStyle.style
+                    strongSelf.controller?.statusBar.statusBarStyle = strongSelf.presentationData.theme.rootController.statusBarStyle.style
                 }
                 if let data = strongSelf.data {
                     data.urgramIdentity = presentation
