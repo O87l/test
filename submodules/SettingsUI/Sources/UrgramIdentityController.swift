@@ -2,6 +2,7 @@ import Foundation
 import UIKit
 import PhotosUI
 import Display
+import AsyncDisplayKit
 import SwiftSignalKit
 import TelegramCore
 import TelegramPresentationData
@@ -10,6 +11,7 @@ import ItemListUI
 import PresentationDataUtils
 import AccountContext
 import Postbox
+import PhotoResources
 
 // URGRAM: profile identity registry — the publish side.
 //
@@ -370,12 +372,53 @@ private func urgramDeleteIdentitySeeded(context: AccountContext) -> Signal<Bool,
 private let urgramPublishMulticast = Multicast<UrgramPublishResult>()
 private let urgramDeleteMulticast = Multicast<Bool>()
 
+// URGRAM (build 41): the bilingual status texts, kept byte-identical
+// to builds 39/40. The keeper writes them into the shared operation
+// STATE (UrgramIdentityOperations) when the chain lands; the page only
+// renders state.
+private func urgramPublishSuccessText(isArabic: Bool) -> String {
+    return isArabic ? "تم النشر — هويتك ظاهرة الآن لمستخدمي أورغرام." : "Published — your identity is now visible to Urgram users."
+}
+
+private func urgramPublishFailureText(_ failure: UrgramPublishFailure, isArabic: Bool) -> String {
+    switch failure {
+    case .resolve:
+        return isArabic ? "تعذّر النشر — لم يتم العثور على مجموعة السجل." : "Publishing failed — the registry group could not be found."
+    case .join:
+        return isArabic ? "تعذّر النشر — تعذّر الانضمام إلى مجموعة السجل." : "Publishing failed — could not join the registry group."
+    case .post:
+        return isArabic ? "تعذّر النشر عند خطوة الإرسال — حاول مجددًا." : "Publishing failed at the posting step — try again."
+    }
+}
+
+private func urgramDeleteSuccessText(isArabic: Bool) -> String {
+    return isArabic ? "تم حذف هويتك المنشورة." : "Your published identity was deleted."
+}
+
+private func urgramDeleteFailureText(isArabic: Bool) -> String {
+    return isArabic ? "لا توجد هوية منشورة لحذفها، أو تعذّر الحذف." : "No published identity to delete, or deletion failed."
+}
+
 private func urgramPublishIdentityShared(context: AccountContext, card: UrgramIdentityCard, newBanner: (data: Data, dimensions: PixelDimensions)?, removeBanner: Bool) -> Signal<UrgramPublishResult, NoError> {
     let signal = urgramPublishMulticast.get(key: "publish", signal: urgramPublishIdentity(context: context, card: card, newBanner: newBanner, removeBanner: removeBanner))
     if !UrgramIdentityOperations.shared.isInFlight("publish") {
+        // URGRAM (build 41): .working is recorded BEFORE the keeper
+        // starts, so no result can land before the state exists; the
+        // keeper then writes exactly one terminal state when the chain
+        // lands — page open or not.
+        UrgramIdentityOperations.shared.setState(.working, for: "publish")
         let keeper = MetaDisposable()
         UrgramIdentityOperations.shared.own(keeper, key: "publish")
-        keeper.set(signal.start(next: { _ in }, error: { _ in }, completed: {
+        keeper.set(signal.start(next: { result in
+            let presentationData = context.sharedContext.currentPresentationData.with { $0 }
+            let isArabic = presentationData.strings.primaryComponent.languageCode.hasPrefix("ar")
+            switch result {
+            case .success:
+                UrgramIdentityOperations.shared.setState(.succeeded, for: "publish")
+            case let .failure(failure):
+                UrgramIdentityOperations.shared.setState(.failed(urgramPublishFailureText(failure, isArabic: isArabic)), for: "publish")
+            }
+        }, error: { _ in }, completed: {
             UrgramIdentityOperations.shared.release(key: "publish")
         }))
     }
@@ -385,51 +428,76 @@ private func urgramPublishIdentityShared(context: AccountContext, card: UrgramId
 private func urgramDeleteIdentityShared(context: AccountContext) -> Signal<Bool, NoError> {
     let signal = urgramDeleteMulticast.get(key: "delete", signal: urgramDeleteIdentity(context: context))
     if !UrgramIdentityOperations.shared.isInFlight("delete") {
+        UrgramIdentityOperations.shared.setState(.working, for: "delete")
         let keeper = MetaDisposable()
         UrgramIdentityOperations.shared.own(keeper, key: "delete")
-        keeper.set(signal.start(next: { _ in }, error: { _ in }, completed: {
+        keeper.set(signal.start(next: { success in
+            if success {
+                UrgramIdentityOperations.shared.setState(.succeeded, for: "delete")
+            } else {
+                let presentationData = context.sharedContext.currentPresentationData.with { $0 }
+                let isArabic = presentationData.strings.primaryComponent.languageCode.hasPrefix("ar")
+                UrgramIdentityOperations.shared.setState(.failed(urgramDeleteFailureText(isArabic: isArabic)), for: "delete")
+            }
+        }, error: { _ in }, completed: {
             UrgramIdentityOperations.shared.release(key: "delete")
         }))
     }
     return signal
 }
 
-/// The currently-running publish operation's signal, if any — for a
-/// freshly opened page to observe (never starts anything).
-private func urgramPublishIdentityInFlight() -> Signal<UrgramPublishResult, NoError>? {
-    guard UrgramIdentityOperations.shared.isInFlight("publish") else {
-        return nil
-    }
-    return urgramPublishMulticast.get(key: "publish", signal: .never())
-}
-
-/// The currently-running delete operation's signal, if any.
-private func urgramDeleteIdentityInFlight() -> Signal<Bool, NoError>? {
-    guard UrgramIdentityOperations.shared.isInFlight("delete") else {
-        return nil
-    }
-    return urgramDeleteMulticast.get(key: "delete", signal: .never())
-}
-
 // MARK: - Editor
+
+// URGRAM (build 41): the identity section is banner-first now — banner
+// preview (or «إضافة بنر») at the top, «حذف البنر» directly under it,
+// then bio + links with «حفظ البطاقة» under them, «حذف هويتي» last.
+// No «هويتي في أورغرام» header and no explanatory texts anywhere in
+// the section (the user's purge order). Picking a photo goes through a
+// preview-confirm step and then publishes immediately — there is no
+// separate «نشر هويتي» button for the banner anymore.
+//
+// Crop note (honest): the brief asked for the tree's existing crop
+// surface (the avatar editor). That editor is constructed by its
+// caller from the MediaEditorScreen module, which SettingsUI does not
+// depend on (adding the dep risks a Bazel cycle through its transitive
+// closure), and the wallpaper editor's parameters are supplied by the
+// WallpaperGallery interaction internals — neither can be presented
+// from here with a verified contract. The sanctioned fallback stands
+// in: a preview-confirm screen showing the picked image wide with
+// «نشر» / «إلغاء» before anything is uploaded.
 
 final class UrgramIdentityEditorState {
     var bio: String
-    var bannerImage: (data: Data, dimensions: PixelDimensions)?
-    var bannerRemoved = false
+    // The freshly picked banner (image + prepared JPEG), held from the
+    // confirm screen until its publish lands; then the published
+    // record's own image takes over the preview.
+    var pickedBannerImage: UIImage?
+    var pickedBanner: (data: Data, dimensions: PixelDimensions)?
+    var bannerPickGeneration = 0
+    // The published banner's preview, resolved by the registry lookup.
+    var publishedBannerSignal: Signal<(TransformImageArguments) -> DrawingContext?, NoError>?
+    var publishedBannerKey: String?
     var hasExistingBanner = false
     var existingLookupDone = false
-    var isBusy = false
-    var statusText: String?
+    // URGRAM (build 41): status is rendered from the shared operation
+    // STATE in UrgramIdentityOperations, mirrored here by the inline
+    // state's subscriptions — never from a one-shot result event.
+    var publishState: UrgramIdentityOperationState = .idle
+    var deleteState: UrgramIdentityOperationState = .idle
+    var lastOperationKind: String?
+    // Page-local validation message (e.g. "add a bio first") — shown
+    // only when no operation state has anything to report.
+    var localStatusText: String?
     var bioPersistGeneration = 0
+
+    var isBusy: Bool {
+        return self.publishState == .working || self.deleteState == .working
+    }
 
     let versionPromise = ValuePromise<Int>(0, ignoreRepeated: false)
     private var version = 0
     let disposable = MetaDisposable()
-    // URGRAM (build 40): UI-only observation of an operation that was
-    // started from an earlier opening of the page (kept separate from
-    // `disposable` so it never cancels the existing-banner lookup).
-    let operationDisposable = MetaDisposable()
+    let stateDisposable = MetaDisposable()
 
     init(bio: String) {
         self.bio = bio
@@ -478,66 +546,411 @@ private func urgramPrepareBannerImage(_ image: UIImage) -> (data: Data, dimensio
     return (data, PixelDimensions(targetSize))
 }
 
+/// The picked banner as a TransformImageNode signal (aspect-fill),
+/// used by the preview item until the published record's image exists.
+private func urgramLocalBannerImageSignal(image: UIImage) -> Signal<(TransformImageArguments) -> DrawingContext?, NoError> {
+    return .single({ arguments in
+        guard let cgImage = image.cgImage, let context = DrawingContext(size: arguments.drawingSize, clear: true) else {
+            return nil
+        }
+        context.withFlippedContext { c in
+            let targetSize = arguments.drawingRect.size
+            let scale = max(targetSize.width / image.size.width, targetSize.height / image.size.height)
+            let width = image.size.width * scale
+            let height = image.size.height * scale
+            c.draw(cgImage, in: CGRect(x: (targetSize.width - width) / 2.0, y: (targetSize.height - height) / 2.0, width: width, height: height))
+        }
+        return context
+    })
+}
+
+// MARK: - Banner preview item
+
+final class UrgramBannerPreviewItem: ListViewItem, ItemListItem {
+    let presentationData: ItemListPresentationData
+    let imageSignal: Signal<(TransformImageArguments) -> DrawingContext?, NoError>?
+    let imageKey: String
+    let sectionId: ItemListSectionId
+    let action: () -> Void
+
+    init(presentationData: ItemListPresentationData, imageSignal: Signal<(TransformImageArguments) -> DrawingContext?, NoError>?, imageKey: String, sectionId: ItemListSectionId, action: @escaping () -> Void) {
+        self.presentationData = presentationData
+        self.imageSignal = imageSignal
+        self.imageKey = imageKey
+        self.sectionId = sectionId
+        self.action = action
+    }
+
+    func nodeConfiguredForParams(async: @escaping (@escaping () -> Void) -> Void, params: ListViewItemLayoutParams, synchronousLoads: Bool, neighbors: ListViewItemNeighbors, completion: @escaping (ListViewItemNode, @escaping () -> (Signal<Void, NoError>?, (ListViewItemApply) -> Void)) -> Void) {
+        async {
+            let node = UrgramBannerPreviewItemNode()
+            let (layout, apply) = node.asyncLayout()(self, params, itemListNeighbors(item: self, topFacet: neighbors.previous?.base(ItemListNeighborFacet.self), bottomFacet: neighbors.next?.base(ItemListNeighborFacet.self)))
+
+            node.contentSize = layout.contentSize
+            node.insets = layout.insets
+
+            Queue.mainQueue().async {
+                completion(node, {
+                    return (nil, { _ in apply() })
+                })
+            }
+        }
+    }
+
+    func updateNode(async: @escaping (@escaping () -> Void) -> Void, node: @escaping () -> ListViewItemNode, params: ListViewItemLayoutParams, neighbors: ListViewItemNeighbors, animation: ListViewItemUpdateAnimation, completion: @escaping (ListViewItemNodeLayout, @escaping (ListViewItemApply) -> Void) -> Void) {
+        Queue.mainQueue().async {
+            if let nodeValue = node() as? UrgramBannerPreviewItemNode {
+                let makeLayout = nodeValue.asyncLayout()
+
+                async {
+                    let (layout, apply) = makeLayout(self, params, itemListNeighbors(item: self, topFacet: neighbors.previous?.base(ItemListNeighborFacet.self), bottomFacet: neighbors.next?.base(ItemListNeighborFacet.self)))
+                    Queue.mainQueue().async {
+                        completion(layout, { _ in
+                            apply()
+                        })
+                    }
+                }
+            }
+        }
+    }
+
+    var selectable: Bool = true
+
+    func selected(listView: ListView) {
+        listView.clearHighlightAnimated(true)
+        self.action()
+    }
+}
+
+private final class UrgramBannerPreviewItemNode: ListViewItemNode {
+    private let backgroundNode: ASDisplayNode
+    private let topStripeNode: ASDisplayNode
+    private let bottomStripeNode: ASDisplayNode
+    private let highlightedBackgroundNode: ASDisplayNode
+    private let maskNode: ASImageNode
+    private let imageNode: TransformImageNode
+    private let activateArea: AccessibilityAreaNode
+
+    private var item: UrgramBannerPreviewItem?
+    private var appliedImageKey: String?
+
+    init() {
+        self.backgroundNode = ASDisplayNode()
+        self.backgroundNode.isLayerBacked = true
+
+        self.topStripeNode = ASDisplayNode()
+        self.topStripeNode.isLayerBacked = true
+
+        self.bottomStripeNode = ASDisplayNode()
+        self.bottomStripeNode.isLayerBacked = true
+
+        self.maskNode = ASImageNode()
+
+        self.highlightedBackgroundNode = ASDisplayNode()
+        self.highlightedBackgroundNode.isLayerBacked = true
+
+        self.imageNode = TransformImageNode()
+        self.imageNode.isLayerBacked = true
+
+        self.activateArea = AccessibilityAreaNode()
+
+        super.init(layerBacked: false)
+
+        self.addSubnode(self.imageNode)
+        self.addSubnode(self.activateArea)
+
+        self.activateArea.activate = { [weak self] in
+            self?.item?.action()
+            return true
+        }
+    }
+
+    func asyncLayout() -> (_ item: UrgramBannerPreviewItem, _ params: ListViewItemLayoutParams, _ neighbors: ItemListNeighbors) -> (ListViewItemNodeLayout, () -> Void) {
+        let makeImageLayout = self.imageNode.asyncLayout()
+        let currentItem = self.item
+
+        return { [weak self] item, params, neighbors in
+            let previewHeight: CGFloat = 148.0
+            let contentWidth = params.width - params.leftInset - params.rightInset
+            let imageSize = CGSize(width: contentWidth, height: previewHeight)
+            let arguments = TransformImageArguments(corners: ImageCorners(radius: 0.0), imageSize: imageSize, boundingSize: imageSize, intrinsicInsets: UIEdgeInsets(), emptyColor: item.presentationData.theme.list.mediaPlaceholderColor)
+            let imageApply = makeImageLayout(arguments)
+
+            let insets = itemListNeighborsGroupedInsets(neighbors, params)
+            let contentSize = CGSize(width: params.width, height: previewHeight)
+            let layout = ListViewItemNodeLayout(contentSize: contentSize, insets: insets)
+
+            var updatedTheme: PresentationTheme?
+            if currentItem?.presentationData.theme !== item.presentationData.theme {
+                updatedTheme = item.presentationData.theme
+            }
+            let updateImage = currentItem == nil || self?.appliedImageKey != item.imageKey
+
+            return (layout, { [weak self] in
+                if let strongSelf = self {
+                    strongSelf.item = item
+
+                    strongSelf.activateArea.frame = CGRect(origin: CGPoint(x: params.leftInset, y: 0.0), size: CGSize(width: contentWidth, height: contentSize.height))
+
+                    if let _ = updatedTheme {
+                        strongSelf.topStripeNode.backgroundColor = item.presentationData.theme.list.itemBlocksSeparatorColor
+                        strongSelf.bottomStripeNode.backgroundColor = item.presentationData.theme.list.itemBlocksSeparatorColor
+                        strongSelf.backgroundNode.backgroundColor = item.presentationData.theme.list.itemBlocksBackgroundColor
+                        strongSelf.highlightedBackgroundNode.backgroundColor = item.presentationData.theme.list.itemHighlightedBackgroundColor
+                    }
+
+                    let _ = imageApply()
+                    if updateImage {
+                        strongSelf.appliedImageKey = item.imageKey
+                        if let imageSignal = item.imageSignal {
+                            strongSelf.imageNode.setSignal(imageSignal)
+                        }
+                    }
+                    strongSelf.imageNode.frame = CGRect(origin: CGPoint(x: params.leftInset, y: 0.0), size: imageSize)
+
+                    if strongSelf.backgroundNode.supernode == nil {
+                        strongSelf.insertSubnode(strongSelf.backgroundNode, at: 0)
+                    }
+                    if strongSelf.topStripeNode.supernode == nil {
+                        strongSelf.insertSubnode(strongSelf.topStripeNode, at: 1)
+                    }
+                    if strongSelf.bottomStripeNode.supernode == nil {
+                        strongSelf.insertSubnode(strongSelf.bottomStripeNode, at: 2)
+                    }
+                    if strongSelf.maskNode.supernode == nil {
+                        strongSelf.insertSubnode(strongSelf.maskNode, at: 3)
+                    }
+                    let separatorHeight = UIScreenPixel
+                    let hasCorners = itemListHasRoundedBlockLayout(params)
+                    var hasTopCorners = false
+                    var hasBottomCorners = false
+                    switch neighbors.top {
+                    case .sameSection(false):
+                        strongSelf.topStripeNode.isHidden = true
+                    default:
+                        hasTopCorners = true
+                        strongSelf.topStripeNode.isHidden = hasCorners
+                    }
+                    switch neighbors.bottom {
+                    case .sameSection(false):
+                        strongSelf.bottomStripeNode.isHidden = false
+                    default:
+                        hasBottomCorners = true
+                        strongSelf.bottomStripeNode.isHidden = hasCorners
+                    }
+
+                    strongSelf.maskNode.image = hasCorners ? PresentationResourcesItemList.cornersImage(item.presentationData.theme, top: hasTopCorners, bottom: hasBottomCorners, glass: false) : nil
+
+                    strongSelf.backgroundNode.frame = CGRect(origin: CGPoint(x: 0.0, y: -min(insets.top, separatorHeight)), size: CGSize(width: params.width, height: contentSize.height + min(insets.top, separatorHeight) + min(insets.bottom, separatorHeight)))
+                    strongSelf.maskNode.frame = strongSelf.backgroundNode.frame.inset(by: UIEdgeInsets(top: 0.0, left: params.leftInset, bottom: 0.0, right: params.rightInset))
+                    strongSelf.topStripeNode.frame = CGRect(origin: CGPoint(x: 0.0, y: -min(insets.top, separatorHeight)), size: CGSize(width: params.width, height: separatorHeight))
+                    strongSelf.bottomStripeNode.frame = CGRect(origin: CGPoint(x: 0.0, y: contentSize.height - separatorHeight), size: CGSize(width: params.width, height: separatorHeight))
+
+                    strongSelf.highlightedBackgroundNode.frame = CGRect(origin: CGPoint(x: 0.0, y: -UIScreenPixel), size: CGSize(width: params.width, height: contentSize.height + UIScreenPixel + UIScreenPixel))
+                }
+            })
+        }
+    }
+
+    override func setHighlighted(_ highlighted: Bool, at point: CGPoint, animated: Bool) {
+        super.setHighlighted(highlighted, at: point, animated: animated)
+
+        if highlighted {
+            self.highlightedBackgroundNode.alpha = 1.0
+            if self.highlightedBackgroundNode.supernode == nil {
+                var anchorNode: ASDisplayNode?
+                if self.bottomStripeNode.supernode != nil {
+                    anchorNode = self.bottomStripeNode
+                } else if self.topStripeNode.supernode != nil {
+                    anchorNode = self.topStripeNode
+                } else if self.backgroundNode.supernode != nil {
+                    anchorNode = self.backgroundNode
+                }
+                if let anchorNode = anchorNode {
+                    self.insertSubnode(self.highlightedBackgroundNode, aboveSubnode: anchorNode)
+                } else {
+                    self.addSubnode(self.highlightedBackgroundNode)
+                }
+            }
+        } else {
+            if self.highlightedBackgroundNode.supernode != nil {
+                if animated {
+                    self.highlightedBackgroundNode.layer.animateAlpha(from: self.highlightedBackgroundNode.alpha, to: 0.0, duration: 0.4, completion: { [weak self] completed in
+                        if let strongSelf = self {
+                            if completed {
+                                strongSelf.highlightedBackgroundNode.removeFromSupernode()
+                            }
+                        }
+                    })
+                    self.highlightedBackgroundNode.alpha = 0.0
+                } else {
+                    self.highlightedBackgroundNode.removeFromSupernode()
+                }
+            }
+        }
+    }
+
+    override func animateInsertion(_ currentTimestamp: Double, duration: Double, options: ListViewItemAnimationOptions) {
+        self.layer.animateAlpha(from: 0.0, to: 1.0, duration: 0.4)
+    }
+
+    override func animateRemoved(_ currentTimestamp: Double, duration: Double) {
+        self.layer.animateAlpha(from: 1.0, to: 0.0, duration: 0.15, removeOnCompletion: false)
+    }
+}
+
+// MARK: - Banner preview-confirm screen
+
+/// URGRAM (build 41): the pick → confirm step. Shows the picked image
+/// wide (the banner framing) with «نشر» / «إلغاء»; publishing starts
+/// only on «نشر». Stands in for the crop step — see the note at the
+/// top of the editor section.
+private final class UrgramBannerConfirmController: UIViewController {
+    private let image: UIImage
+    private let presentationData: ItemListPresentationData
+    private let onPublish: () -> Void
+    private let onCancel: () -> Void
+
+    private let imageView = UIImageView()
+    private let publishButton = UIButton(type: .system)
+    private let cancelButton = UIButton(type: .system)
+
+    init(image: UIImage, presentationData: ItemListPresentationData, onPublish: @escaping () -> Void, onCancel: @escaping () -> Void) {
+        self.image = image
+        self.presentationData = presentationData
+        self.onPublish = onPublish
+        self.onCancel = onCancel
+        super.init(nibName: nil, bundle: nil)
+    }
+
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
+
+    override func viewDidLoad() {
+        super.viewDidLoad()
+
+        let isArabic = self.presentationData.strings.primaryComponent.languageCode.hasPrefix("ar")
+        self.view.backgroundColor = self.presentationData.theme.list.plainBackgroundColor
+
+        self.imageView.image = self.image
+        self.imageView.contentMode = .scaleAspectFill
+        self.imageView.clipsToBounds = true
+        self.view.addSubview(self.imageView)
+
+        self.publishButton.setTitle(isArabic ? "نشر" : "Publish", for: .normal)
+        self.publishButton.setTitleColor(self.presentationData.theme.list.itemAccentColor, for: .normal)
+        self.publishButton.titleLabel?.font = Font.semibold(17.0)
+        self.publishButton.addTarget(self, action: #selector(self.publishPressed), for: .touchUpInside)
+        self.view.addSubview(self.publishButton)
+
+        self.cancelButton.setTitle(isArabic ? "إلغاء" : "Cancel", for: .normal)
+        self.cancelButton.setTitleColor(self.presentationData.theme.list.itemPrimaryTextColor, for: .normal)
+        self.cancelButton.titleLabel?.font = Font.regular(17.0)
+        self.cancelButton.addTarget(self, action: #selector(self.cancelPressed), for: .touchUpInside)
+        self.view.addSubview(self.cancelButton)
+    }
+
+    override func viewDidLayoutSubviews() {
+        super.viewDidLayoutSubviews()
+
+        let bounds = self.view.bounds
+        let sideInset: CGFloat = 16.0
+        let imageWidth = bounds.width - sideInset * 2.0
+        let imageHeight = floor(imageWidth * 0.5)
+        let imageY = floor((bounds.height - imageHeight) / 2.0) - 60.0
+        self.imageView.frame = CGRect(x: sideInset, y: max(20.0, imageY), width: imageWidth, height: imageHeight)
+
+        let buttonWidth: CGFloat = 160.0
+        let buttonHeight: CGFloat = 44.0
+        let buttonsY = self.imageView.frame.maxY + 28.0
+        self.publishButton.frame = CGRect(x: floor((bounds.width - buttonWidth) / 2.0), y: buttonsY, width: buttonWidth, height: buttonHeight)
+        self.cancelButton.frame = CGRect(x: floor((bounds.width - buttonWidth) / 2.0), y: buttonsY + buttonHeight + 8.0, width: buttonWidth, height: buttonHeight)
+    }
+
+    @objc private func publishPressed() {
+        let onPublish = self.onPublish
+        self.dismiss(animated: true, completion: {
+            onPublish()
+        })
+    }
+
+    @objc private func cancelPressed() {
+        let onCancel = self.onCancel
+        self.dismiss(animated: true, completion: {
+            onCancel()
+        })
+    }
+}
+
+// MARK: - Entries
+
 final class UrgramIdentityControllerArguments {
     let bannerAction: () -> Void
+    let deleteBanner: () -> Void
     let bioUpdated: (String) -> Void
     let linkAction: (Int) -> Void
     let addLink: () -> Void
-    let publish: () -> Void
+    let saveCard: () -> Void
     let deleteIdentity: () -> Void
 
-    init(bannerAction: @escaping () -> Void, bioUpdated: @escaping (String) -> Void, linkAction: @escaping (Int) -> Void, addLink: @escaping () -> Void, publish: @escaping () -> Void, deleteIdentity: @escaping () -> Void) {
+    // Refreshed by the inline state on every entries pass: the image
+    // the banner preview item should show right now (the picked image
+    // while its publish is in flight, otherwise the published one).
+    var bannerImageSignal: Signal<(TransformImageArguments) -> DrawingContext?, NoError>?
+
+    init(bannerAction: @escaping () -> Void, deleteBanner: @escaping () -> Void, bioUpdated: @escaping (String) -> Void, linkAction: @escaping (Int) -> Void, addLink: @escaping () -> Void, saveCard: @escaping () -> Void, deleteIdentity: @escaping () -> Void) {
         self.bannerAction = bannerAction
+        self.deleteBanner = deleteBanner
         self.bioUpdated = bioUpdated
         self.linkAction = linkAction
         self.addLink = addLink
-        self.publish = publish
+        self.saveCard = saveCard
         self.deleteIdentity = deleteIdentity
     }
 }
 
 enum UrgramIdentityControllerEntry: ItemListNodeEntry {
-    case header
-    case banner(String)
+    // URGRAM (build 41): banner-first layout. bannerPreview and
+    // addBanner are mutually exclusive (a banner is known or it is
+    // not); deleteBanner sits directly under the banner area.
+    case bannerPreview(String)
+    case addBanner
+    case deleteBanner
     case bioHeader
     case bio(String)
     case linksHeader
     case link(Int, UrgramIdentityLink)
     case addLink
-    case publish
+    case saveCard
     case deleteIdentity
     case status(String)
 
     var section: ItemListSectionId {
         switch self {
-        // URGRAM (build 39): section ids are offset by 30 — this enum
-        // now renders inside the unified Urgram settings page, whose
-        // native sections use 0...14 and the studio block 40...49.
-        case .header, .banner, .bioHeader, .bio:
+        // Section ids are offset by 30 — this enum renders inside the
+        // unified Urgram settings page, whose native sections use
+        // 0...14 and the studio block 40...49.
+        case .bannerPreview, .addBanner, .deleteBanner, .bioHeader, .bio:
             return 30
         case .linksHeader, .link, .addLink:
             return 31
-        case .publish, .deleteIdentity, .status:
+        case .saveCard, .deleteIdentity, .status:
             return 32
         }
     }
 
     var stableId: Int32 {
         switch self {
-        case .header: return 0
-        case .banner: return 1
-        case .bioHeader: return 2
-        case .bio: return 3
+        case .addBanner: return 1
+        case .bannerPreview: return 2
+        case .deleteBanner: return 3
+        case .bioHeader: return 4
+        case .bio: return 5
         case .linksHeader: return 10
         case let .link(index, _): return 20 + Int32(index)
-        // URGRAM (build 40, stableId audit): these four used 100 / 110
-        // / 111 / 112, which the dynamic link rows (20 + index) collide
-        // with once a user saves 80+ links — same sections, duplicate
-        // stableIds. Moved to 1000+ (the studio's designs use the same
-        // trick), keeping every id monotonic with the builder's append
-        // order: links can now grow to index 979 before any collision.
         case .addLink: return 1000
-        case .publish: return 1001
+        case .saveCard: return 1001
         case .deleteIdentity: return 1002
         case .status: return 1003
         }
@@ -553,11 +966,17 @@ enum UrgramIdentityControllerEntry: ItemListNodeEntry {
     func item(presentationData: ItemListPresentationData, arguments: Any) -> ListViewItem {
         let arguments = arguments as! UrgramIdentityControllerArguments
         switch self {
-        case .header:
-            return ItemListSectionHeaderItem(presentationData: presentationData, text: urgramText(presentationData, "My Urgram Identity", "هويتي في أورغرام"), sectionId: self.section)
-        case let .banner(label):
-            return ItemListDisclosureItem(presentationData: presentationData, title: urgramText(presentationData, "Profile Banner", "صورة البنر"), label: label, sectionId: self.section, style: .blocks, action: {
+        case let .bannerPreview(key):
+            return UrgramBannerPreviewItem(presentationData: presentationData, imageSignal: arguments.bannerImageSignal, imageKey: key, sectionId: self.section, action: {
                 arguments.bannerAction()
+            })
+        case .addBanner:
+            return ItemListActionItem(presentationData: presentationData, title: urgramText(presentationData, "Add Banner", "إضافة بنر"), kind: .generic, alignment: .natural, sectionId: self.section, style: .blocks, action: {
+                arguments.bannerAction()
+            })
+        case .deleteBanner:
+            return ItemListActionItem(presentationData: presentationData, title: urgramText(presentationData, "Delete Banner", "حذف البنر"), kind: .destructive, alignment: .natural, sectionId: self.section, style: .blocks, action: {
+                arguments.deleteBanner()
             })
         case .bioHeader:
             return ItemListSectionHeaderItem(presentationData: presentationData, text: urgramText(presentationData, "Long Bio", "نبذة طويلة"), sectionId: self.section)
@@ -575,9 +994,9 @@ enum UrgramIdentityControllerEntry: ItemListNodeEntry {
             return ItemListActionItem(presentationData: presentationData, title: urgramText(presentationData, "Add Link", "إضافة رابط"), kind: .generic, alignment: .natural, sectionId: self.section, style: .blocks, action: {
                 arguments.addLink()
             })
-        case .publish:
-            return ItemListActionItem(presentationData: presentationData, title: urgramText(presentationData, "Publish My Identity", "نشر هويتي"), kind: .generic, alignment: .natural, sectionId: self.section, style: .blocks, action: {
-                arguments.publish()
+        case .saveCard:
+            return ItemListActionItem(presentationData: presentationData, title: urgramText(presentationData, "Save Card", "حفظ البطاقة"), kind: .generic, alignment: .natural, sectionId: self.section, style: .blocks, action: {
+                arguments.saveCard()
             })
         case .deleteIdentity:
             return ItemListActionItem(presentationData: presentationData, title: urgramText(presentationData, "Delete My Identity", "حذف هويتي"), kind: .destructive, alignment: .natural, sectionId: self.section, style: .blocks, action: {
@@ -589,24 +1008,48 @@ enum UrgramIdentityControllerEntry: ItemListNodeEntry {
     }
 }
 
+/// The status line, rendered from the shared operation STATE
+/// (build 41): working while either operation runs; otherwise the
+/// most recently touched operation's terminal text; otherwise the
+/// page-local validation message, if any.
+private func urgramIdentityStatusText(state: UrgramIdentityEditorState, isArabic: Bool) -> String? {
+    if state.isBusy {
+        return isArabic ? "جارٍ العمل…" : "Working…"
+    }
+    let orderedStates: [(kind: String, state: UrgramIdentityOperationState)]
+    if state.lastOperationKind == "delete" {
+        orderedStates = [("delete", state.deleteState), ("publish", state.publishState)]
+    } else {
+        orderedStates = [("publish", state.publishState), ("delete", state.deleteState)]
+    }
+    for entry in orderedStates {
+        switch entry.state {
+        case .succeeded:
+            return entry.kind == "delete" ? urgramDeleteSuccessText(isArabic: isArabic) : urgramPublishSuccessText(isArabic: isArabic)
+        case let .failed(message):
+            return message
+        default:
+            continue
+        }
+    }
+    return state.localStatusText
+}
+
 func urgramIdentityControllerEntries(settings: UrgramSettings, state: UrgramIdentityEditorState, presentationData: ItemListPresentationData) -> [UrgramIdentityControllerEntry] {
     let isArabic = urgramIsArabicLanguage(presentationData)
     var entries: [UrgramIdentityControllerEntry] = []
 
-    entries.append(.header)
-    let bannerLabel: String
-    if state.bannerImage != nil {
-        bannerLabel = isArabic ? "جديدة — جاهزة للنشر" : "New — ready to publish"
-    } else if state.bannerRemoved {
-        bannerLabel = isArabic ? "بدون بنر" : "No banner"
-    } else if !state.existingLookupDone {
-        bannerLabel = isArabic ? "جارٍ التحقق…" : "Checking…"
-    } else if state.hasExistingBanner {
-        bannerLabel = isArabic ? "البنر الحالي منشور" : "Current banner is live"
+    // Banner area — no header text, no explanatory text (build 41).
+    if state.pickedBannerImage != nil {
+        entries.append(.bannerPreview("picked-\(state.bannerPickGeneration)"))
+    } else if let key = state.publishedBannerKey, state.publishedBannerSignal != nil {
+        entries.append(.bannerPreview(key))
     } else {
-        bannerLabel = isArabic ? "بدون بنر" : "No banner"
+        entries.append(.addBanner)
     }
-    entries.append(.banner(bannerLabel))
+    if state.pickedBannerImage != nil || state.hasExistingBanner {
+        entries.append(.deleteBanner)
+    }
     entries.append(.bioHeader)
     entries.append(.bio(state.bio))
 
@@ -616,23 +1059,19 @@ func urgramIdentityControllerEntries(settings: UrgramSettings, state: UrgramIden
     }
     entries.append(.addLink)
 
-    entries.append(.publish)
+    entries.append(.saveCard)
     entries.append(.deleteIdentity)
-    if state.isBusy {
-        entries.append(.status(isArabic ? "جارٍ العمل…" : "Working…"))
-    } else if let statusText = state.statusText {
+    if let statusText = urgramIdentityStatusText(state: state, isArabic: isArabic) {
         entries.append(.status(statusText))
     }
 
     return entries
 }
 
-// URGRAM (build 39): the identity editor no longer has its own screen —
+// URGRAM (build 39): the identity editor has no screen of its own —
 // the unified Urgram settings page renders its entries inline. This
-// state object owns everything the standalone controller used to own
-// (editor state + arguments, including the existing-banner lookup that
-// starts on creation); the page supplies the present closure. The
-// standalone urgramIdentityController(context:) entry point is gone.
+// state object owns everything the standalone controller used to own;
+// the page supplies the present closure.
 final class UrgramIdentityInlineState {
     let state: UrgramIdentityEditorState
     let arguments: UrgramIdentityControllerArguments
@@ -642,6 +1081,11 @@ final class UrgramIdentityInlineState {
     }
 
     func entries(settings: UrgramSettings, presentationData: ItemListPresentationData) -> [UrgramIdentityControllerEntry] {
+        if let pickedBannerImage = self.state.pickedBannerImage {
+            self.arguments.bannerImageSignal = urgramLocalBannerImageSignal(image: pickedBannerImage)
+        } else {
+            self.arguments.bannerImageSignal = self.state.publishedBannerSignal
+        }
         return urgramIdentityControllerEntries(settings: settings, state: self.state, presentationData: presentationData)
     }
 
@@ -652,103 +1096,150 @@ final class UrgramIdentityInlineState {
     let state = UrgramIdentityEditorState(bio: initialSettings.identityBio)
     let ownerUserId = context.account.peerId.id._internalGetInt64Value()
 
-    // Look up the currently published record once, so the banner row can
-    // say whether a banner is already live (publishing without picking a
-    // new image keeps it).
-    state.disposable.set((urgramResolveRegistryPeerId(context: context)
-    |> mapToSignal { registryPeerId -> Signal<Bool, NoError> in
-        guard let registryPeerId = registryPeerId else {
-            return .single(false)
-        }
-        return urgramSearchValidRecords(context: context, registryPeerId: registryPeerId, ownerUserId: ownerUserId)
-        |> map { records -> Bool in
-            guard let message = records.first else {
-                return false
+    // The published-banner lookup: the newest valid record carrying a
+    // photo (build 38: scan ALL records, not just the newest — a
+    // text-only record on top must not hide the banner). Re-run after
+    // every successful publish so the preview follows the registry.
+    let refreshPublishedBanner: () -> Void = {
+        state.disposable.set((urgramResolveRegistryPeerId(context: context)
+        |> mapToSignal { registryPeerId -> Signal<(Message, TelegramMediaImage)?, NoError> in
+            guard let registryPeerId = registryPeerId else {
+                return .single(nil)
             }
-            return message.media.contains(where: { $0 is TelegramMediaImage })
+            return urgramSearchValidRecords(context: context, registryPeerId: registryPeerId, ownerUserId: ownerUserId)
+            |> map { records -> (Message, TelegramMediaImage)? in
+                for message in records {
+                    for media in message.media {
+                        if let image = media as? TelegramMediaImage {
+                            return (message, image)
+                        }
+                    }
+                }
+                return nil
+            }
         }
+        |> deliverOnMainQueue).start(next: { found in
+            state.existingLookupDone = true
+            if let (message, image) = found {
+                state.hasExistingBanner = true
+                state.publishedBannerKey = "\(message.id.id):\(image.imageId.id)"
+                state.publishedBannerSignal = mediaGridMessagePhoto(account: context.account, userLocation: .peer(message.id.peerId), photoReference: .message(message: MessageReference(message), media: image), fullRepresentationSize: CGSize(width: 1280.0, height: 1280.0))
+            } else {
+                state.hasExistingBanner = false
+                state.publishedBannerKey = nil
+                state.publishedBannerSignal = nil
+            }
+            state.bump()
+        }))
     }
-    |> deliverOnMainQueue).start(next: { hasBanner in
-        state.hasExistingBanner = hasBanner
-        state.existingLookupDone = true
-        state.bump()
+    refreshPublishedBanner()
+
+    // URGRAM (build 41): mirror the shared operation STATE into the
+    // editor. The subscriptions live as long as this page opening; the
+    // operations themselves are owned by UrgramIdentityOperations and
+    // their keepers write the state whether or not any page is open —
+    // so the status can never be stuck on «جارٍ العمل» again: whatever
+    // state the chain reached is what a page reads, on open and live.
+    state.publishState = UrgramIdentityOperations.shared.currentState(for: "publish")
+    state.deleteState = UrgramIdentityOperations.shared.currentState(for: "delete")
+    if state.publishState != .idle {
+        state.lastOperationKind = "publish"
+    } else if state.deleteState != .idle {
+        state.lastOperationKind = "delete"
+    }
+    var previousPublishState = state.publishState
+    var previousDeleteState = state.deleteState
+    state.stateDisposable.set((combineLatest(queue: .mainQueue(),
+        UrgramIdentityOperations.shared.stateSignal(for: "publish"),
+        UrgramIdentityOperations.shared.stateSignal(for: "delete")
+    )
+    |> deliverOnMainQueue).start(next: { publishState, deleteState in
+        var changed = false
+        if publishState != previousPublishState {
+            previousPublishState = publishState
+            state.publishState = publishState
+            state.lastOperationKind = "publish"
+            changed = true
+            if publishState == .succeeded {
+                state.pickedBannerImage = nil
+                state.pickedBanner = nil
+                refreshPublishedBanner()
+            }
+        }
+        if deleteState != previousDeleteState {
+            previousDeleteState = deleteState
+            state.deleteState = deleteState
+            state.lastOperationKind = "delete"
+            changed = true
+            if deleteState == .succeeded {
+                state.hasExistingBanner = false
+                state.publishedBannerKey = nil
+                state.publishedBannerSignal = nil
+                state.pickedBannerImage = nil
+                state.pickedBanner = nil
+            }
+        }
+        if changed {
+            state.bump()
+        }
     }))
 
-    // URGRAM (build 40): publish/delete outcome → editor status. Shared
-    // between the actions below and the in-flight re-attach at the end
-    // of this init: an operation started from an earlier opening of the
-    // page reports into the current opening exactly the same way.
-    let handlePublishResult: (UrgramPublishResult) -> Void = { result in
-        let presentationData = context.sharedContext.currentPresentationData.with { $0 }
-        let isArabic = presentationData.strings.primaryComponent.languageCode.hasPrefix("ar")
-        state.isBusy = false
-        switch result {
-        case .success:
-            state.statusText = isArabic ? "تم النشر — هويتك ظاهرة الآن لمستخدمي أورغرام." : "Published — your identity is now visible to Urgram users."
-            if state.bannerImage != nil {
-                state.hasExistingBanner = true
-                state.bannerImage = nil
-            }
-            if state.bannerRemoved {
-                state.hasExistingBanner = false
-                state.bannerRemoved = false
-            }
-        case .failure(.resolve):
-            state.statusText = isArabic ? "تعذّر النشر — لم يتم العثور على مجموعة السجل." : "Publishing failed — the registry group could not be found."
-        case .failure(.join):
-            state.statusText = isArabic ? "تعذّر النشر — تعذّر الانضمام إلى مجموعة السجل." : "Publishing failed — could not join the registry group."
-        case .failure(.post):
-            state.statusText = isArabic ? "تعذّر النشر عند خطوة الإرسال — حاول مجددًا." : "Publishing failed at the posting step — try again."
+    // One publish entry point for all three banner/card actions: the
+    // banner publish (newBanner set), Delete Banner (removeBanner —
+    // a text-only record; the publish cleanup then deletes every old
+    // photo record, so the banner is gone and bio/links survive), and
+    // Save Card (neither — the existing banner is kept by reference).
+    let startPublish: ((data: Data, dimensions: PixelDimensions)?, Bool) -> Void = { newBanner, removeBanner in
+        state.localStatusText = nil
+        let bio = state.bio
+        UrgramSettingsStore.shared.update { settings in
+            settings.identityBio = bio
         }
-        state.bump()
-    }
-    let handleDeleteResult: (Bool) -> Void = { success in
-        let presentationData = context.sharedContext.currentPresentationData.with { $0 }
-        let isArabic = presentationData.strings.primaryComponent.languageCode.hasPrefix("ar")
-        state.isBusy = false
-        if success {
-            state.statusText = isArabic ? "تم حذف هويتك المنشورة." : "Your published identity was deleted."
-            state.hasExistingBanner = false
-            state.bannerRemoved = false
-        } else {
-            state.statusText = isArabic ? "لا توجد هوية منشورة لحذفها، أو تعذّر الحذف." : "No published identity to delete, or deletion failed."
-        }
-        state.bump()
+        let card = UrgramIdentityCard(bio: bio, links: UrgramSettingsStore.shared.current.identityLinks)
+        let _ = urgramPublishIdentityShared(context: context, card: card, newBanner: newBanner, removeBanner: removeBanner)
     }
 
     let arguments = UrgramIdentityControllerArguments(
         bannerAction: {
             let presentationData = context.sharedContext.currentPresentationData.with { $0 }
-            let isArabic = presentationData.strings.primaryComponent.languageCode.hasPrefix("ar")
-            let sheet = UIAlertController(title: isArabic ? "صورة البنر" : "Profile Banner", message: nil, preferredStyle: .actionSheet)
-            sheet.addAction(UIAlertAction(title: isArabic ? "اختر صورة من المكتبة" : "Choose Photo", style: .default, handler: { _ in
-                var configuration = PHPickerConfiguration()
-                configuration.filter = .images
-                configuration.selectionLimit = 1
-                let delegate = UrgramIdentityPhotoPickerDelegate()
-                delegate.onPick = { image in
-                    urgramIdentityPhotoPickerDelegate = nil
-                    guard let image = image, let prepared = urgramPrepareBannerImage(image) else {
+            var configuration = PHPickerConfiguration()
+            configuration.filter = .images
+            configuration.selectionLimit = 1
+            let delegate = UrgramIdentityPhotoPickerDelegate()
+            delegate.onPick = { image in
+                urgramIdentityPhotoPickerDelegate = nil
+                guard let image = image else {
+                    return
+                }
+                // URGRAM (build 41): pick → preview-confirm → publish.
+                // Nothing is uploaded from the picker directly.
+                let confirm = UrgramBannerConfirmController(image: image, presentationData: ItemListPresentationData(presentationData), onPublish: {
+                    guard let prepared = urgramPrepareBannerImage(image) else {
                         return
                     }
-                    state.bannerImage = prepared
-                    state.bannerRemoved = false
+                    state.pickedBannerImage = image
+                    state.pickedBanner = prepared
+                    state.bannerPickGeneration += 1
                     state.bump()
-                }
-                urgramIdentityPhotoPickerDelegate = delegate
-                let picker = PHPickerViewController(configuration: configuration)
-                picker.delegate = delegate
-                presentImpl?(picker)
-            }))
-            if state.bannerImage != nil || state.hasExistingBanner {
-                sheet.addAction(UIAlertAction(title: isArabic ? "إزالة البنر" : "Remove Banner", style: .destructive, handler: { _ in
-                    state.bannerImage = nil
-                    state.bannerRemoved = true
-                    state.bump()
-                }))
+                    startPublish(prepared, false)
+                }, onCancel: {
+                })
+                presentImpl?(confirm)
             }
-            sheet.addAction(UIAlertAction(title: presentationData.strings.Common_Cancel, style: .cancel))
-            presentImpl?(sheet)
+            urgramIdentityPhotoPickerDelegate = delegate
+            let picker = PHPickerViewController(configuration: configuration)
+            picker.delegate = delegate
+            presentImpl?(picker)
+        },
+        deleteBanner: {
+            let presentationData = context.sharedContext.currentPresentationData.with { $0 }
+            let isArabic = presentationData.strings.primaryComponent.languageCode.hasPrefix("ar")
+            let alert = UIAlertController(title: isArabic ? "حذف البنر" : "Delete Banner", message: isArabic ? "سيُحذف البنر فقط — نبذتك وروابطك تبقى." : "Only the banner will be removed — your bio and links stay.", preferredStyle: .alert)
+            alert.addAction(UIAlertAction(title: presentationData.strings.Common_Cancel, style: .cancel))
+            alert.addAction(UIAlertAction(title: isArabic ? "حذف" : "Delete", style: .destructive, handler: { _ in
+                startPublish(nil, true)
+            }))
+            presentImpl?(alert)
         },
         bioUpdated: { text in
             state.bio = text
@@ -838,33 +1329,16 @@ final class UrgramIdentityInlineState {
             sheet.addAction(UIAlertAction(title: presentationData.strings.Common_Cancel, style: .cancel))
             presentImpl?(sheet)
         },
-        publish: {
-            guard !state.isBusy else {
-                return
-            }
+        saveCard: {
             let presentationData = context.sharedContext.currentPresentationData.with { $0 }
             let isArabic = presentationData.strings.primaryComponent.languageCode.hasPrefix("ar")
-            // Persist the draft first so what is published matches the
-            // editor, and build the card from the current settings.
-            let bio = state.bio
-            UrgramSettingsStore.shared.update { settings in
-                settings.identityBio = bio
-            }
-            let card = UrgramIdentityCard(bio: bio, links: UrgramSettingsStore.shared.current.identityLinks)
-            if card.bio.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && card.links.isEmpty && state.bannerImage == nil && !state.hasExistingBanner {
-                state.statusText = isArabic ? "أضف نبذة أو رابطًا أو صورة بنر أولًا." : "Add a bio, a link or a banner photo first."
+            let current = UrgramSettingsStore.shared.current
+            if state.bio.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && current.identityLinks.isEmpty && state.pickedBanner == nil && !state.hasExistingBanner {
+                state.localStatusText = isArabic ? "أضف نبذة أو رابطًا أو صورة بنر أولًا." : "Add a bio, a link or a banner photo first."
                 state.bump()
                 return
             }
-            state.isBusy = true
-            state.statusText = nil
-            state.bump()
-            // URGRAM (build 40): the operation itself is owned by
-            // UrgramIdentityOperations (process lifetime) — this
-            // subscription only observes its outcome for the status
-            // text, and dismissing the page cancels nothing.
-            state.disposable.set((urgramPublishIdentityShared(context: context, card: card, newBanner: state.bannerImage, removeBanner: state.bannerRemoved)
-            |> deliverOnMainQueue).start(next: handlePublishResult))
+            startPublish(nil, false)
         },
         deleteIdentity: {
             guard !state.isBusy else {
@@ -875,32 +1349,12 @@ final class UrgramIdentityInlineState {
             let alert = UIAlertController(title: isArabic ? "حذف هويتي" : "Delete My Identity", message: isArabic ? "سيُحذف بنرك وبطاقتك المنشورة. المسودة هنا تبقى." : "Your published banner and card will be deleted. The draft here stays.", preferredStyle: .alert)
             alert.addAction(UIAlertAction(title: presentationData.strings.Common_Cancel, style: .cancel))
             alert.addAction(UIAlertAction(title: isArabic ? "حذف" : "Delete", style: .destructive, handler: { _ in
-                state.isBusy = true
-                state.statusText = nil
-                state.bump()
-                // URGRAM (build 40): shared-holder operation, exactly
-                // like publish — this subscription is UI-only.
-                state.disposable.set((urgramDeleteIdentityShared(context: context)
-                |> deliverOnMainQueue).start(next: handleDeleteResult))
+                state.localStatusText = nil
+                let _ = urgramDeleteIdentityShared(context: context)
             }))
             presentImpl?(alert)
         }
     )
-
-    // URGRAM (build 40): an operation started from an earlier opening of
-    // this page may still be running — its keeper lives in
-    // UrgramIdentityOperations, not in that page. Open in the busy state
-    // and observe its outcome here, so the status lands on this opening
-    // when the operation lands.
-    if let inFlightPublish = urgramPublishIdentityInFlight() {
-        state.isBusy = true
-        state.operationDisposable.set((inFlightPublish
-        |> deliverOnMainQueue).start(next: handlePublishResult))
-    } else if let inFlightDelete = urgramDeleteIdentityInFlight() {
-        state.isBusy = true
-        state.operationDisposable.set((inFlightDelete
-        |> deliverOnMainQueue).start(next: handleDeleteResult))
-    }
 
     self.state = state
     self.arguments = arguments

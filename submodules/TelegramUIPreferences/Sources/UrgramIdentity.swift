@@ -282,6 +282,22 @@ public final class UrgramIdentityCacheStore {
     }
 }
 
+/// URGRAM (build 41): the observable state of one identity operation
+/// kind ("publish" / "delete"). The settings page renders its status
+/// line from this STATE — never from a one-shot result event. Build
+/// 40's page subscribed to the operation's Multicast result; a page
+/// that attached after the result had already been emitted to the
+/// keeper never saw it (Multicasts don't replay), and sat on
+/// «جارٍ العمل» (Working…) forever. A stored state cannot be missed:
+/// whoever opens the page reads the current value, and every later
+/// transition is pushed to live subscribers.
+public enum UrgramIdentityOperationState: Equatable {
+    case idle
+    case working
+    case succeeded
+    case failed(String)
+}
+
 /// URGRAM (build 40): process-lifetime owner of the in-flight identity
 /// operations (publish / delete). Until build 39 the operation's
 /// disposable belonged to the settings page's editor state, so leaving
@@ -294,10 +310,17 @@ public final class UrgramIdentityCacheStore {
 /// operation until it completes, and the entry removes itself on
 /// completion. The page's own subscription is UI-only: it may die with
 /// the page without cancelling anything.
+/// URGRAM (build 41): the class also owns the per-kind operation STATE
+/// (see UrgramIdentityOperationState above). The keeper writes the
+/// state: .working when the operation starts, then exactly one terminal
+/// state (.succeeded / .failed) when the chain lands — whether or not
+/// any page is open. Starting a new operation overwrites the state.
 public final class UrgramIdentityOperations {
     public static let shared = UrgramIdentityOperations()
 
     private var disposables: [String: Disposable] = [:]
+    private var statePromises: [String: ValuePromise<UrgramIdentityOperationState>] = [:]
+    private var states: [String: UrgramIdentityOperationState] = [:]
     private let lock = NSLock()
 
     private init() {
@@ -327,5 +350,40 @@ public final class UrgramIdentityOperations {
         let disposable = self.disposables.removeValue(forKey: key)
         self.lock.unlock()
         disposable?.dispose()
+    }
+
+    private func statePromise(for key: String) -> ValuePromise<UrgramIdentityOperationState> {
+        self.lock.lock()
+        defer { self.lock.unlock() }
+        if let promise = self.statePromises[key] {
+            return promise
+        }
+        let promise = ValuePromise<UrgramIdentityOperationState>(.idle, ignoreRepeated: false)
+        self.statePromises[key] = promise
+        return promise
+    }
+
+    /// The operation kind's current state, as a signal: a new
+    /// subscriber immediately receives the CURRENT state (ValuePromise
+    /// replay), then every later transition.
+    public func stateSignal(for key: String) -> Signal<UrgramIdentityOperationState, NoError> {
+        return self.statePromise(for: key).get()
+    }
+
+    /// The operation kind's current state, read synchronously.
+    public func currentState(for key: String) -> UrgramIdentityOperationState {
+        self.lock.lock()
+        defer { self.lock.unlock() }
+        return self.states[key] ?? .idle
+    }
+
+    /// Records a state transition for the operation kind. Called by the
+    /// keeper that owns the operation (and by the starter, for
+    /// .working) — never by a page.
+    public func setState(_ state: UrgramIdentityOperationState, for key: String) {
+        self.lock.lock()
+        self.states[key] = state
+        self.lock.unlock()
+        self.statePromise(for: key).set(state)
     }
 }
