@@ -851,7 +851,15 @@ enum UrgramStudioControllerEntry: ItemListNodeEntry {
         case .previewFooter: return 3
         case .presetsHeader: return 10
         case let .preset(_, _, index):
-            return 100 + Int32(index)
+            // URGRAM (build 40, stableId audit): was 100 + index. The
+            // standalone controller sorted section-first, so that was
+            // harmless there — but the unified settings page sorts by
+            // stableId alone, which displaced the preset rows to after
+            // the designs header (ids 90...92), splitting this section
+            // into two runs. 11 + index keeps the whole enum monotonic
+            // in (section, stableId): presetsHeader is 10, the next
+            // section starts at 20, and there are 6 presets (11...16).
+            return 11 + Int32(index)
         case .interfaceHeader: return 20
         case .accent: return 21
         case .interfaceFooter: return 22

@@ -530,10 +530,16 @@ enum UrgramIdentityControllerEntry: ItemListNodeEntry {
         case .bio: return 3
         case .linksHeader: return 10
         case let .link(index, _): return 20 + Int32(index)
-        case .addLink: return 100
-        case .publish: return 110
-        case .deleteIdentity: return 111
-        case .status: return 112
+        // URGRAM (build 40, stableId audit): these four used 100 / 110
+        // / 111 / 112, which the dynamic link rows (20 + index) collide
+        // with once a user saves 80+ links — same sections, duplicate
+        // stableIds. Moved to 1000+ (the studio's designs use the same
+        // trick), keeping every id monotonic with the builder's append
+        // order: links can now grow to index 979 before any collision.
+        case .addLink: return 1000
+        case .publish: return 1001
+        case .deleteIdentity: return 1002
+        case .status: return 1003
         }
     }
 

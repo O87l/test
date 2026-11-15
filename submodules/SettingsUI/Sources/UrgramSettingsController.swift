@@ -37,6 +37,9 @@ private final class UrgramSettingsControllerArguments {
     let pickAutoReplyTemplate: () -> Void
     let cycleAutoArchive: () -> Void
     let markAllChatsAsRead: () -> Void
+    // URGRAM (build 40): keyword-filter list editing.
+    let keywordFilterAction: (Int) -> Void
+    let addKeywordFilter: () -> Void
 
     // URGRAM (build 39): the unified page renders the Studio and the
     // identity editor inline; wrapped entries delegate to these
@@ -55,7 +58,9 @@ private final class UrgramSettingsControllerArguments {
         openChannel: @escaping () -> Void,
         pickAutoReplyTemplate: @escaping () -> Void,
         cycleAutoArchive: @escaping () -> Void,
-        markAllChatsAsRead: @escaping () -> Void
+        markAllChatsAsRead: @escaping () -> Void,
+        keywordFilterAction: @escaping (Int) -> Void,
+        addKeywordFilter: @escaping () -> Void
     ) {
         self.update = update
         self.openFonts = openFonts
@@ -68,6 +73,8 @@ private final class UrgramSettingsControllerArguments {
         self.pickAutoReplyTemplate = pickAutoReplyTemplate
         self.cycleAutoArchive = cycleAutoArchive
         self.markAllChatsAsRead = markAllChatsAsRead
+        self.keywordFilterAction = keywordFilterAction
+        self.addKeywordFilter = addKeywordFilter
     }
 }
 
@@ -100,6 +107,7 @@ private enum UrgramSettingsControllerEntry: ItemListNodeEntry {
     // always lived here.
     case signatureHeader
     case signatureName
+    case signatureSubtitle
     case signatureChannel
 
     case identity(UrgramIdentityControllerEntry)
@@ -108,6 +116,7 @@ private enum UrgramSettingsControllerEntry: ItemListNodeEntry {
 
     case homeHeader
     case homeHideStoriesBar(Bool)
+    case foldersAtBottom(Bool)
     case homeHideEdit(Bool)
     case homeHideCompose(Bool)
     case homeHideStory(Bool)
@@ -138,19 +147,19 @@ private enum UrgramSettingsControllerEntry: ItemListNodeEntry {
     case openArchive
     case openBookmarks
     case hideSponsored(Bool)
-    case keywordFiltersEnabled(Bool)
     case contentFooter
 
     case chatsHeader
     case disableStories(Bool)
-    case foldersAtBottom(Bool)
+    case sendWithEnter(Bool)
     case doubleTapEditOwnMessages(Bool)
     case mentionAll(Bool)
     case autoReplyEnabled(Bool)
-    case openTemplates(Int)
-    case autoArchive(Int32)
     case autoReplyTemplate(String)
-    case openHiddenChats(Int)
+    case keywordFiltersEnabled(Bool)
+    case keywordFilter(Int, String)
+    case addKeywordFilter
+    case keywordFiltersFooter
     case chatsFooter
 
     case mediaHeader
@@ -174,12 +183,15 @@ private enum UrgramSettingsControllerEntry: ItemListNodeEntry {
 
     case actionsHeader
     case markAllRead
+    case openTemplates(Int)
+    case openHiddenChats(Int)
+    case autoArchive(Int32)
     case accountInfo(Int64, Int32)
     case editionInfo
 
     var section: ItemListSectionId {
         switch self {
-        case .signatureHeader, .signatureName, .signatureChannel:
+        case .signatureHeader, .signatureName, .signatureSubtitle, .signatureChannel:
             return UrgramSettingsSection.signature.rawValue
         case let .identity(wrapped):
             // The wrapped enums return unified-page section ids
@@ -187,7 +199,7 @@ private enum UrgramSettingsControllerEntry: ItemListNodeEntry {
             return wrapped.section
         case let .studio(wrapped):
             return wrapped.section
-        case .homeHeader, .homeHideStoriesBar, .homeHideEdit, .homeHideCompose, .homeHideStory, .homeArchiveHidden, .homeFooter:
+        case .homeHeader, .homeHideStoriesBar, .foldersAtBottom, .homeHideEdit, .homeHideCompose, .homeHideStory, .homeArchiveHidden, .homeFooter:
             return UrgramSettingsSection.home.rawValue
         case .ambienceHeader, .snowEnabled, .snowIntensity, .ambienceFooter:
             return UrgramSettingsSection.ambience.rawValue
@@ -195,9 +207,9 @@ private enum UrgramSettingsControllerEntry: ItemListNodeEntry {
             return UrgramSettingsSection.ghost.rawValue
         case .privacyHeader, .streamerMode, .secretChatScreenshotSilent, .hidePhoneInProfile:
             return UrgramSettingsSection.privacy.rawValue
-        case .contentHeader, .saveRestrictedBypass, .keepDeletedMessages, .keepEditedMessages, .openArchive, .openBookmarks, .hideSponsored, .keywordFiltersEnabled, .contentFooter:
+        case .contentHeader, .saveRestrictedBypass, .keepDeletedMessages, .keepEditedMessages, .openArchive, .openBookmarks, .hideSponsored, .contentFooter:
             return UrgramSettingsSection.content.rawValue
-        case .chatsHeader, .disableStories, .foldersAtBottom, .doubleTapEditOwnMessages, .mentionAll, .autoReplyEnabled, .autoReplyTemplate, .openTemplates, .autoArchive, .openHiddenChats, .chatsFooter:
+        case .chatsHeader, .disableStories, .sendWithEnter, .doubleTapEditOwnMessages, .mentionAll, .autoReplyEnabled, .autoReplyTemplate, .keywordFiltersEnabled, .keywordFilter, .addKeywordFilter, .keywordFiltersFooter, .chatsFooter:
             return UrgramSettingsSection.chats.rawValue
         case .mediaHeader, .defaultHDPhotos, .downloadBoost, .voiceNoiseSuppression:
             return UrgramSettingsSection.media.rawValue
@@ -209,7 +221,7 @@ private enum UrgramSettingsControllerEntry: ItemListNodeEntry {
             return UrgramSettingsSection.font.rawValue
         case .proxyHeader, .proxies:
             return UrgramSettingsSection.proxy.rawValue
-        case .actionsHeader, .markAllRead, .accountInfo, .editionInfo:
+        case .actionsHeader, .markAllRead, .openTemplates, .openHiddenChats, .autoArchive, .accountInfo, .editionInfo:
             return UrgramSettingsSection.actions.rawValue
         }
     }
@@ -218,21 +230,23 @@ private enum UrgramSettingsControllerEntry: ItemListNodeEntry {
         switch self {
         // URGRAM (build 39): entries are ordered by stableId across the
         // whole list. The unified blocks take large negative bases so
-        // every pre-existing native id (0...83) stays untouched and
-        // sorts after them: signature, identity, studio, home,
-        // ambience, then the classic sections.
+        // they sort before the classic sections: signature, identity,
+        // studio, home, ambience, then the classic sections (whose
+        // ranges build 40 re-blocked — see the chats block below).
         case .signatureHeader: return -500000
         case .signatureName: return -499999
-        case .signatureChannel: return -499998
+        case .signatureSubtitle: return -499998
+        case .signatureChannel: return -499997
         case let .identity(wrapped): return -400000 + wrapped.stableId
         case let .studio(wrapped): return -300000 + wrapped.stableId
         case .homeHeader: return -200000
         case .homeHideStoriesBar: return -199999
-        case .homeHideEdit: return -199998
-        case .homeHideCompose: return -199997
-        case .homeHideStory: return -199996
-        case .homeArchiveHidden: return -199995
-        case .homeFooter: return -199994
+        case .foldersAtBottom: return -199998
+        case .homeHideEdit: return -199997
+        case .homeHideCompose: return -199996
+        case .homeHideStory: return -199995
+        case .homeArchiveHidden: return -199994
+        case .homeFooter: return -199993
         case .ambienceHeader: return -190000
         case .snowEnabled: return -189999
         case .snowIntensity: return -189998
@@ -247,44 +261,51 @@ private enum UrgramSettingsControllerEntry: ItemListNodeEntry {
         case .streamerMode: return 11
         case .secretChatScreenshotSilent: return 12
         case .hidePhoneInProfile: return 13
-        case .contentHeader: return 20
-        case .saveRestrictedBypass: return 21
-        case .keepDeletedMessages: return 22
-        case .keepEditedMessages: return 23
-        case .openArchive: return 24
-        case .openBookmarks: return 25
-        case .hideSponsored: return 26
+        // URGRAM (build 40): the classic sections were re-blocked to
+        // match the tidied page order (chats → content → media → calls
+        // → translation → font → network → utilities) and to leave
+        // room for the dynamic keyword rows inside the chats block.
+        case .chatsHeader: return 20
+        case .disableStories: return 21
+        case .sendWithEnter: return 22
+        case .doubleTapEditOwnMessages: return 23
+        case .mentionAll: return 24
+        case .autoReplyEnabled: return 25
+        case .autoReplyTemplate: return 26
         case .keywordFiltersEnabled: return 27
-        case .contentFooter: return 28
-        case .chatsHeader: return 30
-        case .disableStories: return 33
-        case .foldersAtBottom: return 34
-        case .doubleTapEditOwnMessages: return 35
-        case .mentionAll: return 36
-        case .autoReplyEnabled: return 37
-        case .openTemplates: return 38
-        case .autoArchive: return 39
-        case .openHiddenChats: return 40
-        case .autoReplyTemplate: return 41
-        case .chatsFooter: return 42
-        case .mediaHeader: return 45
-        case .defaultHDPhotos: return 46
-        case .downloadBoost: return 47
-        case .voiceNoiseSuppression: return 48
-        case .callsHeader: return 50
-        case .callConfirmation: return 51
-        case .forceTcpCalls: return 52
-        case .translationHeader: return 60
-        case .translateChats: return 61
-        case .translateOutgoingLongPress: return 62
-        case .fontHeader: return 70
-        case .fontChoice: return 71
-        case .proxyHeader: return 75
-        case .proxies: return 76
-        case .actionsHeader: return 80
-        case .markAllRead: return 81
-        case .accountInfo: return 82
-        case .editionInfo: return 83
+        case let .keywordFilter(index, _): return 28 + Int32(index)
+        case .addKeywordFilter: return 48
+        case .keywordFiltersFooter: return 49
+        case .chatsFooter: return 50
+        case .contentHeader: return 60
+        case .saveRestrictedBypass: return 61
+        case .keepDeletedMessages: return 62
+        case .keepEditedMessages: return 63
+        case .openArchive: return 64
+        case .openBookmarks: return 65
+        case .hideSponsored: return 66
+        case .contentFooter: return 67
+        case .mediaHeader: return 70
+        case .defaultHDPhotos: return 71
+        case .downloadBoost: return 72
+        case .voiceNoiseSuppression: return 73
+        case .callsHeader: return 80
+        case .callConfirmation: return 81
+        case .forceTcpCalls: return 82
+        case .translationHeader: return 90
+        case .translateChats: return 91
+        case .translateOutgoingLongPress: return 92
+        case .fontHeader: return 100
+        case .fontChoice: return 101
+        case .proxyHeader: return 110
+        case .proxies: return 111
+        case .actionsHeader: return 120
+        case .markAllRead: return 121
+        case .openTemplates: return 122
+        case .openHiddenChats: return 123
+        case .autoArchive: return 124
+        case .accountInfo: return 125
+        case .editionInfo: return 126
         }
     }
 
@@ -304,9 +325,14 @@ private enum UrgramSettingsControllerEntry: ItemListNodeEntry {
         case .signatureHeader:
             return ItemListSectionHeaderItem(presentationData: presentationData, text: urgramText(presentationData, "Developer", "المطوّر"), sectionId: self.section)
         case .signatureName:
-            // URGRAM (build 39): the developer signature — his name is
-            // the app's distinctive mark, signed at the top of the page.
-            return ItemListTextWithLabelItem(presentationData: presentationData, label: urgramText(presentationData, "Urgram Developer", "مطوّر أورغرام — Urgram Developer"), text: "عبدالباسط خضير", style: .blocks, enabledEntityTypes: [], multiline: true, sectionId: self.section, action: nil)
+            // URGRAM (build 40): the signature is a header card now, not
+            // a form-style label row: the name as a primary-text row
+            // (ItemListMultilineTextItem renders in the theme's primary
+            // text colour), the role as a quiet secondary-text line
+            // under it, then the channel row.
+            return ItemListMultilineTextItem(presentationData: presentationData, text: "عبدالباسط خضير", enabledEntityTypes: [], sectionId: self.section, style: .blocks)
+        case .signatureSubtitle:
+            return ItemListTextItem(presentationData: presentationData, text: .plain(urgramText(presentationData, "Urgram Developer", "مطوّر أورغرام")), sectionId: self.section)
         case .signatureChannel:
             return ItemListDisclosureItem(presentationData: presentationData, title: urgramText(presentationData, "Urgram channel on Telegram", "قناة أورغرام على تيليغرام"), label: "ipafilesfor", sectionId: self.section, style: .blocks, action: {
                 arguments.openChannel()
@@ -387,12 +413,27 @@ private enum UrgramSettingsControllerEntry: ItemListNodeEntry {
             return self.switchItem(presentationData: presentationData, arguments: arguments, title: urgramText(presentationData, "Hide Sponsored Messages", "إخفاء الرسائل المموّلة"), value: value, keyPath: \.hideSponsored)
         case let .keywordFiltersEnabled(value):
             return self.switchItem(presentationData: presentationData, arguments: arguments, title: urgramText(presentationData, "Keyword Filters", "فلاتر الكلمات"), value: value, keyPath: \.keywordFiltersEnabled)
+        case let .keywordFilter(index, keyword):
+            return ItemListDisclosureItem(presentationData: presentationData, title: keyword, label: "", sectionId: self.section, style: .blocks, action: {
+                arguments.keywordFilterAction(index)
+            })
+        case .addKeywordFilter:
+            return ItemListActionItem(presentationData: presentationData, title: urgramText(presentationData, "Add Keyword", "إضافة كلمة"), kind: .generic, alignment: .natural, sectionId: self.section, style: .blocks, action: {
+                arguments.addKeywordFilter()
+            })
+        case .keywordFiltersFooter:
+            // URGRAM (build 40): the filter matches chat NAMES only —
+            // the footer says exactly that, in both languages, so
+            // nobody expects message-body filtering.
+            return ItemListTextItem(presentationData: presentationData, text: .plain(urgramText(presentationData, "Hide chats whose name contains a keyword", "إخفاء محادثات تحتوي أسماؤها على كلمة")), sectionId: self.section)
         case .contentFooter:
             return ItemListTextItem(presentationData: presentationData, text: .plain(urgramText(presentationData, "Deleted messages are kept only on this device — open the archive above to read them.", "تُحفظ الرسائل المحذوفة على هذا الجهاز فقط — افتح الأرشيف أعلاه لقراءتها.")), sectionId: self.section)
         case .chatsHeader:
             return ItemListSectionHeaderItem(presentationData: presentationData, text: urgramText(presentationData, "Chats", "المحادثات"), sectionId: self.section)
         case let .disableStories(value):
             return self.switchItem(presentationData: presentationData, arguments: arguments, title: urgramText(presentationData, "Disable Stories", "تعطيل القصص"), value: value, keyPath: \.disableStories)
+        case let .sendWithEnter(value):
+            return self.switchItem(presentationData: presentationData, arguments: arguments, title: urgramText(presentationData, "Send with Enter", "الإرسال بزر الإدخال"), value: value, keyPath: \.sendWithEnter)
         case let .foldersAtBottom(value):
             return self.switchItem(presentationData: presentationData, arguments: arguments, title: urgramText(presentationData, "Folders at Bottom", "المجلدات في الأسفل"), value: value, keyPath: \.foldersAtBottom)
         case let .doubleTapEditOwnMessages(value):
@@ -462,7 +503,7 @@ private enum UrgramSettingsControllerEntry: ItemListNodeEntry {
                 arguments.openProxies()
             })
         case .actionsHeader:
-            return ItemListSectionHeaderItem(presentationData: presentationData, text: urgramText(presentationData, "Actions", "إجراءات"), sectionId: self.section)
+            return ItemListSectionHeaderItem(presentationData: presentationData, text: urgramText(presentationData, "Utilities", "أدوات"), sectionId: self.section)
         case .markAllRead:
             return ItemListActionItem(presentationData: presentationData, title: urgramText(presentationData, "Mark All Chats as Read", "تعليم كل المحادثات كمقروءة"), kind: .generic, alignment: .natural, sectionId: self.section, style: .blocks, action: {
                 arguments.markAllChatsAsRead()
@@ -481,11 +522,16 @@ private func urgramSettingsControllerEntries(settings: UrgramSettings, isArabic:
     // URGRAM (build 20, Clean Edition): in the clean edition the bypass
     // sections/rows and every stored-but-unwired (dead) toggle are omitted
     // entirely; the full edition shows everything as before.
+    // (build 40: foldersAtBottom, sendWithEnter and the keyword filters
+    // are wired now — they moved OUT of the dead set and show in both
+    // editions, in Main Interface / Chats respectively.)
     let isClean = UrgramEdition.isClean
 
     // URGRAM (build 39, unified page): (a) developer signature.
+    // (build 40: header card — name, subtitle, channel row.)
     entries.append(.signatureHeader)
     entries.append(.signatureName)
+    entries.append(.signatureSubtitle)
     entries.append(.signatureChannel)
 
     // (b) banner + identity — the full editor, inline (clean-legal,
@@ -508,8 +554,10 @@ private func urgramSettingsControllerEntries(settings: UrgramSettings, isArabic:
     }
 
     // (d) main interface — hideStoriesBar's single home is here now.
+    // (build 40: foldersAtBottom lives here too, in both editions.)
     entries.append(.homeHeader)
     entries.append(.homeHideStoriesBar(settings.hideStoriesBar))
+    entries.append(.foldersAtBottom(settings.foldersAtBottom))
     entries.append(.homeHideEdit(settings.homeHideEditButton))
     entries.append(.homeHideCompose(settings.homeHideComposeButton))
     entries.append(.homeHideStory(settings.homeHideStoryButton))
@@ -548,22 +596,27 @@ private func urgramSettingsControllerEntries(settings: UrgramSettings, isArabic:
     entries.append(.openBookmarks)
     if !isClean {
         entries.append(.hideSponsored(settings.hideSponsored))
-        entries.append(.keywordFiltersEnabled(settings.keywordFiltersEnabled))
         entries.append(.contentFooter)
     }
 
+    // URGRAM (build 40): chats — sendWithEnter and the keyword filters
+    // are wired now and shown in BOTH editions; templates / hidden
+    // chats / auto-archive moved down to Utilities.
     entries.append(.chatsHeader)
     entries.append(.disableStories(settings.disableStories))
-    if !isClean {
-        entries.append(.foldersAtBottom(settings.foldersAtBottom))
-    }
+    entries.append(.sendWithEnter(settings.sendWithEnter))
+    entries.append(.doubleTapEditOwnMessages(settings.doubleTapEditOwnMessages))
     entries.append(.mentionAll(settings.mentionAll))
     entries.append(.autoReplyEnabled(settings.autoReplyEnabled))
     entries.append(.autoReplyTemplate(settings.autoReplyText))
-    entries.append(.doubleTapEditOwnMessages(settings.doubleTapEditOwnMessages))
-    entries.append(.openTemplates(settings.replyTemplates.count))
-    entries.append(.autoArchive(settings.autoArchiveInactiveDays))
-    entries.append(.openHiddenChats(settings.hiddenPeerIds.count))
+    entries.append(.keywordFiltersEnabled(settings.keywordFiltersEnabled))
+    if settings.keywordFiltersEnabled || !settings.keywordFilters.isEmpty {
+        for (index, keyword) in settings.keywordFilters.prefix(20).enumerated() {
+            entries.append(.keywordFilter(index, keyword))
+        }
+        entries.append(.addKeywordFilter)
+        entries.append(.keywordFiltersFooter)
+    }
     entries.append(.chatsFooter)
 
     entries.append(.mediaHeader)
@@ -589,8 +642,13 @@ private func urgramSettingsControllerEntries(settings: UrgramSettings, isArabic:
     entries.append(.proxyHeader)
     entries.append(.proxies)
 
+    // URGRAM (build 40): utilities — mark-all-read, templates, hidden
+    // chats, auto-archive, then the account/edition rows.
     entries.append(.actionsHeader)
     entries.append(.markAllRead)
+    entries.append(.openTemplates(settings.replyTemplates.count))
+    entries.append(.openHiddenChats(settings.hiddenPeerIds.count))
+    entries.append(.autoArchive(settings.autoArchiveInactiveDays))
     entries.append(.accountInfo(accountId, datacenterId))
     if isClean {
         entries.append(.editionInfo)
@@ -734,6 +792,58 @@ public func urgramSettingsController(context: AccountContext) -> ViewController 
             // every unread chat in the root list.
             let _ = (context.engine.messages.markAllChatsAsReadInteractively(items: [(groupId: .root, filterPredicate: nil)])
             |> deliverOnMainQueue).startStandalone()
+        },
+        keywordFilterAction: { index in
+            // URGRAM (build 40): tap a keyword row → delete sheet (the
+            // identity editor's link-row pattern, kept minimal).
+            let presentationData = context.sharedContext.currentPresentationData.with { $0 }
+            let isArabic = presentationData.strings.primaryComponent.languageCode.hasPrefix("ar")
+            let keywords = UrgramSettingsStore.shared.current.keywordFilters
+            guard index < keywords.count else {
+                return
+            }
+            let sheet = UIAlertController(title: keywords[index], message: nil, preferredStyle: .actionSheet)
+            sheet.addAction(UIAlertAction(title: isArabic ? "حذف" : "Delete", style: .destructive, handler: { _ in
+                UrgramSettingsStore.shared.update { settings in
+                    if index < settings.keywordFilters.count {
+                        settings.keywordFilters.remove(at: index)
+                    }
+                }
+            }))
+            sheet.addAction(UIAlertAction(title: presentationData.strings.Common_Cancel, style: .cancel))
+            presentImpl?(sheet)
+        },
+        addKeywordFilter: {
+            // URGRAM (build 40): add via alert prompt (the identity
+            // editor's add-link pattern). The list is capped at 20 —
+            // the chats block reserves stableIds 28...47 for keyword
+            // rows, and the builder renders at most 20.
+            let presentationData = context.sharedContext.currentPresentationData.with { $0 }
+            let isArabic = presentationData.strings.primaryComponent.languageCode.hasPrefix("ar")
+            if UrgramSettingsStore.shared.current.keywordFilters.count >= 20 {
+                let alert = UIAlertController(title: isArabic ? "فلاتر الكلمات" : "Keyword Filters", message: isArabic ? "وصلت إلى الحد الأقصى (20 كلمة)." : "You reached the maximum (20 keywords).", preferredStyle: .alert)
+                alert.addAction(UIAlertAction(title: presentationData.strings.Common_OK, style: .default))
+                presentImpl?(alert)
+                return
+            }
+            let alert = UIAlertController(title: isArabic ? "إضافة كلمة" : "Add Keyword", message: isArabic ? "أي محادثة يحتوي اسمها على هذه الكلمة ستُخفى من القائمة." : "Any chat whose name contains this word will be hidden from the list.", preferredStyle: .alert)
+            alert.addTextField(configurationHandler: { textField in
+                textField.placeholder = isArabic ? "الكلمة" : "Keyword"
+                textField.autocorrectionType = .no
+                textField.autocapitalizationType = .none
+            })
+            alert.addAction(UIAlertAction(title: presentationData.strings.Common_Cancel, style: .cancel))
+            alert.addAction(UIAlertAction(title: isArabic ? "حفظ" : "Save", style: .default, handler: { _ in
+                let value = alert.textFields?.first?.text?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+                if !value.isEmpty {
+                    UrgramSettingsStore.shared.update { settings in
+                        if settings.keywordFilters.count < 20 && !settings.keywordFilters.contains(where: { $0.lowercased() == value.lowercased() }) {
+                            settings.keywordFilters.append(value)
+                        }
+                    }
+                }
+            }))
+            presentImpl?(alert)
         }
     )
 
