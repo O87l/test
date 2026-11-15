@@ -407,6 +407,15 @@ public class ChatMessageDateAndStatusNode: ASDisplayNode {
         let reactionButtonsContainer = self.reactionButtonsContainer
         
         return { [weak self] arguments in
+            // URGRAM (build 41, D2): hide reactions — every content node
+            // funnels its status-area reactions through this layout, so
+            // emptying the list here removes the reaction chips from
+            // text, media, file, poll and all other bubble content at
+            // once, and the status area closes up around the date.
+            var arguments = arguments
+            if UrgramFeatureHooks.hideReactions {
+                arguments.reactions = []
+            }
             let dateColor: UIColor
             var backgroundImage: UIImage?
             var blurredBackgroundColor: (UIColor, Bool)?
