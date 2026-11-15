@@ -37,11 +37,13 @@ struct UrgramIdentityPresentation {
 // the same screens never crashed (all of build 28). This presentation
 // path — this signal, the header banner branch and the profile info
 // items fed by it — is the only record-dependent code on the screen, so
-// it is switched off wholesale: if build 32 opens Settings cleanly, the
-// family is confirmed and the app is usable again; the path is then
-// re-enabled in stages to find the exact trap.
+// it was switched off wholesale in build 32. Build 35 then proved the
+// launch poison was the persisted settings blob (fresh key = app opens),
+// so build 36 re-enables the presentation on the clean store to test
+// this family on its own merits, now carrying the TikTok-style bottom
+// fade and the automatic status-bar inversion.
 func urgramIdentityPresentationEnabled() -> Bool {
-    return false
+    return true
 }
 
 // URGRAM: iPhone-style automatic status-bar inversion for the banner
