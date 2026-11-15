@@ -327,9 +327,13 @@ filegroup(
 )
 
 alternate_icon_folders = [
+    "WhiteIcon",
+    "VioletIcon",
+    "DeepBlueIcon",
     "CyanIcon",
     "VioletFilledIcon",
     "BlackOutlineIcon",
+    "UrgramIcon",
 ]
 
 composer_icon_folders = ["Telegram"]

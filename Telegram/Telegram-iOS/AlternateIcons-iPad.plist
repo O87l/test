@@ -1,4 +1,34 @@
 <dict>
+    <key>White</key>
+    <dict>
+        <key>CFBundleIconFiles</key>
+        <array>
+            <string>WhiteIconIpad</string>
+            <string>WhiteIconLargeIpad</string>
+        </array>
+        <key>UIPrerenderedIcon</key>
+        <true/>
+    </dict>
+    <key>Violet</key>
+    <dict>
+        <key>CFBundleIconFiles</key>
+        <array>
+            <string>VioletIconIpad</string>
+            <string>VioletIconLargeIpad</string>
+        </array>
+        <key>UIPrerenderedIcon</key>
+        <true/>
+    </dict>
+    <key>DeepBlue</key>
+    <dict>
+        <key>CFBundleIconFiles</key>
+        <array>
+            <string>DeepBlueIconIpad</string>
+            <string>DeepBlueIconLargeIpad</string>
+        </array>
+        <key>UIPrerenderedIcon</key>
+        <true/>
+    </dict>
     <key>Cyan</key>
     <dict>
         <key>CFBundleIconFiles</key>
@@ -25,6 +55,16 @@
         <array>
             <string>BlackOutlineIconIpad</string>
             <string>BlackOutlineIconLargeIpad</string>
+        </array>
+        <key>UIPrerenderedIcon</key>
+        <true/>
+    </dict>
+    <key>Urgram</key>
+    <dict>
+        <key>CFBundleIconFiles</key>
+        <array>
+            <string>UrgramIconIpad</string>
+            <string>UrgramIconLargeIpad</string>
         </array>
         <key>UIPrerenderedIcon</key>
         <true/>

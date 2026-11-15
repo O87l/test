@@ -1045,9 +1045,13 @@ private func extractAccountManagerState(records: AccountRecordsView<TelegramAcco
             if #available(iOS 10.3, *) {
                 let icons = [
                     PresentationAppIcon(name: "BlueIcon", imageName: "BlueIcon", isDefault: buildConfig.isAppStoreBuild),
+                    PresentationAppIcon(name: "WhiteIcon", imageName: "WhiteIcon"),
+                    PresentationAppIcon(name: "VioletIcon", imageName: "VioletIcon"),
+                    PresentationAppIcon(name: "DeepBlueIcon", imageName: "DeepBlueIcon"),
                     PresentationAppIcon(name: "CyanIcon", imageName: "CyanIcon"),
                     PresentationAppIcon(name: "VioletFilledIcon", imageName: "VioletFilledIcon"),
-                    PresentationAppIcon(name: "BlackOutlineIcon", imageName: "BlackOutlineIcon")
+                    PresentationAppIcon(name: "BlackOutlineIcon", imageName: "BlackOutlineIcon"),
+                    PresentationAppIcon(name: "UrgramIcon", imageName: "UrgramIcon")
                 ]
                 
                 return icons
