@@ -702,13 +702,13 @@ final class UrgramStudioChatListPreviewItemNode: ListViewItemNode {
 
 // MARK: - Studio screen
 
-private struct UrgramStudioDraft: Equatable {
+struct UrgramStudioDraft: Equatable {
     var parameters: UrgramThemeDesign
     // The saved design the draft was loaded from; cleared by any edit.
     var sourceDesignId: String?
 }
 
-private enum UrgramStudioColorTarget {
+enum UrgramStudioColorTarget {
     case accent
     case bubble1
     case bubble2
@@ -716,7 +716,7 @@ private enum UrgramStudioColorTarget {
     case wallpaperB
 }
 
-private final class UrgramStudioControllerArguments {
+final class UrgramStudioControllerArguments {
     let context: AccountContext
     let updateDraft: ((inout UrgramThemeDesign) -> Void) -> Void
     let openColorEditor: (UrgramStudioColorTarget) -> Void
@@ -762,7 +762,7 @@ private enum UrgramStudioSection: Int32 {
     case designs
 }
 
-private enum UrgramStudioControllerEntry: ItemListNodeEntry {
+enum UrgramStudioControllerEntry: ItemListNodeEntry {
     case previewHeader
     case chatPreview(PresentationTheme, TelegramWallpaper, PresentationChatBubbleCorners, PresentationFontSize, PresentationStrings, PresentationDateTimeFormat, PresentationPersonNameOrder, [ChatPreviewMessageItem])
     case chatListPreview(PresentationTheme, String, String)
@@ -821,25 +821,25 @@ private enum UrgramStudioControllerEntry: ItemListNodeEntry {
     var section: ItemListSectionId {
         switch self {
         case .previewHeader, .chatPreview, .chatListPreview, .previewFooter:
-            return UrgramStudioSection.preview.rawValue
+            return 40 + UrgramStudioSection.preview.rawValue
         case .presetsHeader, .preset:
-            return UrgramStudioSection.presets.rawValue
+            return 40 + UrgramStudioSection.presets.rawValue
         case .interfaceHeader, .accent, .interfaceFooter:
-            return UrgramStudioSection.interface.rawValue
+            return 40 + UrgramStudioSection.interface.rawValue
         case .bubblesHeader, .bubbleDerived, .bubbleColor1, .bubbleGradient, .bubbleColor2, .radius, .mergeCorners:
-            return UrgramStudioSection.bubbles.rawValue
+            return 40 + UrgramStudioSection.bubbles.rawValue
         case .textsHeader, .chatFontSize, .listFontSize, .largeEmoji, .serifFont:
-            return UrgramStudioSection.texts.rawValue
+            return 40 + UrgramStudioSection.texts.rawValue
         case .backgroundHeader, .wallpaperDefault, .wallpaperSolid, .wallpaperGradient, .wallpaperColorA, .wallpaperColorB:
-            return UrgramStudioSection.background.rawValue
+            return 40 + UrgramStudioSection.background.rawValue
         case .applyAction, .saveAction, .resetAction:
-            return UrgramStudioSection.actions.rawValue
+            return 40 + UrgramStudioSection.actions.rawValue
         case .homeHeader, .homeHideStories, .homeArchiveHidden, .homeHideEdit, .homeHideCompose, .homeHideStory, .homeFooter:
-            return UrgramStudioSection.home.rawValue
+            return 40 + UrgramStudioSection.home.rawValue
         case .ambienceHeader, .snowEnabled, .snowIntensity, .ambienceFooter:
-            return UrgramStudioSection.ambience.rawValue
+            return 40 + UrgramStudioSection.ambience.rawValue
         case .designsHeader, .importAction, .designsEmptyFooter, .design:
-            return UrgramStudioSection.designs.rawValue
+            return 40 + UrgramStudioSection.designs.rawValue
         }
     }
 
@@ -1168,7 +1168,7 @@ private enum UrgramStudioControllerEntry: ItemListNodeEntry {
     }
 }
 
-private func urgramStudioControllerEntries(presentationData: PresentationData, settings: UrgramSettings, draft: UrgramStudioDraft, themeSettings: PresentationThemeSettings, archiveHidden: Bool) -> [UrgramStudioControllerEntry] {
+func urgramStudioControllerEntries(presentationData: PresentationData, settings: UrgramSettings, draft: UrgramStudioDraft, themeSettings: PresentationThemeSettings, archiveHidden: Bool) -> [UrgramStudioControllerEntry] {
     let parameters = draft.parameters
     let isArabic = presentationData.strings.primaryComponent.languageCode.hasPrefix("ar")
 
@@ -1239,18 +1239,12 @@ private func urgramStudioControllerEntries(presentationData: PresentationData, s
     entries.append(.saveAction)
     entries.append(.resetAction)
 
-    entries.append(.homeHeader)
-    entries.append(.homeHideStories(settings.hideStoriesBar))
-    entries.append(.homeArchiveHidden(archiveHidden))
-    entries.append(.homeHideEdit(settings.homeHideEditButton))
-    entries.append(.homeHideCompose(settings.homeHideComposeButton))
-    entries.append(.homeHideStory(settings.homeHideStoryButton))
-    entries.append(.homeFooter)
-
-    entries.append(.ambienceHeader)
-    entries.append(.snowEnabled(settings.snowEnabled))
-    entries.append(.snowIntensity(settings.snowIntensity))
-    entries.append(.ambienceFooter)
+    // URGRAM (build 39): the home (main-interface) and ambience (snow)
+    // entries are deliberately NOT built here anymore — on the unified
+    // page those controls are native entries of the settings controller
+    // (sections "Main Interface" / "Ambience"), so each appears exactly
+    // once. The cases remain in the entry enum/item for completeness
+    // but are never constructed.
 
     entries.append(.designsHeader)
     entries.append(.importAction)
@@ -1324,9 +1318,22 @@ private final class UrgramStudioImportPickerDelegate: NSObject, UIDocumentPicker
     static var active: UrgramStudioImportPickerDelegate?
 }
 
-public func urgramStudioController(context: AccountContext) -> ViewController {
-    var pushImpl: ((ViewController) -> Void)?
-    var presentImpl: ((UIViewController) -> Void)?
+// URGRAM (build 39): the Studio no longer has its own screen — the
+// unified Urgram settings page renders its entries inline. This state
+// object owns everything the standalone controller used to own (draft,
+// arguments, theme/archive signals); the page supplies the push/present
+// closures. The standalone urgramStudioController(context:) entry point
+// is gone.
+final class UrgramStudioInlineState {
+    let arguments: UrgramStudioControllerArguments
+    let draftPromise: ValuePromise<UrgramStudioDraft>
+    let themeSettingsValue: Atomic<PresentationThemeSettings>
+    let presentationThemeSettingsSignal: Signal<PresentationThemeSettings, NoError>
+    let archiveHiddenSignal: Signal<Bool, NoError>
+
+    init(context: AccountContext, push: @escaping (ViewController) -> Void, present: @escaping (UIViewController) -> Void) {
+    let pushImpl: ((ViewController) -> Void)? = push
+    let presentImpl: ((UIViewController) -> Void)? = present
 
     let initialSettings = UrgramSettingsStore.shared.current
     let initialPresentationData = context.sharedContext.currentPresentationData.with { $0 }
@@ -1605,43 +1612,16 @@ public func urgramStudioController(context: AccountContext) -> ViewController {
         return entry?.get(ChatArchiveSettings.self)?.isHiddenByDefault ?? false
     }
 
-    let signal = combineLatest(queue: .mainQueue(),
-        context.sharedContext.presentationData,
-        UrgramSettingsStore.shared.settingsSignal,
-        draftPromise.get(),
-        presentationThemeSettingsSignal,
-        archiveHiddenSignal
-    )
-    |> deliverOnMainQueue
-    |> map { presentationData, settings, draft, themeSettings, archiveHidden -> (ItemListControllerState, (ItemListNodeState, Any)) in
-        let _ = themeSettingsValue.swap(themeSettings)
-        var chromePresentationData = presentationData
-        let updatedTheme = presentationData.theme.withModalBlocksBackground()
-        chromePresentationData = presentationData.withUpdated(theme: updatedTheme)
-
-        let isArabic = presentationData.strings.primaryComponent.languageCode.hasPrefix("ar")
-        let controllerState = ItemListControllerState(presentationData: ItemListPresentationData(chromePresentationData), title: .text(isArabic ? "استوديو أورغرام" : "Urgram Studio"), leftNavigationButton: nil, rightNavigationButton: nil, backNavigationButton: ItemListBackButton(title: presentationData.strings.Common_Back))
-        let listState = ItemListNodeState(presentationData: ItemListPresentationData(chromePresentationData), entries: urgramStudioControllerEntries(presentationData: presentationData, settings: settings, draft: draft, themeSettings: themeSettings, archiveHidden: archiveHidden), style: .blocks, animateChanges: true)
-
-        return (controllerState, (listState, arguments))
+    self.arguments = arguments
+    self.draftPromise = draftPromise
+    self.themeSettingsValue = themeSettingsValue
+    self.presentationThemeSettingsSignal = presentationThemeSettingsSignal
+    self.archiveHiddenSignal = archiveHiddenSignal
     }
 
-    let controller = ItemListController(context: context, state: signal)
-    pushImpl = { [weak controller] c in
-        controller?.push(c)
+    func entries(presentationData: PresentationData, settings: UrgramSettings, draft: UrgramStudioDraft, themeSettings: PresentationThemeSettings, archiveHidden: Bool) -> [UrgramStudioControllerEntry] {
+        return urgramStudioControllerEntries(presentationData: presentationData, settings: settings, draft: draft, themeSettings: themeSettings, archiveHidden: archiveHidden)
     }
-    presentImpl = { [weak controller] vc in
-        guard let controller = controller else {
-            return
-        }
-        if let popover = vc.popoverPresentationController {
-            popover.sourceView = controller.view
-            popover.sourceRect = CGRect(x: controller.view.bounds.midX, y: controller.view.bounds.maxY - 40.0, width: 0.0, height: 0.0)
-            popover.permittedArrowDirections = []
-        }
-        controller.present(vc, animated: true)
-    }
-    return controller
 }
 
 // MARK: - Color editor

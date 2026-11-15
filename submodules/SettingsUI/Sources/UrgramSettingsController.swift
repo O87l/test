@@ -28,40 +28,43 @@ func urgramText(_ presentationData: ItemListPresentationData, _ en: String, _ ar
 private final class UrgramSettingsControllerArguments {
     let update: (WritableKeyPath<UrgramSettings, Bool>, Bool) -> Void
     let openFonts: () -> Void
-    let openStudio: () -> Void
     let openProxies: () -> Void
     let openArchive: () -> Void
     let openBookmarks: () -> Void
     let openTemplates: () -> Void
     let openHiddenChats: () -> Void
-    let openIdentity: () -> Void
+    let openChannel: () -> Void
     let pickAutoReplyTemplate: () -> Void
     let cycleAutoArchive: () -> Void
     let markAllChatsAsRead: () -> Void
 
+    // URGRAM (build 39): the unified page renders the Studio and the
+    // identity editor inline; wrapped entries delegate to these
+    // sub-arguments (assigned once the inline states are created).
+    var studioArguments: UrgramStudioControllerArguments?
+    var identityArguments: UrgramIdentityControllerArguments?
+
     init(
         update: @escaping (WritableKeyPath<UrgramSettings, Bool>, Bool) -> Void,
         openFonts: @escaping () -> Void,
-        openStudio: @escaping () -> Void,
         openProxies: @escaping () -> Void,
         openArchive: @escaping () -> Void,
         openBookmarks: @escaping () -> Void,
         openTemplates: @escaping () -> Void,
         openHiddenChats: @escaping () -> Void,
-        openIdentity: @escaping () -> Void,
+        openChannel: @escaping () -> Void,
         pickAutoReplyTemplate: @escaping () -> Void,
         cycleAutoArchive: @escaping () -> Void,
         markAllChatsAsRead: @escaping () -> Void
     ) {
         self.update = update
         self.openFonts = openFonts
-        self.openStudio = openStudio
         self.openProxies = openProxies
         self.openArchive = openArchive
         self.openBookmarks = openBookmarks
         self.openTemplates = openTemplates
         self.openHiddenChats = openHiddenChats
-        self.openIdentity = openIdentity
+        self.openChannel = openChannel
         self.pickAutoReplyTemplate = pickAutoReplyTemplate
         self.cycleAutoArchive = cycleAutoArchive
         self.markAllChatsAsRead = markAllChatsAsRead
@@ -81,11 +84,40 @@ private enum UrgramSettingsSection: Int32 {
     case studio
     case proxy
     case actions
+    // URGRAM (build 39): unified-page sections. The wrapped identity
+    // entries carry section ids 30...32 and the wrapped studio entries
+    // 40...49 (offsets applied inside their own enums), so nothing
+    // collides with the native 0...14 range.
+    case signature
+    case home
+    case ambience
 }
 
 private enum UrgramSettingsControllerEntry: ItemListNodeEntry {
-    case identityHeader
-    case openIdentity
+    // URGRAM (build 39): unified page — developer signature, then the
+    // identity editor and the Studio rendered inline as wrapped
+    // entries, then the home/ambience sections, then the sections that
+    // always lived here.
+    case signatureHeader
+    case signatureName
+    case signatureChannel
+
+    case identity(UrgramIdentityControllerEntry)
+
+    case studio(UrgramStudioControllerEntry)
+
+    case homeHeader
+    case homeHideStoriesBar(Bool)
+    case homeHideEdit(Bool)
+    case homeHideCompose(Bool)
+    case homeHideStory(Bool)
+    case homeArchiveHidden(Bool)
+    case homeFooter
+
+    case ambienceHeader
+    case snowEnabled(Bool)
+    case snowIntensity(Int32)
+    case ambienceFooter
 
     case ghostHeader
     case ghostHideRead(Bool)
@@ -110,7 +142,6 @@ private enum UrgramSettingsControllerEntry: ItemListNodeEntry {
     case contentFooter
 
     case chatsHeader
-    case hideStoriesBar(Bool)
     case disableStories(Bool)
     case foldersAtBottom(Bool)
     case doubleTapEditOwnMessages(Bool)
@@ -138,9 +169,6 @@ private enum UrgramSettingsControllerEntry: ItemListNodeEntry {
     case fontHeader
     case fontChoice(String)
 
-    case studioHeader
-    case openStudio(String?)
-
     case proxyHeader
     case proxies
 
@@ -151,15 +179,25 @@ private enum UrgramSettingsControllerEntry: ItemListNodeEntry {
 
     var section: ItemListSectionId {
         switch self {
-        case .identityHeader, .openIdentity:
-            return UrgramSettingsSection.identity.rawValue
+        case .signatureHeader, .signatureName, .signatureChannel:
+            return UrgramSettingsSection.signature.rawValue
+        case let .identity(wrapped):
+            // The wrapped enums return unified-page section ids
+            // themselves (identity 30...32, studio 40...49).
+            return wrapped.section
+        case let .studio(wrapped):
+            return wrapped.section
+        case .homeHeader, .homeHideStoriesBar, .homeHideEdit, .homeHideCompose, .homeHideStory, .homeArchiveHidden, .homeFooter:
+            return UrgramSettingsSection.home.rawValue
+        case .ambienceHeader, .snowEnabled, .snowIntensity, .ambienceFooter:
+            return UrgramSettingsSection.ambience.rawValue
         case .ghostHeader, .ghostHideRead, .ghostHideTyping, .ghostHideOnline, .ghostHideStoryViews, .ghostFooter:
             return UrgramSettingsSection.ghost.rawValue
         case .privacyHeader, .streamerMode, .secretChatScreenshotSilent, .hidePhoneInProfile:
             return UrgramSettingsSection.privacy.rawValue
         case .contentHeader, .saveRestrictedBypass, .keepDeletedMessages, .keepEditedMessages, .openArchive, .openBookmarks, .hideSponsored, .keywordFiltersEnabled, .contentFooter:
             return UrgramSettingsSection.content.rawValue
-        case .chatsHeader, .hideStoriesBar, .disableStories, .foldersAtBottom, .doubleTapEditOwnMessages, .mentionAll, .autoReplyEnabled, .autoReplyTemplate, .openTemplates, .autoArchive, .openHiddenChats, .chatsFooter:
+        case .chatsHeader, .disableStories, .foldersAtBottom, .doubleTapEditOwnMessages, .mentionAll, .autoReplyEnabled, .autoReplyTemplate, .openTemplates, .autoArchive, .openHiddenChats, .chatsFooter:
             return UrgramSettingsSection.chats.rawValue
         case .mediaHeader, .defaultHDPhotos, .downloadBoost, .voiceNoiseSuppression:
             return UrgramSettingsSection.media.rawValue
@@ -169,8 +207,6 @@ private enum UrgramSettingsControllerEntry: ItemListNodeEntry {
             return UrgramSettingsSection.translation.rawValue
         case .fontHeader, .fontChoice:
             return UrgramSettingsSection.font.rawValue
-        case .studioHeader, .openStudio:
-            return UrgramSettingsSection.studio.rawValue
         case .proxyHeader, .proxies:
             return UrgramSettingsSection.proxy.rawValue
         case .actionsHeader, .markAllRead, .accountInfo, .editionInfo:
@@ -180,10 +216,27 @@ private enum UrgramSettingsControllerEntry: ItemListNodeEntry {
 
     var stableId: Int32 {
         switch self {
-        // URGRAM: negative ids so the identity section sorts first —
-        // entries are ordered by stableId across the whole list.
-        case .identityHeader: return -20
-        case .openIdentity: return -19
+        // URGRAM (build 39): entries are ordered by stableId across the
+        // whole list. The unified blocks take large negative bases so
+        // every pre-existing native id (0...83) stays untouched and
+        // sorts after them: signature, identity, studio, home,
+        // ambience, then the classic sections.
+        case .signatureHeader: return -500000
+        case .signatureName: return -499999
+        case .signatureChannel: return -499998
+        case let .identity(wrapped): return -400000 + wrapped.stableId
+        case let .studio(wrapped): return -300000 + wrapped.stableId
+        case .homeHeader: return -200000
+        case .homeHideStoriesBar: return -199999
+        case .homeHideEdit: return -199998
+        case .homeHideCompose: return -199997
+        case .homeHideStory: return -199996
+        case .homeArchiveHidden: return -199995
+        case .homeFooter: return -199994
+        case .ambienceHeader: return -190000
+        case .snowEnabled: return -189999
+        case .snowIntensity: return -189998
+        case .ambienceFooter: return -189997
         case .ghostHeader: return 0
         case .ghostHideRead: return 1
         case .ghostHideTyping: return 2
@@ -204,7 +257,6 @@ private enum UrgramSettingsControllerEntry: ItemListNodeEntry {
         case .keywordFiltersEnabled: return 27
         case .contentFooter: return 28
         case .chatsHeader: return 30
-        case .hideStoriesBar: return 32
         case .disableStories: return 33
         case .foldersAtBottom: return 34
         case .doubleTapEditOwnMessages: return 35
@@ -227,8 +279,6 @@ private enum UrgramSettingsControllerEntry: ItemListNodeEntry {
         case .translateOutgoingLongPress: return 62
         case .fontHeader: return 70
         case .fontChoice: return 71
-        case .studioHeader: return 77
-        case .openStudio: return 78
         case .proxyHeader: return 75
         case .proxies: return 76
         case .actionsHeader: return 80
@@ -251,12 +301,52 @@ private enum UrgramSettingsControllerEntry: ItemListNodeEntry {
     func item(presentationData: ItemListPresentationData, arguments: Any) -> ListViewItem {
         let arguments = arguments as! UrgramSettingsControllerArguments
         switch self {
-        case .identityHeader:
-            return ItemListSectionHeaderItem(presentationData: presentationData, text: urgramText(presentationData, "Identity", "الهوية"), sectionId: self.section)
-        case .openIdentity:
-            return ItemListDisclosureItem(presentationData: presentationData, title: urgramText(presentationData, "My Urgram Identity", "هويتي في أورغرام"), label: "", sectionId: self.section, style: .blocks, action: {
-                arguments.openIdentity()
+        case .signatureHeader:
+            return ItemListSectionHeaderItem(presentationData: presentationData, text: urgramText(presentationData, "Developer", "المطوّر"), sectionId: self.section)
+        case .signatureName:
+            // URGRAM (build 39): the developer signature — his name is
+            // the app's distinctive mark, signed at the top of the page.
+            return ItemListTextWithLabelItem(presentationData: presentationData, label: urgramText(presentationData, "Urgram Developer", "مطوّر أورغرام — Urgram Developer"), text: "عبدالباسط خضير", style: .blocks, enabledEntityTypes: [], multiline: true, sectionId: self.section, action: nil)
+        case .signatureChannel:
+            return ItemListDisclosureItem(presentationData: presentationData, title: urgramText(presentationData, "Urgram channel on Telegram", "قناة أورغرام على تيليغرام"), label: "ipafilesfor", sectionId: self.section, style: .blocks, action: {
+                arguments.openChannel()
             })
+        case let .identity(wrapped):
+            guard let identityArguments = arguments.identityArguments else {
+                return ItemListTextItem(presentationData: presentationData, text: .plain(""), sectionId: self.section)
+            }
+            return wrapped.item(presentationData: presentationData, arguments: identityArguments)
+        case let .studio(wrapped):
+            guard let studioArguments = arguments.studioArguments else {
+                return ItemListTextItem(presentationData: presentationData, text: .plain(""), sectionId: self.section)
+            }
+            return wrapped.item(presentationData: presentationData, arguments: studioArguments)
+        case .homeHeader:
+            return ItemListSectionHeaderItem(presentationData: presentationData, text: urgramText(presentationData, "Main Interface", "الواجهة الرئيسية"), sectionId: self.section)
+        case let .homeHideStoriesBar(value):
+            return self.switchItem(presentationData: presentationData, arguments: arguments, title: urgramText(presentationData, "Hide Stories Bar", "إخفاء شريط القصص"), value: value, keyPath: \.hideStoriesBar)
+        case let .homeHideEdit(value):
+            return self.switchItem(presentationData: presentationData, arguments: arguments, title: urgramText(presentationData, "Hide Edit Button", "إخفاء زر التحرير"), value: value, keyPath: \.homeHideEditButton)
+        case let .homeHideCompose(value):
+            return self.switchItem(presentationData: presentationData, arguments: arguments, title: urgramText(presentationData, "Hide New Message Button", "إخفاء زر رسالة جديدة"), value: value, keyPath: \.homeHideComposeButton)
+        case let .homeHideStory(value):
+            return self.switchItem(presentationData: presentationData, arguments: arguments, title: urgramText(presentationData, "Hide Add Story Button", "إخفاء زر إضافة قصة"), value: value, keyPath: \.homeHideStoryButton)
+        case let .homeArchiveHidden(value):
+            return ItemListSwitchItem(presentationData: presentationData, systemStyle: .glass, title: urgramText(presentationData, "Hide Archived Chats Row", "إخفاء صف المحادثات المؤرشفة"), value: value, sectionId: self.section, style: .blocks, updated: { value in
+                arguments.studioArguments?.setArchiveHidden(value)
+            })
+        case .homeFooter:
+            return ItemListTextItem(presentationData: presentationData, text: .plain(urgramText(presentationData, "These switches apply immediately — they are interface preferences, not part of saved designs.", "هذه المفاتيح تُطبَّق فورًا — هي تفضيلات واجهة وليست جزءًا من التصاميم المحفوظة.")), sectionId: self.section)
+        case .ambienceHeader:
+            return ItemListSectionHeaderItem(presentationData: presentationData, text: urgramText(presentationData, "Ambience", "أجواء"), sectionId: self.section)
+        case let .snowEnabled(value):
+            return self.switchItem(presentationData: presentationData, arguments: arguments, title: urgramText(presentationData, "Snowfall ❄️", "تساقط الثلج ❄️"), value: value, keyPath: \.snowEnabled)
+        case let .snowIntensity(value):
+            return ItemListDisclosureItem(presentationData: presentationData, title: urgramText(presentationData, "Snow Intensity", "كثافة الثلج"), label: urgramStudioSnowIntensityName(value, isArabic: urgramIsArabicLanguage(presentationData)), sectionId: self.section, style: .blocks, action: {
+                arguments.studioArguments?.cycleSnowIntensity()
+            })
+        case .ambienceFooter:
+            return ItemListTextItem(presentationData: presentationData, text: .plain(urgramText(presentationData, "Snow falls over the whole app and slowly piles up at the top and bottom of the screen. It melts away when you turn it off.", "يتساقط الثلج على التطبيق كله ويتراكم ببطء أعلى الشاشة وأسفلها. يذوب عند إيقافه.")), sectionId: self.section)
         case .ghostHeader:
             return ItemListSectionHeaderItem(presentationData: presentationData, text: urgramText(presentationData, "Ghost Mode", "وضع الشبح"), sectionId: self.section)
         case let .ghostHideRead(value):
@@ -301,8 +391,6 @@ private enum UrgramSettingsControllerEntry: ItemListNodeEntry {
             return ItemListTextItem(presentationData: presentationData, text: .plain(urgramText(presentationData, "Deleted messages are kept only on this device — open the archive above to read them.", "تُحفظ الرسائل المحذوفة على هذا الجهاز فقط — افتح الأرشيف أعلاه لقراءتها.")), sectionId: self.section)
         case .chatsHeader:
             return ItemListSectionHeaderItem(presentationData: presentationData, text: urgramText(presentationData, "Chats", "المحادثات"), sectionId: self.section)
-        case let .hideStoriesBar(value):
-            return self.switchItem(presentationData: presentationData, arguments: arguments, title: urgramText(presentationData, "Hide Stories Bar", "إخفاء شريط القصص"), value: value, keyPath: \.hideStoriesBar)
         case let .disableStories(value):
             return self.switchItem(presentationData: presentationData, arguments: arguments, title: urgramText(presentationData, "Disable Stories", "تعطيل القصص"), value: value, keyPath: \.disableStories)
         case let .foldersAtBottom(value):
@@ -367,12 +455,6 @@ private enum UrgramSettingsControllerEntry: ItemListNodeEntry {
             return ItemListDisclosureItem(presentationData: presentationData, title: urgramText(presentationData, "App Font", "خط التطبيق"), label: label, sectionId: self.section, style: .blocks, action: {
                 arguments.openFonts()
             })
-        case .studioHeader:
-            return ItemListSectionHeaderItem(presentationData: presentationData, text: urgramText(presentationData, "Appearance", "المظهر"), sectionId: self.section)
-        case let .openStudio(activeDesignName):
-            return ItemListDisclosureItem(presentationData: presentationData, title: urgramText(presentationData, "Urgram Studio", "استوديو أورغرام"), label: activeDesignName ?? "", sectionId: self.section, style: .blocks, action: {
-                arguments.openStudio()
-            })
         case .proxyHeader:
             return ItemListSectionHeaderItem(presentationData: presentationData, text: urgramText(presentationData, "Network", "الشبكة"), sectionId: self.section)
         case .proxies:
@@ -393,7 +475,7 @@ private enum UrgramSettingsControllerEntry: ItemListNodeEntry {
     }
 }
 
-private func urgramSettingsControllerEntries(settings: UrgramSettings, isArabic: Bool, accountId: Int64, datacenterId: Int32) -> [UrgramSettingsControllerEntry] {
+private func urgramSettingsControllerEntries(settings: UrgramSettings, isArabic: Bool, accountId: Int64, datacenterId: Int32, identityEntries: [UrgramIdentityControllerEntry], studioEntries: [UrgramStudioControllerEntry], archiveHidden: Bool) -> [UrgramSettingsControllerEntry] {
     var entries: [UrgramSettingsControllerEntry] = []
 
     // URGRAM (build 20, Clean Edition): in the clean edition the bypass
@@ -401,10 +483,44 @@ private func urgramSettingsControllerEntries(settings: UrgramSettings, isArabic:
     // entirely; the full edition shows everything as before.
     let isClean = UrgramEdition.isClean
 
-    // URGRAM (identity registry): a clean-legal feature — shown in both
-    // editions, at the top of the section list.
-    entries.append(.identityHeader)
-    entries.append(.openIdentity)
+    // URGRAM (build 39, unified page): (a) developer signature.
+    entries.append(.signatureHeader)
+    entries.append(.signatureName)
+    entries.append(.signatureChannel)
+
+    // (b) banner + identity — the full editor, inline (clean-legal,
+    // shown in both editions).
+    for entry in identityEntries {
+        entries.append(.identity(entry))
+    }
+
+    // (c) appearance — the Studio, inline. Its home/ambience entries
+    // are NOT taken from the studio builder: those features live in
+    // the native (d)/(e) sections below, so hideStoriesBar and the
+    // snow controls each appear exactly once on this page.
+    for entry in studioEntries {
+        switch entry {
+        case .homeHeader, .homeHideStories(_), .homeArchiveHidden(_), .homeHideEdit(_), .homeHideCompose(_), .homeHideStory(_), .homeFooter, .ambienceHeader, .snowEnabled(_), .snowIntensity(_), .ambienceFooter:
+            continue
+        default:
+            entries.append(.studio(entry))
+        }
+    }
+
+    // (d) main interface — hideStoriesBar's single home is here now.
+    entries.append(.homeHeader)
+    entries.append(.homeHideStoriesBar(settings.hideStoriesBar))
+    entries.append(.homeHideEdit(settings.homeHideEditButton))
+    entries.append(.homeHideCompose(settings.homeHideComposeButton))
+    entries.append(.homeHideStory(settings.homeHideStoryButton))
+    entries.append(.homeArchiveHidden(archiveHidden))
+    entries.append(.homeFooter)
+
+    // (e) ambience — snow controls (the engine itself is unchanged).
+    entries.append(.ambienceHeader)
+    entries.append(.snowEnabled(settings.snowEnabled))
+    entries.append(.snowIntensity(settings.snowIntensity))
+    entries.append(.ambienceFooter)
 
     if !isClean {
         entries.append(.ghostHeader)
@@ -437,7 +553,6 @@ private func urgramSettingsControllerEntries(settings: UrgramSettings, isArabic:
     }
 
     entries.append(.chatsHeader)
-    entries.append(.hideStoriesBar(settings.hideStoriesBar))
     entries.append(.disableStories(settings.disableStories))
     if !isClean {
         entries.append(.foldersAtBottom(settings.foldersAtBottom))
@@ -470,9 +585,6 @@ private func urgramSettingsControllerEntries(settings: UrgramSettings, isArabic:
 
     entries.append(.fontHeader)
     entries.append(.fontChoice(urgramFontChoiceLabel(settings, isArabic: isArabic)))
-
-    entries.append(.studioHeader)
-    entries.append(.openStudio(settings.studioActiveDesignId.flatMap { activeId in settings.studioDesigns.first(where: { $0.id == activeId })?.name }))
 
     entries.append(.proxyHeader)
     entries.append(.proxies)
@@ -542,9 +654,6 @@ public func urgramSettingsController(context: AccountContext) -> ViewController 
         openFonts: {
             pushImpl?(urgramFontSettingsController(context: context))
         },
-        openStudio: {
-            pushImpl?(urgramStudioController(context: context))
-        },
         openProxies: {
             pushImpl?(urgramProxySettingsController(context: context))
         },
@@ -578,8 +687,10 @@ public func urgramSettingsController(context: AccountContext) -> ViewController 
                 pushImpl?(urgramHiddenChatsController(context: context))
             }
         },
-        openIdentity: {
-            pushImpl?(urgramIdentityController(context: context))
+        openChannel: {
+            // URGRAM (build 39): developer channel link — opens the
+            // channel; there is deliberately NO join gate in this build.
+            context.sharedContext.applicationBindings.openUrl("https://t.me/ipafilesfor")
         },
         pickAutoReplyTemplate: {
             // URGRAM (auto-reply): the reply text is picked from the
@@ -626,18 +737,44 @@ public func urgramSettingsController(context: AccountContext) -> ViewController 
         }
     )
 
+    // URGRAM (build 39): the Studio and the identity editor are inline
+    // on this page now. Their state objects are created once per page
+    // opening (exactly as their standalone controllers were) and their
+    // arguments are exposed to the wrapped entries through the page's
+    // arguments object. Push/present forward to this controller.
+    let studioInline = UrgramStudioInlineState(context: context, push: { vc in
+        pushImpl?(vc)
+    }, present: { vc in
+        presentImpl?(vc)
+    })
+    let identityInline = UrgramIdentityInlineState(context: context, present: { vc in
+        presentImpl?(vc)
+    })
+    arguments.studioArguments = studioInline.arguments
+    arguments.identityArguments = identityInline.arguments
+
     let signal = combineLatest(queue: .mainQueue(),
         context.sharedContext.presentationData,
-        UrgramSettingsStore.shared.settingsSignal
+        UrgramSettingsStore.shared.settingsSignal,
+        studioInline.draftPromise.get(),
+        studioInline.presentationThemeSettingsSignal,
+        studioInline.archiveHiddenSignal,
+        identityInline.versionSignal
     )
     |> deliverOnMainQueue
-    |> map { presentationData, settings -> (ItemListControllerState, (ItemListNodeState, Any)) in
+    |> map { presentationData, settings, draft, themeSettings, archiveHidden, _ -> (ItemListControllerState, (ItemListNodeState, Any)) in
+        // The studio's color editor reads the latest theme settings
+        // from this atomic (its standalone signal used to swap it).
+        let _ = studioInline.themeSettingsValue.swap(themeSettings)
         var presentationData = presentationData
         let updatedTheme = presentationData.theme.withModalBlocksBackground()
         presentationData = presentationData.withUpdated(theme: updatedTheme)
 
+        let identityEntries = identityInline.entries(settings: settings, presentationData: ItemListPresentationData(presentationData))
+        let studioEntries = studioInline.entries(presentationData: presentationData, settings: settings, draft: draft, themeSettings: themeSettings, archiveHidden: archiveHidden)
+
         let controllerState = ItemListControllerState(presentationData: ItemListPresentationData(presentationData), title: .text("Urgram"), leftNavigationButton: nil, rightNavigationButton: nil, backNavigationButton: ItemListBackButton(title: presentationData.strings.Common_Back))
-        let listState = ItemListNodeState(presentationData: ItemListPresentationData(presentationData), entries: urgramSettingsControllerEntries(settings: settings, isArabic: presentationData.strings.primaryComponent.languageCode.hasPrefix("ar"), accountId: context.account.peerId.toInt64(), datacenterId: Int32(context.account.network.datacenterId)), style: .blocks, animateChanges: true)
+        let listState = ItemListNodeState(presentationData: ItemListPresentationData(presentationData), entries: urgramSettingsControllerEntries(settings: settings, isArabic: presentationData.strings.primaryComponent.languageCode.hasPrefix("ar"), accountId: context.account.peerId.toInt64(), datacenterId: Int32(context.account.network.datacenterId), identityEntries: identityEntries, studioEntries: studioEntries, archiveHidden: archiveHidden), style: .blocks, animateChanges: true)
 
         return (controllerState, (listState, arguments))
     }

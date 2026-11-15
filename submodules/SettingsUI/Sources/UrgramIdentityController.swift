@@ -332,7 +332,7 @@ private func urgramDeleteIdentitySeeded(context: AccountContext) -> Signal<Bool,
 
 // MARK: - Editor
 
-private final class UrgramIdentityEditorState {
+final class UrgramIdentityEditorState {
     var bio: String
     var bannerImage: (data: Data, dimensions: PixelDimensions)?
     var bannerRemoved = false
@@ -393,7 +393,7 @@ private func urgramPrepareBannerImage(_ image: UIImage) -> (data: Data, dimensio
     return (data, PixelDimensions(targetSize))
 }
 
-private final class UrgramIdentityControllerArguments {
+final class UrgramIdentityControllerArguments {
     let bannerAction: () -> Void
     let bioUpdated: (String) -> Void
     let linkAction: (Int) -> Void
@@ -411,7 +411,7 @@ private final class UrgramIdentityControllerArguments {
     }
 }
 
-private enum UrgramIdentityControllerEntry: ItemListNodeEntry {
+enum UrgramIdentityControllerEntry: ItemListNodeEntry {
     case header
     case banner(String)
     case bioHeader
@@ -426,12 +426,15 @@ private enum UrgramIdentityControllerEntry: ItemListNodeEntry {
 
     var section: ItemListSectionId {
         switch self {
+        // URGRAM (build 39): section ids are offset by 30 — this enum
+        // now renders inside the unified Urgram settings page, whose
+        // native sections use 0...14 and the studio block 40...49.
         case .header, .banner, .bioHeader, .bio:
-            return 0
+            return 30
         case .linksHeader, .link, .addLink:
-            return 1
+            return 31
         case .publish, .deleteIdentity, .status, .footer:
-            return 2
+            return 32
         }
     }
 
@@ -499,7 +502,7 @@ private enum UrgramIdentityControllerEntry: ItemListNodeEntry {
     }
 }
 
-private func urgramIdentityControllerEntries(settings: UrgramSettings, state: UrgramIdentityEditorState, presentationData: ItemListPresentationData) -> [UrgramIdentityControllerEntry] {
+func urgramIdentityControllerEntries(settings: UrgramSettings, state: UrgramIdentityEditorState, presentationData: ItemListPresentationData) -> [UrgramIdentityControllerEntry] {
     let isArabic = urgramIsArabicLanguage(presentationData)
     var entries: [UrgramIdentityControllerEntry] = []
 
@@ -538,8 +541,26 @@ private func urgramIdentityControllerEntries(settings: UrgramSettings, state: Ur
     return entries
 }
 
-public func urgramIdentityController(context: AccountContext) -> ViewController {
-    var presentImpl: ((UIViewController) -> Void)?
+// URGRAM (build 39): the identity editor no longer has its own screen —
+// the unified Urgram settings page renders its entries inline. This
+// state object owns everything the standalone controller used to own
+// (editor state + arguments, including the existing-banner lookup that
+// starts on creation); the page supplies the present closure. The
+// standalone urgramIdentityController(context:) entry point is gone.
+final class UrgramIdentityInlineState {
+    let state: UrgramIdentityEditorState
+    let arguments: UrgramIdentityControllerArguments
+
+    var versionSignal: Signal<Int, NoError> {
+        return self.state.versionPromise.get()
+    }
+
+    func entries(settings: UrgramSettings, presentationData: ItemListPresentationData) -> [UrgramIdentityControllerEntry] {
+        return urgramIdentityControllerEntries(settings: settings, state: self.state, presentationData: presentationData)
+    }
+
+    init(context: AccountContext, present: @escaping (UIViewController) -> Void) {
+    let presentImpl: ((UIViewController) -> Void)? = present
 
     let initialSettings = UrgramSettingsStore.shared.current
     let state = UrgramIdentityEditorState(bio: initialSettings.identityBio)
@@ -763,35 +784,7 @@ public func urgramIdentityController(context: AccountContext) -> ViewController 
         }
     )
 
-    let signal = combineLatest(queue: .mainQueue(),
-        context.sharedContext.presentationData,
-        UrgramSettingsStore.shared.settingsSignal,
-        state.versionPromise.get()
-    )
-    |> deliverOnMainQueue
-    |> map { presentationData, settings, _ -> (ItemListControllerState, (ItemListNodeState, Any)) in
-        var presentationData = presentationData
-        let updatedTheme = presentationData.theme.withModalBlocksBackground()
-        presentationData = presentationData.withUpdated(theme: updatedTheme)
-
-        let isArabic = presentationData.strings.primaryComponent.languageCode.hasPrefix("ar")
-        let controllerState = ItemListControllerState(presentationData: ItemListPresentationData(presentationData), title: .text(isArabic ? "هويتي في أورغرام" : "My Urgram Identity"), leftNavigationButton: nil, rightNavigationButton: nil, backNavigationButton: ItemListBackButton(title: presentationData.strings.Common_Back))
-        let listState = ItemListNodeState(presentationData: ItemListPresentationData(presentationData), entries: urgramIdentityControllerEntries(settings: settings, state: state, presentationData: ItemListPresentationData(presentationData)), style: .blocks, animateChanges: true)
-
-        return (controllerState, (listState, arguments))
+    self.state = state
+    self.arguments = arguments
     }
-
-    let controller = ItemListController(context: context, state: signal)
-    presentImpl = { [weak controller] vc in
-        guard let controller = controller else {
-            return
-        }
-        if let popover = vc.popoverPresentationController {
-            popover.sourceView = controller.view
-            popover.sourceRect = CGRect(x: controller.view.bounds.midX, y: controller.view.bounds.maxY - 40.0, width: 0.0, height: 0.0)
-            popover.permittedArrowDirections = []
-        }
-        controller.present(vc, animated: true)
-    }
-    return controller
 }
