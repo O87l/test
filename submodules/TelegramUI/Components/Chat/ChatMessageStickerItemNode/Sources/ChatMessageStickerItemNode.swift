@@ -440,7 +440,11 @@ public class ChatMessageStickerItemNode: ChatMessageItemView {
     }
     
     override public func asyncLayout() -> (_ item: ChatMessageItem, _ params: ListViewItemLayoutParams, _ mergedTop: ChatMessageMerge, _ mergedBottom: ChatMessageMerge, _ dateHeaderAtBottom: ChatMessageHeaderSpec) -> (ListViewItemNodeLayout, (ListViewItemUpdateAnimation, ListViewItemApply, Bool) -> Void) {
-        let displaySize = CGSize(width: 184.0, height: 184.0)
+        // URGRAM (build 41, D4): sticker size scale — imageSize is
+        // aspect-fitted into displaySize below, so scaling the box
+        // scales the rendered sticker.
+        let urgramStickerScale = CGFloat(UrgramFeatureHooks.stickerSizePercent) / 100.0
+        let displaySize = CGSize(width: 184.0 * urgramStickerScale, height: 184.0 * urgramStickerScale)
         let telegramFile = self.telegramFile
         let layoutConstants = self.layoutConstants
         let imageLayout = self.imageNode.asyncLayout()

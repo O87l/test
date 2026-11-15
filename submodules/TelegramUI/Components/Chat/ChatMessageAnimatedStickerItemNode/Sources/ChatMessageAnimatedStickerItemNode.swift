@@ -901,6 +901,15 @@ public class ChatMessageAnimatedStickerItemNode: ChatMessageItemView {
                 imageVerticalInset = -20.0
                 imageHorizontalOffset = 12.0
             }
+
+            // URGRAM (build 41, D4): sticker size scale — every imageSize
+            // branch below derives from displaySize, so scaling it here
+            // scales the rendered sticker (and, sharing the path, dice
+            // and animated emoji).
+            if UrgramFeatureHooks.stickerSizePercent != 100 {
+                let urgramStickerScale = CGFloat(UrgramFeatureHooks.stickerSizePercent) / 100.0
+                displaySize = CGSize(width: displaySize.width * urgramStickerScale, height: displaySize.height * urgramStickerScale)
+            }
             
             var textLayoutAndApply: (TextNodeLayout, (TextNodeWithEntities.Arguments) -> TextNodeWithEntities)?
             var imageInset: CGFloat = 10.0
