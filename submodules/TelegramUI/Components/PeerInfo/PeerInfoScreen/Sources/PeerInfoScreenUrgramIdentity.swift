@@ -230,8 +230,29 @@ private func urgramIdentityPresentationSignalSeeded(context: AccountContext, own
                 }
             }
             if let card = newestCard {
-                UrgramIdentityCacheStore.shared.setEntry(UrgramIdentityCacheEntry(card: card, bannerMessageId: bannerMessage?.id.id, fetchedAt: Date().timeIntervalSince1970), for: ownerUserId)
+                // URGRAM (build 39): cache-write guard. A search that
+                // lags behind a just-published record can return only
+                // older records; writing that result would overwrite the
+                // fresher publish-time cache entry and freeze the stale
+                // banner for the whole 24h cache life. If the cached
+                // entry is fresh and its banner message is NOT among
+                // these search results, the cache is ahead of the search
+                // index — keep the cached entry (this view still renders
+                // what the search found; the next open serves the cache).
+                var keepCachedEntry = false
+                if let existing = cachedEntry, existing.isFresh(now: now), let cachedBannerId = existing.bannerMessageId, !candidates.contains(where: { $0.id.id == cachedBannerId }) {
+                    keepCachedEntry = true
+                }
+                if !keepCachedEntry {
+                    UrgramIdentityCacheStore.shared.setEntry(UrgramIdentityCacheEntry(card: card, bannerMessageId: bannerMessage?.id.id, fetchedAt: Date().timeIntervalSince1970), for: ownerUserId)
+                }
                 return urgramPresentation(card: card, message: bannerMessage ?? cardMessage, context: context)
+            }
+            // URGRAM (build 39): same guard for the negative write — a
+            // lagging search that finds nothing must not erase a fresh
+            // cached card.
+            if let existing = cachedEntry, existing.isFresh(now: now), existing.card != nil {
+                return nil
             }
             UrgramIdentityCacheStore.shared.setEntry(UrgramIdentityCacheEntry(card: nil, bannerMessageId: nil, fetchedAt: Date().timeIntervalSince1970), for: ownerUserId)
             return nil

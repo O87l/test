@@ -100,7 +100,10 @@ private enum UrgramPublishFailure {
 }
 
 private enum UrgramPublishResult {
-    case success(bannerMessageId: Int32?)
+    // URGRAM (build 39): success also carries the posted message id so
+    // the publish flow can delete every older own record (exactly one
+    // record per user may remain in the registry).
+    case success(bannerMessageId: Int32?, postedId: MessageId)
     case failure(UrgramPublishFailure)
 }
 
@@ -236,17 +239,45 @@ private func urgramPublishIdentitySeeded(context: AccountContext, card: UrgramId
                             bannerMessageId = expectsBanner ? postedId.id : nil
                         }
                         UrgramIdentityCacheStore.shared.setEntry(UrgramIdentityCacheEntry(card: card, bannerMessageId: bannerMessageId, fetchedAt: Date().timeIntervalSince1970), for: ownerUserId)
-                        return .success(bannerMessageId: bannerMessageId)
+                        return .success(bannerMessageId: bannerMessageId, postedId: postedId)
                     }
                 }
             }
+            // URGRAM (build 39): after a successful post, delete every
+            // OTHER valid own record, so exactly one record per user
+            // remains in the registry. Until now every publish added a
+            // new post and the old ones stayed, and readers pick records
+            // up through Telegram's in-group search — whose indexing
+            // lags — so profiles intermittently showed the old banner,
+            // the new one, or none ("يتأخر ومرات يخربط"). The cleanup is
+            // best-effort: its failure never fails the publish, and it
+            // runs BEFORE leaving the group (deleting needs membership).
             // Whatever happened above, the account leaves the registry
             // group again — its posts persist after leaving.
             return publishSignal
             |> mapToSignal { result -> Signal<UrgramPublishResult, NoError> in
-                return urgramLeaveRegistry(context: context, registryPeerId: registryPeerId)
-                |> map { _ -> UrgramPublishResult in
-                    return result
+                let cleanupSignal: Signal<Void, NoError>
+                if case let .success(_, postedId) = result {
+                    cleanupSignal = urgramSearchValidRecords(context: context, registryPeerId: registryPeerId, ownerUserId: ownerUserId)
+                    |> mapToSignal { records -> Signal<Void, NoError> in
+                        let staleIds = records.filter { $0.id != postedId }.map { $0.id }
+                        if staleIds.isEmpty {
+                            return .single(Void())
+                        }
+                        return context.engine.messages.deleteMessagesInteractively(messageIds: staleIds, type: .forEveryone)
+                        |> map { _ -> Void in
+                            return Void()
+                        }
+                    }
+                } else {
+                    cleanupSignal = .single(Void())
+                }
+                return cleanupSignal
+                |> mapToSignal { _ -> Signal<UrgramPublishResult, NoError> in
+                    return urgramLeaveRegistry(context: context, registryPeerId: registryPeerId)
+                    |> map { _ -> UrgramPublishResult in
+                        return result
+                    }
                 }
             }
         }
