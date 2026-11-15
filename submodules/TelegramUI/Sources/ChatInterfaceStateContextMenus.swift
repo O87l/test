@@ -1927,7 +1927,10 @@ func contextMenuForChatPresentationInterfaceState(chatPresentationInterfaceState
                 actions.append(.action(ContextMenuActionItem(text: chatPresentationInterfaceState.strings.Conversation_Unpin, icon: { theme in
                     return generateTintedImage(image: UIImage(bundleImageName: "Chat/Context Menu/Unpin"), color: theme.actionSheet.primaryTextColor)
                 }, action: { c, _ in
-                    interfaceInteraction.unpinMessage(pinnedSelectedMessageId, false, c)
+                    // URGRAM (build 41, D3): with Confirm Before Unpinning
+                    // on, route through the same confirmation the pinned
+                    // bar already uses (it passes true upstream).
+                    interfaceInteraction.unpinMessage(pinnedSelectedMessageId, UrgramFeatureHooks.confirmBeforeUnpin, c)
                 })))
             } else {
                 actions.append(.action(ContextMenuActionItem(text: chatPresentationInterfaceState.strings.Conversation_Pin, icon: { theme in
