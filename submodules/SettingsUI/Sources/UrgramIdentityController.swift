@@ -225,6 +225,18 @@ private func urgramPublishIdentitySeeded(context: AccountContext, card: UrgramId
                     guard let postedId = ids.compactMap({ $0 }).first else {
                         return .single(.failure(.post))
                     }
+                    // URGRAM (build 40): write the cache entry NOW, at
+                    // post time — not inside the fetch's map below. In
+                    // build 39 the only cache write sat at the end of
+                    // the fetch chain, so when the chain stalled (the
+                    // cleanup's server-side search lags) or the settings
+                    // page was dismissed mid-chain, the entry was never
+                    // written and the just-published banner did not
+                    // appear on the profile at all. The fetch step below
+                    // still refines this entry exactly as before (it may
+                    // correct bannerMessageId if the fetched message
+                    // turns out to carry no image).
+                    UrgramIdentityCacheStore.shared.setEntry(UrgramIdentityCacheEntry(card: card, bannerMessageId: expectsBanner ? postedId.id : nil, fetchedAt: Date().timeIntervalSince1970), for: ownerUserId)
                     // The post landed (a real id came back). Fetch the
                     // message by id only to learn whether it carries the
                     // banner image for the cache entry; if the fetch lags
