@@ -389,40 +389,12 @@ class ThemeSettingsAppIconItemNode: ListViewItemNode, ItemListItemNode {
                             switch icon.name {
                                 case "BlueIcon":
                                     name = item.strings.Appearance_AppIconDefault
-                                case "BlackIcon":
-                                    name = item.strings.Appearance_AppIconDefaultX
-                                case "BlueClassicIcon":
-                                    name = item.strings.Appearance_AppIconClassic
-                                case "BlackClassicIcon":
-                                    name = item.strings.Appearance_AppIconClassicX
-                                case "BlueFilledIcon":
-                                    name = item.strings.Appearance_AppIconFilled
-                                    bordered = false
-                                case "BlackFilledIcon":
-                                    name = item.strings.Appearance_AppIconFilledX
-                                    bordered = false
-                                case "WhiteIcon":
-                                    name = "White"
-                                case "VioletIcon":
-                                    name = "Violet"
-                                case "DeepBlueIcon":
-                                    name = "Deep Blue"
                                 case "CyanIcon":
                                     name = "Cyan"
                                 case "VioletFilledIcon":
                                     name = "Violet Filled"
-                                case "WhiteFilled":
-                                    name = "⍺ White"
-                                case "New1":
-                                    name = item.strings.Appearance_AppIconNew1
-                                case "New2":
-                                    name = item.strings.Appearance_AppIconNew2
-                                case "Premium":
-                                    name = item.strings.Appearance_AppIconPremium
-                                case "PremiumBlack":
-                                    name = item.strings.Appearance_AppIconBlack
-                                case "PremiumTurbo":
-                                    name = item.strings.Appearance_AppIconTurbo
+                                case "BlackOutlineIcon":
+                                    name = "Black Outline"
                                 default:
                                     name = icon.name
                             }
