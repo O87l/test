@@ -39,4 +39,23 @@ public enum UrgramFeatureHooks {
     public static var disableStories: Bool = false
     /// Item 24: do not send the screenshot service notification in secret chats.
     public static var secretChatScreenshotSilent: Bool = false
+    // URGRAM (build 41, display & behaviour set): plain display toggles,
+    // mirrored the same way; they are NOT privacy bypasses, so the Clean
+    // Edition does not force them off.
+    /// D1: in-chat message timestamps include seconds.
+    public static var showSecondsInTimestamps: Bool = false
+    /// D2: reaction rows/buttons on messages are not rendered.
+    public static var hideReactions: Bool = false
+    /// D3: unpinning a message asks for confirmation first.
+    public static var confirmBeforeUnpin: Bool = false
+    /// D4: sticker render size, percent (100 = upstream size).
+    public static var stickerSizePercent: Int32 = 100
+    /// D5: a forwarded message shows its ORIGINAL date.
+    public static var showOriginalForwardTime: Bool = false
+    /// D6: the swipe-at-list-end jump to the next channel/topic is disabled.
+    public static var disableSwipeToNextChannel: Bool = false
+    /// D7: the forward/share button beside channel posts is not rendered.
+    public static var hideChannelForwardButton: Bool = false
+    /// D8: pulling down past the top of the main chat list opens the Archive.
+    public static var openArchiveOnPull: Bool = false
 }

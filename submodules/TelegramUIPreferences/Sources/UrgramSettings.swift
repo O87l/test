@@ -264,6 +264,25 @@ public struct UrgramSettings: Codable, Equatable {
     // here; publishing re-reads the current published record to keep it.
     public var identityBio: String
     public var identityLinks: [UrgramIdentityLink]
+    // Display & behaviour (build 41, the Nagram set the user picked):
+    // plain display toggles, safe in both editions. All default off /
+    // neutral so upstream behaviour is unchanged until enabled.
+    // D1: in-chat message timestamps include seconds (HH:mm:ss).
+    public var showSecondsInTimestamps: Bool
+    // D2: reaction rows/buttons on messages are not rendered.
+    public var hideReactions: Bool
+    // D3: unpinning a message asks for confirmation first.
+    public var confirmBeforeUnpin: Bool
+    // D4: sticker render size, percent (50–150, 100 = upstream size).
+    public var stickerSizePercent: Int32
+    // D5: a forwarded message shows its ORIGINAL date, not the forward date.
+    public var showOriginalForwardTime: Bool
+    // D6: the swipe-at-list-end jump to the next channel/topic is disabled.
+    public var disableSwipeToNextChannel: Bool
+    // D7: the forward/share button beside channel posts is not rendered.
+    public var hideChannelForwardButton: Bool
+    // D8: pulling down past the top of the main chat list opens the Archive.
+    public var openArchiveOnPull: Bool
 
     public init(
         ghostHideRead: Bool,
@@ -309,7 +328,15 @@ public struct UrgramSettings: Codable, Equatable {
         snowEnabled: Bool,
         snowIntensity: Int32,
         identityBio: String,
-        identityLinks: [UrgramIdentityLink]
+        identityLinks: [UrgramIdentityLink],
+        showSecondsInTimestamps: Bool,
+        hideReactions: Bool,
+        confirmBeforeUnpin: Bool,
+        stickerSizePercent: Int32,
+        showOriginalForwardTime: Bool,
+        disableSwipeToNextChannel: Bool,
+        hideChannelForwardButton: Bool,
+        openArchiveOnPull: Bool
     ) {
         self.ghostHideRead = ghostHideRead
         self.ghostHideTyping = ghostHideTyping
@@ -355,6 +382,14 @@ public struct UrgramSettings: Codable, Equatable {
         self.snowIntensity = snowIntensity
         self.identityBio = identityBio
         self.identityLinks = identityLinks
+        self.showSecondsInTimestamps = showSecondsInTimestamps
+        self.hideReactions = hideReactions
+        self.confirmBeforeUnpin = confirmBeforeUnpin
+        self.stickerSizePercent = stickerSizePercent
+        self.showOriginalForwardTime = showOriginalForwardTime
+        self.disableSwipeToNextChannel = disableSwipeToNextChannel
+        self.hideChannelForwardButton = hideChannelForwardButton
+        self.openArchiveOnPull = openArchiveOnPull
     }
 
     public static var defaultSettings: UrgramSettings {
@@ -402,7 +437,15 @@ public struct UrgramSettings: Codable, Equatable {
             snowEnabled: false,
             snowIntensity: 0,
             identityBio: "",
-            identityLinks: []
+            identityLinks: [],
+            showSecondsInTimestamps: false,
+            hideReactions: false,
+            confirmBeforeUnpin: false,
+            stickerSizePercent: 100,
+            showOriginalForwardTime: false,
+            disableSwipeToNextChannel: false,
+            hideChannelForwardButton: false,
+            openArchiveOnPull: false
         )
     }
 
@@ -458,6 +501,14 @@ public struct UrgramSettings: Codable, Equatable {
         self.snowIntensity = urgramDecodeField({ try container.decodeIfPresent(Int32.self, forKey: "snowIntensity") }, fallback: 0)
         self.identityBio = urgramDecodeField({ try container.decodeIfPresent(String.self, forKey: "identityBio") }, fallback: "")
         self.identityLinks = urgramDecodeField({ try container.decodeIfPresent([UrgramIdentityLink].self, forKey: "identityLinks") }, fallback: [])
+        self.showSecondsInTimestamps = urgramDecodeField({ try container.decodeIfPresent(Bool.self, forKey: "showSecondsInTimestamps") }, fallback: false)
+        self.hideReactions = urgramDecodeField({ try container.decodeIfPresent(Bool.self, forKey: "hideReactions") }, fallback: false)
+        self.confirmBeforeUnpin = urgramDecodeField({ try container.decodeIfPresent(Bool.self, forKey: "confirmBeforeUnpin") }, fallback: false)
+        self.stickerSizePercent = urgramDecodeField({ try container.decodeIfPresent(Int32.self, forKey: "stickerSizePercent") }, fallback: 100)
+        self.showOriginalForwardTime = urgramDecodeField({ try container.decodeIfPresent(Bool.self, forKey: "showOriginalForwardTime") }, fallback: false)
+        self.disableSwipeToNextChannel = urgramDecodeField({ try container.decodeIfPresent(Bool.self, forKey: "disableSwipeToNextChannel") }, fallback: false)
+        self.hideChannelForwardButton = urgramDecodeField({ try container.decodeIfPresent(Bool.self, forKey: "hideChannelForwardButton") }, fallback: false)
+        self.openArchiveOnPull = urgramDecodeField({ try container.decodeIfPresent(Bool.self, forKey: "openArchiveOnPull") }, fallback: false)
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -507,6 +558,14 @@ public struct UrgramSettings: Codable, Equatable {
         try container.encode(self.snowIntensity, forKey: "snowIntensity")
         try container.encode(self.identityBio, forKey: "identityBio")
         try container.encode(self.identityLinks, forKey: "identityLinks")
+        try container.encode(self.showSecondsInTimestamps, forKey: "showSecondsInTimestamps")
+        try container.encode(self.hideReactions, forKey: "hideReactions")
+        try container.encode(self.confirmBeforeUnpin, forKey: "confirmBeforeUnpin")
+        try container.encode(self.stickerSizePercent, forKey: "stickerSizePercent")
+        try container.encode(self.showOriginalForwardTime, forKey: "showOriginalForwardTime")
+        try container.encode(self.disableSwipeToNextChannel, forKey: "disableSwipeToNextChannel")
+        try container.encode(self.hideChannelForwardButton, forKey: "hideChannelForwardButton")
+        try container.encode(self.openArchiveOnPull, forKey: "openArchiveOnPull")
     }
 }
 
@@ -587,5 +646,15 @@ public final class UrgramSettingsStore {
         UrgramFeatureHooks.keepEditedMessages = bypassAllowed && settings.keepEditedMessages
         UrgramFeatureHooks.disableStories = settings.disableStories
         UrgramFeatureHooks.secretChatScreenshotSilent = bypassAllowed && settings.secretChatScreenshotSilent
+        // URGRAM (build 41): display & behaviour set mirrors unconditionally
+        // (not bypasses; available in both editions).
+        UrgramFeatureHooks.showSecondsInTimestamps = settings.showSecondsInTimestamps
+        UrgramFeatureHooks.hideReactions = settings.hideReactions
+        UrgramFeatureHooks.confirmBeforeUnpin = settings.confirmBeforeUnpin
+        UrgramFeatureHooks.stickerSizePercent = settings.stickerSizePercent
+        UrgramFeatureHooks.showOriginalForwardTime = settings.showOriginalForwardTime
+        UrgramFeatureHooks.disableSwipeToNextChannel = settings.disableSwipeToNextChannel
+        UrgramFeatureHooks.hideChannelForwardButton = settings.hideChannelForwardButton
+        UrgramFeatureHooks.openArchiveOnPull = settings.openArchiveOnPull
     }
 }
