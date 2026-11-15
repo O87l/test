@@ -165,6 +165,7 @@ public final class ChatListContainerNode: ASDisplayNode, ASGestureRecognizerDele
             previousItemNode.listNode.sideListAllThreadsSelected = nil
             previousItemNode.listNode.disabledPeerSelected = nil
             previousItemNode.listNode.groupSelected = nil
+            previousItemNode.listNode.urgramOpenArchiveRequested = nil
             previousItemNode.listNode.updatePeerGrouping = nil
             previousItemNode.listNode.contentOffsetChanged = nil
             previousItemNode.listNode.contentScrollingEnded = nil
@@ -229,6 +230,11 @@ public final class ChatListContainerNode: ASDisplayNode, ASGestureRecognizerDele
         }
         itemNode.listNode.groupSelected = { [weak self] groupId in
             self?.groupSelected?(groupId)
+        }
+        // URGRAM (build 41, D8): route the pull-to-open request through
+        // the exact navigation a tap on the archive row takes.
+        itemNode.listNode.urgramOpenArchiveRequested = { [weak self] in
+            self?.groupSelected?(.archive)
         }
         itemNode.listNode.openCommunity = { [weak self] communityId in
             self?.openCommunity?(communityId)

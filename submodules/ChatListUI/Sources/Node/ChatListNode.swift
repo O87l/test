@@ -1254,6 +1254,11 @@ public final class ChatListNode: ListViewImpl {
     public var disabledPeerSelected: ((EnginePeer, Int64?, ChatListDisabledPeerReason) -> Void)?
     public var additionalCategorySelected: ((Int) -> Void)?
     public var groupSelected: ((EngineChatList.Group) -> Void)?
+    // URGRAM (build 41, D8): fired by revealScrollHiddenItem when the
+    // pull-revealed hidden item is the archive and Open Archive on Pull
+    // is enabled; ChatListControllerNode wires it to the same
+    // groupSelected(.archive) navigation a tap on the row uses.
+    public var urgramOpenArchiveRequested: (() -> Void)?
     public var addContact: ((String) -> Void)?
     public var activateSearch: (() -> Void)?
     public var deletePeerChat: ((EnginePeer.Id, Bool) -> Void)?
@@ -3311,6 +3316,9 @@ public final class ChatListNode: ListViewImpl {
     
     func revealScrollHiddenItem() {
         var isHiddenItemVisible = false
+        // URGRAM (build 41, D8): track whether the hidden item being
+        // revealed is specifically the archive row.
+        var isArchiveHiddenItemVisible = false
         self.forEachItemNode({ itemNode in
             if let itemNode = itemNode as? ChatListItemNode, let item = itemNode.item {
                 if case let .peer(peerData) = item.content, let threadInfo = peerData.threadInfo {
@@ -3321,6 +3329,9 @@ public final class ChatListNode: ListViewImpl {
                 if case let .groupReference(groupReference) = item.content {
                     if groupReference.hiddenByDefault {
                         isHiddenItemVisible = true
+                        if groupReference.groupId == .archive {
+                            isArchiveHiddenItemVisible = true
+                        }
                     }
                 }
             }
@@ -3334,6 +3345,11 @@ public final class ChatListNode: ListViewImpl {
                 var state = state
                 state.hiddenItemShouldBeTemporaryRevealed = true
                 return state
+            }
+            // URGRAM (build 41, D8): with Open Archive on Pull on, the
+            // same overscroll that reveals the archive row opens it.
+            if isArchiveHiddenItemVisible && UrgramFeatureHooks.openArchiveOnPull {
+                self.urgramOpenArchiveRequested?()
             }
         }
     }
