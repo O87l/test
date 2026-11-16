@@ -700,6 +700,221 @@ final class UrgramStudioChatListPreviewItemNode: ListViewItemNode {
     }
 }
 
+// URGRAM (build 43): the ready designs as ONE horizontal strip of
+// colour circles — a thin rectangular row, colours only, no names or
+// captions (the user's hand-drawn layout; the six tall rows are gone).
+// The tree's own horizontal colour component (ThemeSettingsAccentColorItem)
+// is a full rotated ListView bound to the theme accent-editing flow —
+// it cannot apply a UrgramThemeDesign preset — so the strip is this
+// small dedicated item, patterned on the two custom items above.
+// Tapping a circle applies that preset immediately (the entry wires
+// it to the same applyPreset path the rows used); the applied
+// preset's circle is ringed with the theme accent colour.
+final class UrgramStudioPresetsStripItem: ListViewItem, ItemListItem {
+    let systemStyle: ItemListSystemStyle
+    let theme: PresentationTheme
+    let colors: [Int32]
+    let selectedIndex: Int
+    let sectionId: ItemListSectionId
+    let action: (Int) -> Void
+
+    init(systemStyle: ItemListSystemStyle = .legacy, theme: PresentationTheme, colors: [Int32], selectedIndex: Int, sectionId: ItemListSectionId, action: @escaping (Int) -> Void) {
+        self.systemStyle = systemStyle
+        self.theme = theme
+        self.colors = colors
+        self.selectedIndex = selectedIndex
+        self.sectionId = sectionId
+        self.action = action
+    }
+
+    func nodeConfiguredForParams(async: @escaping (@escaping () -> Void) -> Void, params: ListViewItemLayoutParams, synchronousLoads: Bool, neighbors: ListViewItemNeighbors, completion: @escaping (ListViewItemNode, @escaping () -> (Signal<Void, NoError>?, (ListViewItemApply) -> Void)) -> Void) {
+        async {
+            let node = UrgramStudioPresetsStripItemNode()
+            let (layout, apply) = node.asyncLayout()(self, params, itemListNeighbors(item: self, topFacet: neighbors.previous?.base(ItemListNeighborFacet.self), bottomFacet: neighbors.next?.base(ItemListNeighborFacet.self)))
+
+            node.contentSize = layout.contentSize
+            node.insets = layout.insets
+
+            Queue.mainQueue().async {
+                completion(node, {
+                    return (nil, { _ in apply() })
+                })
+            }
+        }
+    }
+
+    func updateNode(async: @escaping (@escaping () -> Void) -> Void, node: @escaping () -> ListViewItemNode, params: ListViewItemLayoutParams, neighbors: ListViewItemNeighbors, animation: ListViewItemUpdateAnimation, completion: @escaping (ListViewItemNodeLayout, @escaping (ListViewItemApply) -> Void) -> Void) {
+        Queue.mainQueue().async {
+            if let nodeValue = node() as? UrgramStudioPresetsStripItemNode {
+                let makeLayout = nodeValue.asyncLayout()
+
+                async {
+                    let (layout, apply) = makeLayout(self, params, itemListNeighbors(item: self, topFacet: neighbors.previous?.base(ItemListNeighborFacet.self), bottomFacet: neighbors.next?.base(ItemListNeighborFacet.self)))
+                    Queue.mainQueue().async {
+                        completion(layout, { _ in
+                            apply()
+                        })
+                    }
+                }
+            }
+        }
+    }
+}
+
+private func urgramStudioPresetCircleImage(argb: Int32, selected: Bool, ringColor: UIColor) -> UIImage? {
+    let diameter: CGFloat = selected ? 34.0 : 30.0
+    return generateImage(CGSize(width: diameter, height: diameter), contextGenerator: { size, context in
+        context.clear(CGRect(origin: CGPoint(), size: size))
+        if selected {
+            context.setStrokeColor(ringColor.cgColor)
+            context.setLineWidth(2.5)
+            context.strokeEllipse(in: CGRect(origin: CGPoint(), size: size).insetBy(dx: 1.5, dy: 1.5))
+            context.setFillColor(UIColor(argb: UInt32(bitPattern: argb)).cgColor)
+            context.fillEllipse(in: CGRect(origin: CGPoint(), size: size).insetBy(dx: 5.0, dy: 5.0))
+        } else {
+            context.setFillColor(UIColor(argb: UInt32(bitPattern: argb)).cgColor)
+            context.fillEllipse(in: CGRect(origin: CGPoint(), size: size))
+            context.setStrokeColor(UIColor.black.withAlphaComponent(0.12).cgColor)
+            context.setLineWidth(1.0 / UIScreenScale + 0.5)
+            context.strokeEllipse(in: CGRect(origin: CGPoint(), size: size).insetBy(dx: 0.5, dy: 0.5))
+        }
+    })
+}
+
+final class UrgramStudioPresetsStripItemNode: ListViewItemNode {
+    private let backgroundNode: ASDisplayNode
+    private let topStripeNode: ASDisplayNode
+    private let bottomStripeNode: ASDisplayNode
+    private let maskNode: ASImageNode
+
+    private var circleNodes: [ASImageNode] = []
+
+    private var item: UrgramStudioPresetsStripItem?
+
+    init() {
+        self.backgroundNode = ASDisplayNode()
+        self.backgroundNode.isLayerBacked = true
+
+        self.topStripeNode = ASDisplayNode()
+        self.topStripeNode.isLayerBacked = true
+
+        self.bottomStripeNode = ASDisplayNode()
+        self.bottomStripeNode.isLayerBacked = true
+
+        self.maskNode = ASImageNode()
+
+        super.init(layerBacked: false)
+    }
+
+    @objc private func circleTapped(_ node: ASImageNode) {
+        guard let item = self.item, let index = self.circleNodes.firstIndex(where: { $0 === node }), index < item.colors.count else {
+            return
+        }
+        item.action(index)
+    }
+
+    func asyncLayout() -> (_ item: UrgramStudioPresetsStripItem, _ params: ListViewItemLayoutParams, _ neighbors: ItemListNeighbors) -> (ListViewItemNodeLayout, () -> Void) {
+        return { [weak self] item, params, neighbors in
+            let contentSize: CGSize
+            let insets: UIEdgeInsets
+            let separatorHeight = UIScreenPixel
+            let separatorRightInset: CGFloat = item.systemStyle == .glass ? 16.0 : 0.0
+
+            contentSize = CGSize(width: params.width, height: 52.0)
+            insets = itemListNeighborsGroupedInsets(neighbors, params)
+
+            let layout = ListViewItemNodeLayout(contentSize: contentSize, insets: insets)
+            let layoutSize = layout.size
+
+            return (layout, { [weak self] in
+                if let strongSelf = self {
+                    strongSelf.item = item
+
+                    strongSelf.backgroundNode.backgroundColor = item.theme.list.itemBlocksBackgroundColor
+                    strongSelf.topStripeNode.backgroundColor = item.theme.list.itemBlocksSeparatorColor
+                    strongSelf.bottomStripeNode.backgroundColor = item.theme.list.itemBlocksSeparatorColor
+
+                    if strongSelf.backgroundNode.supernode == nil {
+                        strongSelf.insertSubnode(strongSelf.backgroundNode, at: 0)
+                    }
+                    if strongSelf.topStripeNode.supernode == nil {
+                        strongSelf.insertSubnode(strongSelf.topStripeNode, at: 1)
+                    }
+                    if strongSelf.bottomStripeNode.supernode == nil {
+                        strongSelf.insertSubnode(strongSelf.bottomStripeNode, at: 2)
+                    }
+                    if strongSelf.maskNode.supernode == nil {
+                        strongSelf.insertSubnode(strongSelf.maskNode, at: 3)
+                    }
+
+                    let hasCorners = itemListHasRoundedBlockLayout(params)
+                    var hasTopCorners = false
+                    var hasBottomCorners = false
+                    switch neighbors.top {
+                    case .sameSection(false):
+                        strongSelf.topStripeNode.isHidden = true
+                    default:
+                        hasTopCorners = true
+                        strongSelf.topStripeNode.isHidden = hasCorners
+                    }
+                    let bottomStripeInset: CGFloat
+                    let bottomStripeOffset: CGFloat
+                    switch neighbors.bottom {
+                        case .sameSection(false):
+                            bottomStripeInset = params.leftInset + 16.0
+                            bottomStripeOffset = -separatorHeight
+                            strongSelf.bottomStripeNode.isHidden = false
+                        default:
+                            bottomStripeInset = 0.0
+                            bottomStripeOffset = 0.0
+                            hasBottomCorners = true
+                            strongSelf.bottomStripeNode.isHidden = hasCorners
+                    }
+
+                    strongSelf.maskNode.image = hasCorners ? PresentationResourcesItemList.cornersImage(item.theme, top: hasTopCorners, bottom: hasBottomCorners, glass: item.systemStyle == .glass) : nil
+
+                    strongSelf.backgroundNode.frame = CGRect(origin: CGPoint(x: 0.0, y: -min(insets.top, separatorHeight)), size: CGSize(width: params.width, height: contentSize.height + min(insets.top, separatorHeight) + min(insets.bottom, separatorHeight)))
+                    strongSelf.maskNode.frame = strongSelf.backgroundNode.frame.inset(by: UIEdgeInsets(top: 0.0, left: params.leftInset, bottom: 0.0, right: params.rightInset))
+                    strongSelf.topStripeNode.frame = CGRect(origin: CGPoint(x: 0.0, y: -min(insets.top, separatorHeight)), size: CGSize(width: layoutSize.width, height: separatorHeight))
+                    strongSelf.bottomStripeNode.frame = CGRect(origin: CGPoint(x: bottomStripeInset, y: contentSize.height + bottomStripeOffset), size: CGSize(width: layoutSize.width - bottomStripeInset - params.rightInset - separatorRightInset, height: separatorHeight))
+
+                    while strongSelf.circleNodes.count < item.colors.count {
+                        let circleNode = ASImageNode()
+                        circleNode.displaysAsynchronously = false
+                        circleNode.displayWithoutProcessing = true
+                        circleNode.addTarget(strongSelf, action: #selector(strongSelf.circleTapped(_:)), forControlEvents: .touchUpInside)
+                        strongSelf.addSubnode(circleNode)
+                        strongSelf.circleNodes.append(circleNode)
+                    }
+                    let contentWidth = params.width - params.leftInset - params.rightInset
+                    let sidePadding: CGFloat = 16.0
+                    let slotWidth = item.colors.isEmpty ? 0.0 : (contentWidth - sidePadding * 2.0) / CGFloat(item.colors.count)
+                    for (index, circleNode) in strongSelf.circleNodes.enumerated() {
+                        if index < item.colors.count {
+                            circleNode.isHidden = false
+                            let selected = index == item.selectedIndex
+                            let diameter: CGFloat = selected ? 34.0 : 30.0
+                            let centerX = params.leftInset + sidePadding + slotWidth * (CGFloat(index) + 0.5)
+                            circleNode.frame = CGRect(x: centerX - diameter / 2.0, y: (contentSize.height - diameter) / 2.0, width: diameter, height: diameter)
+                            circleNode.image = urgramStudioPresetCircleImage(argb: item.colors[index], selected: selected, ringColor: item.theme.list.itemAccentColor)
+                        } else {
+                            circleNode.isHidden = true
+                        }
+                    }
+                }
+            })
+        }
+    }
+
+    override func animateInsertion(_ currentTimestamp: Double, duration: Double, options: ListViewItemAnimationOptions) {
+        self.layer.animateAlpha(from: 0.0, to: 1.0, duration: 0.4)
+    }
+
+    override func animateRemoved(_ currentTimestamp: Double, duration: Double) {
+        self.layer.animateAlpha(from: 1.0, to: 0.0, duration: 0.15, removeOnCompletion: false)
+    }
+}
+
 // MARK: - Studio screen
 
 struct UrgramStudioDraft: Equatable {
@@ -753,8 +968,13 @@ private enum UrgramStudioSection: Int32 {
     case preview
     case presets
     case interface
-    case bubbles
+    // URGRAM (build 43): texts and bubbles swapped — the user's
+    // hand-drawn layout puts the font-size / emoji / serif rows
+    // directly under the accent colour, before the bubble controls,
+    // and section order must stay monotonic with stableId order on
+    // the unified page (the build-40 audit invariant).
     case texts
+    case bubbles
     case background
     case actions
     case home
@@ -768,10 +988,19 @@ enum UrgramStudioControllerEntry: ItemListNodeEntry {
     case chatListPreview(PresentationTheme, String, String)
 
     case presetsHeader
-    case preset(UrgramThemeDesign, String, Int)
+    // URGRAM (build 43): the six preset rows are ONE horizontal strip
+    // of colour circles now (the user's sketch): payload = the preset
+    // accent colours + the applied preset's index (-1 = none).
+    case presetsStrip([Int32], Int)
 
     case interfaceHeader
     case accent(Int32)
+
+    case textsHeader
+    case chatFontSize(Int32)
+    case listFontSize(Int32)
+    case largeEmoji(Bool)
+    case serifFont(Bool)
 
     case bubblesHeader
     case bubbleDerived(Bool)
@@ -780,12 +1009,6 @@ enum UrgramStudioControllerEntry: ItemListNodeEntry {
     case bubbleColor2(Int32)
     case radius(Int32)
     case mergeCorners(Bool)
-
-    case textsHeader
-    case chatFontSize(Int32)
-    case listFontSize(Int32)
-    case largeEmoji(Bool)
-    case serifFont(Bool)
 
     case backgroundHeader
     case wallpaperDefault(Bool)
@@ -817,14 +1040,14 @@ enum UrgramStudioControllerEntry: ItemListNodeEntry {
         switch self {
         case .previewHeader, .chatPreview, .chatListPreview:
             return 40 + UrgramStudioSection.preview.rawValue
-        case .presetsHeader, .preset:
+        case .presetsHeader, .presetsStrip:
             return 40 + UrgramStudioSection.presets.rawValue
         case .interfaceHeader, .accent:
             return 40 + UrgramStudioSection.interface.rawValue
-        case .bubblesHeader, .bubbleDerived, .bubbleColor1, .bubbleGradient, .bubbleColor2, .radius, .mergeCorners:
-            return 40 + UrgramStudioSection.bubbles.rawValue
         case .textsHeader, .chatFontSize, .listFontSize, .largeEmoji, .serifFont:
             return 40 + UrgramStudioSection.texts.rawValue
+        case .bubblesHeader, .bubbleDerived, .bubbleColor1, .bubbleGradient, .bubbleColor2, .radius, .mergeCorners:
+            return 40 + UrgramStudioSection.bubbles.rawValue
         case .backgroundHeader, .wallpaperDefault, .wallpaperSolid, .wallpaperGradient, .wallpaperColorA, .wallpaperColorB:
             return 40 + UrgramStudioSection.background.rawValue
         case .applyAction, .saveAction, .resetAction:
@@ -844,30 +1067,26 @@ enum UrgramStudioControllerEntry: ItemListNodeEntry {
         case .chatPreview: return 1
         case .chatListPreview: return 2
         case .presetsHeader: return 10
-        case let .preset(_, _, index):
-            // URGRAM (build 40, stableId audit): was 100 + index. The
-            // standalone controller sorted section-first, so that was
-            // harmless there — but the unified settings page sorts by
-            // stableId alone, which displaced the preset rows to after
-            // the designs header (ids 90...92), splitting this section
-            // into two runs. 11 + index keeps the whole enum monotonic
-            // in (section, stableId): presetsHeader is 10, the next
-            // section starts at 20, and there are 6 presets (11...16).
-            return 11 + Int32(index)
+        // URGRAM (build 43): one strip entry replaces the six preset
+        // rows (which held 11...16 under the build-40 audit comment —
+        // the enum stays monotonic in (section, stableId)).
+        case .presetsStrip: return 11
         case .interfaceHeader: return 20
         case .accent: return 21
-        case .bubblesHeader: return 30
-        case .bubbleDerived: return 31
-        case .bubbleColor1: return 32
-        case .bubbleGradient: return 33
-        case .bubbleColor2: return 34
-        case .radius: return 35
-        case .mergeCorners: return 36
-        case .textsHeader: return 40
-        case .chatFontSize: return 41
-        case .listFontSize: return 42
-        case .largeEmoji: return 43
-        case .serifFont: return 44
+        // URGRAM (build 43): texts block moved above bubbles (sketch
+        // order); its stableIds move with it to stay monotonic.
+        case .textsHeader: return 30
+        case .chatFontSize: return 31
+        case .listFontSize: return 32
+        case .largeEmoji: return 33
+        case .serifFont: return 34
+        case .bubblesHeader: return 40
+        case .bubbleDerived: return 41
+        case .bubbleColor1: return 42
+        case .bubbleGradient: return 43
+        case .bubbleColor2: return 44
+        case .radius: return 45
+        case .mergeCorners: return 46
         case .backgroundHeader: return 50
         case .wallpaperDefault: return 51
         case .wallpaperSolid: return 52
@@ -910,8 +1129,8 @@ enum UrgramStudioControllerEntry: ItemListNodeEntry {
             if case let .chatListPreview(rhsTheme, rhsTitle, rhsMessage) = rhs, lhsTheme === rhsTheme, lhsTitle == rhsTitle, lhsMessage == rhsMessage { return true } else { return false }
         case .presetsHeader:
             if case .presetsHeader = rhs { return true } else { return false }
-        case let .preset(lhsDesign, lhsName, lhsIndex):
-            if case let .preset(rhsDesign, rhsName, rhsIndex) = rhs, lhsDesign == rhsDesign, lhsName == rhsName, lhsIndex == rhsIndex { return true } else { return false }
+        case let .presetsStrip(lhsColors, lhsSelected):
+            if case let .presetsStrip(rhsColors, rhsSelected) = rhs, lhsColors == rhsColors, lhsSelected == rhsSelected { return true } else { return false }
         case .interfaceHeader:
             if case .interfaceHeader = rhs { return true } else { return false }
         case let .accent(lhsValue):
@@ -997,9 +1216,14 @@ enum UrgramStudioControllerEntry: ItemListNodeEntry {
             return UrgramStudioChatListPreviewItem(systemStyle: .glass, theme: theme, titleText: title, messageText: message, sectionId: self.section)
         case .presetsHeader:
             return ItemListSectionHeaderItem(presentationData: presentationData, text: urgramText(presentationData, "Ready Designs", "تصاميم جاهزة"), sectionId: self.section)
-        case let .preset(design, name, _):
-            return ItemListPeerActionItem(presentationData: presentationData, systemStyle: .glass, icon: urgramStudioSwatchImage(UInt32(bitPattern: design.accentColor)), title: name, sectionId: self.section, height: .generic, color: .accent, editing: false, action: {
-                arguments.applyPreset(design)
+        case let .presetsStrip(colors, selectedIndex):
+            // URGRAM (build 43): one horizontal strip of colour circles;
+            // a tap applies that preset through the same path the six
+            // rows used.
+            return UrgramStudioPresetsStripItem(systemStyle: .glass, theme: presentationData.theme, colors: colors, selectedIndex: selectedIndex, sectionId: self.section, action: { index in
+                if index >= 0 && index < urgramStudioPresets.count {
+                    arguments.applyPreset(urgramStudioPresets[index].design)
+                }
             })
         case .interfaceHeader:
             return ItemListSectionHeaderItem(presentationData: presentationData, text: urgramText(presentationData, "Interface Colors", "ألوان الواجهة"), sectionId: self.section)
@@ -1167,20 +1391,43 @@ func urgramStudioControllerEntries(presentationData: PresentationData, settings:
 
     var entries: [UrgramStudioControllerEntry] = []
 
+    // URGRAM (build 43): the head of the Studio follows the user's
+    // hand-drawn layout, in his exact order: (1) the preview — kept at
+    // its current compact size, NOT enlarged; (2) the ready designs as
+    // ONE horizontal strip of colour circles; (3) accent colour;
+    // (4) chat font size; (5) list font size; (6) large emoji;
+    // (7) serif font. Everything after that keeps its previous
+    // relative order (bubbles, background, actions, designs).
     entries.append(.previewHeader)
     entries.append(.chatPreview(previewTheme, previewWallpaper, previewCorners, previewFontSize, presentationData.strings, presentationData.dateTimeFormat, presentationData.nameDisplayOrder, [
-        ChatPreviewMessageItem(outgoing: false, reply: (presentationData.strings.Appearance_PreviewReplyAuthor, presentationData.strings.Appearance_PreviewReplyText), text: presentationData.strings.Appearance_PreviewIncomingText, nameColor: .preset(.blue), backgroundEmojiId: nil),
-        ChatPreviewMessageItem(outgoing: true, reply: nil, text: presentationData.strings.Appearance_PreviewOutgoingText, nameColor: .preset(.blue), backgroundEmojiId: nil)
+        // URGRAM (build 43): the sample contact is the developer
+        // himself and the outgoing line names Ur, the historic city —
+        // not «أيمن» / Dubai (the stock preview strings). The incoming
+        // lines stay on the stock strings («صباح الخير! 👋» /
+        // «ما الوقت الآن؟» in Arabic), as ordered.
+        ChatPreviewMessageItem(outgoing: false, reply: (isArabic ? "عبدالباسط خضير" : "Abdulbasit Khudair", presentationData.strings.Appearance_PreviewReplyText), text: presentationData.strings.Appearance_PreviewIncomingText, nameColor: .preset(.blue), backgroundEmojiId: nil),
+        ChatPreviewMessageItem(outgoing: true, reply: nil, text: isArabic ? "الوقت صباح هنا في أور 😎" : "It's morning here in Ur 😎", nameColor: .preset(.blue), backgroundEmojiId: nil)
     ]))
     entries.append(.chatListPreview(previewTheme, isArabic ? "أورغرام" : "Urgram", isArabic ? "جرّب تصميمك الجديد 🎨" : "Try your new design 🎨"))
 
     entries.append(.presetsHeader)
-    for (index, preset) in urgramStudioPresets.enumerated() {
-        entries.append(.preset(preset.design, isArabic ? preset.ar : preset.en, index))
-    }
+    // The applied preset is the one whose design (with the id cleared,
+    // exactly as applyPreset stores it) equals the current draft.
+    let selectedPresetIndex = urgramStudioPresets.firstIndex(where: { preset in
+        var design = preset.design
+        design.id = ""
+        return design == parameters
+    }) ?? -1
+    entries.append(.presetsStrip(urgramStudioPresets.map { $0.design.accentColor }, selectedPresetIndex))
 
     entries.append(.interfaceHeader)
     entries.append(.accent(parameters.accentColor))
+
+    entries.append(.textsHeader)
+    entries.append(.chatFontSize(effectiveChatFontRaw))
+    entries.append(.listFontSize(effectiveListFontRaw))
+    entries.append(.largeEmoji(parameters.largeEmoji ?? themeSettings.largeEmoji))
+    entries.append(.serifFont(parameters.serifMessageFont ?? themeSettings.chatBubbleSettings.serifMessageFont))
 
     entries.append(.bubblesHeader)
     entries.append(.bubbleDerived(parameters.bubbleColors.isEmpty))
@@ -1193,12 +1440,6 @@ func urgramStudioControllerEntries(presentationData: PresentationData, settings:
     }
     entries.append(.radius(parameters.bubbleRadius))
     entries.append(.mergeCorners(parameters.mergeBubbleCorners ?? themeSettings.chatBubbleSettings.mergeBubbleCorners))
-
-    entries.append(.textsHeader)
-    entries.append(.chatFontSize(effectiveChatFontRaw))
-    entries.append(.listFontSize(effectiveListFontRaw))
-    entries.append(.largeEmoji(parameters.largeEmoji ?? themeSettings.largeEmoji))
-    entries.append(.serifFont(parameters.serifMessageFont ?? themeSettings.chatBubbleSettings.serifMessageFont))
 
     entries.append(.backgroundHeader)
     entries.append(.wallpaperDefault(parameters.wallpaperMode == 0))
