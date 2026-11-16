@@ -25,6 +25,7 @@ submodules/ChatPresentationInterfaceState/Sources/ChatPresentationInterfaceState
 submodules/DirectMediaImageCache/Sources/DirectMediaImageCache.swift
 submodules/FeaturedStickersScreen/Sources/FeaturedStickersScreen.swift
 submodules/FetchManagerImpl/Sources/FetchManagerImpl.swift
+submodules/GalleryUI/Sources/ChatItemGalleryFooterContentNode.swift
 submodules/GalleryUI/Sources/GalleryController.swift
 submodules/GalleryUI/Sources/Items/ChatAnimationGalleryItem.swift
 submodules/GalleryUI/Sources/Items/ChatImageGalleryItem.swift

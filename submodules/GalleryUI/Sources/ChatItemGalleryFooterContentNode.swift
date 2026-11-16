@@ -2,6 +2,8 @@ import Foundation
 import UIKit
 import AsyncDisplayKit
 import Display
+import Postbox
+import PhotoResources
 import TelegramCore
 import SwiftSignalKit
 import Photos
