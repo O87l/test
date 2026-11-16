@@ -321,6 +321,15 @@ private final class PeerInfoMembersContextImpl {
                 guard let strongSelf = self else {
                     return
                 }
+                // URGRAM (build 43): delete the removed member's
+                // messages as part of the removal — supergroups only:
+                // clearAuthorHistory issues channels.deleteParticipantHistory;
+                // legacy groups have no participant-history API (the
+                // ChatControllerAdminBanUsers ban flow uses the same
+                // call for its delete-all option).
+                if UrgramFeatureHooks.deleteRemovedMemberMessages, strongSelf.peerId.namespace == Namespaces.Peer.CloudChannel {
+                    let _ = strongSelf.context.engine.messages.clearAuthorHistory(peerId: strongSelf.peerId, memberId: memberId).startStandalone()
+                }
                 if let disposable = strongSelf.removingMemberIds.removeValue(forKey: memberId) {
                     disposable.dispose()
                     strongSelf.pushState()
