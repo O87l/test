@@ -2669,10 +2669,10 @@ final class PeerInfoScreenNode: ViewControllerTracingNode, PeerInfoScreenNodePro
                     return
                 }
                 strongSelf.urgramIdentityValue = presentation
-                if let bannerSignal = presentation?.bannerImageSignal {
+                if let bannerSignal = presentation?.bannerPhotoSignal {
                     // URGRAM: iPhone-style automatic status-bar inversion,
-                    // driven by the banner's top-strip brightness.
-                    strongSelf.urgramBannerStyleDisposable.set((urgramBannerStatusBarStyleSignal(bannerImageSignal: bannerSignal)
+                    // driven by the banner photo's top-strip brightness.
+                    strongSelf.urgramBannerStyleDisposable.set((urgramBannerStatusBarStyleSignal(bannerPhotoSignal: bannerSignal)
                     |> deliverOnMainQueue).startStrict(next: { [weak strongSelf] style in
                         guard let strongSelf = strongSelf, let style = style else {
                             return

@@ -646,8 +646,10 @@ final class UrgramIdentityEditorState {
     var pickedBannerImage: UIImage?
     var pickedBanner: (data: Data, dimensions: PixelDimensions)?
     var bannerPickGeneration = 0
-    // The published banner's preview, resolved by the registry lookup.
-    var publishedBannerSignal: Signal<(TransformImageArguments) -> DrawingContext?, NoError>?
+    // The published banner's preview photo, resolved by the registry
+    // lookup (build 45: a raw-photo signal — the preview node renders
+    // the bitmap itself).
+    var publishedBannerPhotoSignal: Signal<UIImage?, NoError>?
     var publishedBannerKey: String?
     var hasExistingBanner = false
     var existingLookupDone = false
@@ -717,55 +719,111 @@ private func urgramPrepareBannerImage(_ image: UIImage) -> (data: Data, dimensio
     return (data, PixelDimensions(targetSize))
 }
 
-/// The picked banner as a TransformImageNode signal (aspect-fill),
-/// used by the preview item until the published record's image exists.
-private func urgramLocalBannerImageSignal(image: UIImage) -> Signal<(TransformImageArguments) -> DrawingContext?, NoError> {
-    return .single({ arguments in
-        guard let cgImage = image.cgImage, let context = DrawingContext(size: arguments.drawingSize, clear: true) else {
-            return nil
-        }
-        context.withFlippedContext { c in
-            let targetSize = arguments.drawingRect.size
-            let scale = max(targetSize.width / image.size.width, targetSize.height / image.size.height)
-            let width = image.size.width * scale
-            let height = image.size.height * scale
-            c.draw(cgImage, in: CGRect(x: (targetSize.width - width) / 2.0, y: (targetSize.height - height) / 2.0, width: width, height: height))
-        }
-        return context
-    })
+/// URGRAM (build 45): the banner render path is REPLACED with a
+/// pre-rendered bitmap path — the same replacement as the profile
+/// read side (see PeerInfoScreenUrgramIdentity.swift). Every banner
+/// surface used to render through mediaGridMessagePhoto +
+/// TransformImageNode, whose generator fits the photo by its own
+/// math and fills the remainder: in this preview's wide 148pt frame
+/// the published banner came out as a thin strip over flat gray on
+/// device (builds 42–48), and neither the build-43 aspect-fill
+/// wrapper here nor the build-44 twin on the profile could fix it,
+/// because the strip was inside the generator's own output. Now the
+/// photo is fetched as raw bytes and the preview node renders the
+/// final bitmap itself (urgramRenderBannerBitmap).
+///
+/// The picked banner as a photo signal, used by the preview item
+/// until the published record's image exists.
+private func urgramLocalBannerPhotoSignal(image: UIImage) -> Signal<UIImage?, NoError> {
+    return .single(image)
 }
 
-/// URGRAM (build 43): the PUBLISHED banner, drawn aspect-fill /
-/// center-cropped into the preview's wide frame. The stock
-/// mediaGridMessagePhoto renderer has no aspect-fill in its draw path:
-/// fed the preview's (contentWidth × 148) arguments it fitted the
-/// photo by its own fitted-size math and left the rest of the frame
-/// to the placeholder colour — on device the banner rendered as a
-/// thin strip over a large gray area. This wrapper renders the source
-/// at the photo's natural size first (where the stock math is exact),
-/// then draws that image aspect-filled into the requested rect — the
-/// same math as urgramLocalBannerImageSignal above. When the source
-/// has no image yet, the closure returns nil and the node keeps its
-/// placeholder, exactly like the stock signal.
-private func urgramAspectFillBannerSignal(source: Signal<(TransformImageArguments) -> DrawingContext?, NoError>, photoSize: CGSize) -> Signal<(TransformImageArguments) -> DrawingContext?, NoError> {
-    return source
-    |> map { generator -> (TransformImageArguments) -> DrawingContext? in
-        return { arguments in
-            guard photoSize.width > 0.0, photoSize.height > 0.0 else {
-                return nil
+// One fetch per banner per process: promises are cached by
+// "<messageId>:<imageId>". Fetch = the AppDelegate background-upload
+// pattern: mediaBox.resourceData + mediaBox.fetchedResource in
+// parallel, decode the file when the resource data completes. A
+// failed fetch leaves the signal at nil and the preview falls back
+// to the «إضافة بنر» state, like the old nil generator.
+private let urgramBannerPhotoCacheLock = NSLock()
+private var urgramBannerPhotoCache: [String: ValuePromise<UIImage?>] = [:]
+private var urgramBannerPhotoInFlight: [String: Disposable] = [:]
+
+private func urgramBannerPhotoSignal(account: Account, messageId: MessageId, image: TelegramMediaImage) -> Signal<UIImage?, NoError> {
+    guard let representation = largestRepresentationForPhoto(image) else {
+        return .single(nil)
+    }
+    let key = "\(messageId.id):\(image.imageId.id)"
+    urgramBannerPhotoCacheLock.lock()
+    if let promise = urgramBannerPhotoCache[key] {
+        urgramBannerPhotoCacheLock.unlock()
+        return promise.get()
+    }
+    if urgramBannerPhotoCache.count > 24 {
+        urgramBannerPhotoCache.removeAll()
+    }
+    let promise = ValuePromise<UIImage?>(nil, ignoreRepeated: true)
+    urgramBannerPhotoCache[key] = promise
+    urgramBannerPhotoCacheLock.unlock()
+
+    let resource = representation.resource
+    let fetch = Signal<UIImage?, NoError> { subscriber in
+        let dataDisposable = account.postbox.mediaBox.resourceData(resource).start(next: { data in
+            if data.complete {
+                subscriber.putNext(UIImage(contentsOfFile: data.path))
+                subscriber.putCompletion()
             }
-            let naturalArguments = TransformImageArguments(corners: ImageCorners(radius: 0.0), imageSize: photoSize, boundingSize: photoSize, intrinsicInsets: UIEdgeInsets(), emptyColor: nil)
-            guard let sourceContext = generator(naturalArguments), let cgImage = sourceContext.generateImage()?.cgImage, let context = DrawingContext(size: arguments.drawingSize, clear: true) else {
-                return nil
+        })
+        let fetchDisposable = account.postbox.mediaBox.fetchedResource(resource, parameters: nil).start()
+        return ActionDisposable {
+            dataDisposable.dispose()
+            fetchDisposable.dispose()
+        }
+    }
+    let disposable = (fetch |> take(1)).start(next: { image in
+        promise.set(image)
+        urgramBannerPhotoCacheLock.lock()
+        urgramBannerPhotoInFlight[key] = nil
+        urgramBannerPhotoCacheLock.unlock()
+    })
+    urgramBannerPhotoCacheLock.lock()
+    urgramBannerPhotoInFlight[key] = disposable
+    urgramBannerPhotoCacheLock.unlock()
+    return promise.get()
+}
+
+// URGRAM (build 45): renders the FINAL banner bitmap for a target
+// point size at target × screenScale pixels, entirely in our own
+// code: aspect-fill centre-crop of the source photo; with applyFade,
+// the settled bottom fade is baked into the bitmap's alpha (opaque
+// to 0.35h, linear ramp to transparent at 0.62h). The editor preview
+// uses applyFade = false — it shows the banner as published.
+private func urgramRenderBannerBitmap(image: UIImage, targetSize: CGSize, applyFade: Bool) -> UIImage? {
+    guard targetSize.width >= 1.0, targetSize.height >= 1.0, image.size.width > 0.0, image.size.height > 0.0 else {
+        return nil
+    }
+    let format = UIGraphicsImageRendererFormat()
+    format.scale = UIScreen.main.scale
+    format.opaque = false
+    let renderer = UIGraphicsImageRenderer(size: targetSize, format: format)
+    return renderer.image { context in
+        let cgContext = context.cgContext
+        let scale = max(targetSize.width / image.size.width, targetSize.height / image.size.height)
+        let drawSize = CGSize(width: image.size.width * scale, height: image.size.height * scale)
+        image.draw(in: CGRect(x: (targetSize.width - drawSize.width) / 2.0, y: (targetSize.height - drawSize.height) / 2.0, width: drawSize.width, height: drawSize.height))
+        if applyFade {
+            cgContext.saveGState()
+            cgContext.setBlendMode(.destinationIn)
+            let colors = [
+                UIColor.white.withAlphaComponent(1.0).cgColor,
+                UIColor.white.withAlphaComponent(1.0).cgColor,
+                UIColor.white.withAlphaComponent(0.0).cgColor,
+                UIColor.white.withAlphaComponent(0.0).cgColor
+            ] as CFArray
+            let locations: [CGFloat] = [0.0, 0.35, 0.62, 1.0]
+            if let gradient = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(), colors: colors, locations: locations) {
+                cgContext.drawLinearGradient(gradient, start: CGPoint(x: 0.0, y: 0.0), end: CGPoint(x: 0.0, y: targetSize.height), options: [])
             }
-            context.withFlippedContext { c in
-                let targetSize = arguments.drawingRect.size
-                let scale = max(targetSize.width / photoSize.width, targetSize.height / photoSize.height)
-                let width = photoSize.width * scale
-                let height = photoSize.height * scale
-                c.draw(cgImage, in: CGRect(x: (targetSize.width - width) / 2.0, y: (targetSize.height - height) / 2.0, width: width, height: height))
-            }
-            return context
+            cgContext.restoreGState()
         }
     }
 }
@@ -774,14 +832,16 @@ private func urgramAspectFillBannerSignal(source: Signal<(TransformImageArgument
 
 final class UrgramBannerPreviewItem: ListViewItem, ItemListItem {
     let presentationData: ItemListPresentationData
-    let imageSignal: Signal<(TransformImageArguments) -> DrawingContext?, NoError>?
+    // URGRAM (build 45): the raw banner photo (UIImage) — the node
+    // renders the final preview bitmap itself (aspect-fill, no fade).
+    let photoSignal: Signal<UIImage?, NoError>?
     let imageKey: String
     let sectionId: ItemListSectionId
     let action: () -> Void
 
-    init(presentationData: ItemListPresentationData, imageSignal: Signal<(TransformImageArguments) -> DrawingContext?, NoError>?, imageKey: String, sectionId: ItemListSectionId, action: @escaping () -> Void) {
+    init(presentationData: ItemListPresentationData, photoSignal: Signal<UIImage?, NoError>?, imageKey: String, sectionId: ItemListSectionId, action: @escaping () -> Void) {
         self.presentationData = presentationData
-        self.imageSignal = imageSignal
+        self.photoSignal = photoSignal
         self.imageKey = imageKey
         self.sectionId = sectionId
         self.action = action
@@ -834,11 +894,19 @@ private final class UrgramBannerPreviewItemNode: ListViewItemNode {
     private let bottomStripeNode: ASDisplayNode
     private let highlightedBackgroundNode: ASDisplayNode
     private let maskNode: ASImageNode
-    private let imageNode: TransformImageNode
+    // URGRAM (build 45): a plain ASImageNode showing the bitmap this
+    // node renders from the raw banner photo (aspect-fill, no fade) —
+    // the TransformImageNode generator path is gone (see the note at
+    // urgramBannerPhotoSignal).
+    private let imageNode: ASImageNode
     private let activateArea: AccessibilityAreaNode
 
     private var item: UrgramBannerPreviewItem?
     private var appliedImageKey: String?
+    private var photoImage: UIImage?
+    private var currentImageSize: CGSize?
+    private var renderedBitmapSize: CGSize?
+    private let imageDisposable = MetaDisposable()
 
     init() {
         self.backgroundNode = ASDisplayNode()
@@ -855,8 +923,8 @@ private final class UrgramBannerPreviewItemNode: ListViewItemNode {
         self.highlightedBackgroundNode = ASDisplayNode()
         self.highlightedBackgroundNode.isLayerBacked = true
 
-        self.imageNode = TransformImageNode()
-        self.imageNode.isLayerBacked = true
+        self.imageNode = ASImageNode()
+        self.imageNode.contentMode = .scaleToFill
 
         self.activateArea = AccessibilityAreaNode()
 
@@ -871,16 +939,33 @@ private final class UrgramBannerPreviewItemNode: ListViewItemNode {
         }
     }
 
+    deinit {
+        self.imageDisposable.dispose()
+    }
+
+    // URGRAM (build 45): renders the preview bitmap for the current
+    // frame size once the photo is in; re-renders only when the size
+    // drifts by more than a few points. Until the bitmap exists the
+    // node shows the theme's media placeholder colour (set on theme
+    // updates below), like the old emptyColor fill.
+    private func refreshBitmap() {
+        guard let photo = self.photoImage, let size = self.currentImageSize, size.width >= 1.0, size.height >= 1.0 else {
+            return
+        }
+        if let renderedSize = self.renderedBitmapSize, abs(renderedSize.width - size.width) <= 4.0, abs(renderedSize.height - size.height) <= 4.0, self.imageNode.image != nil {
+            return
+        }
+        self.renderedBitmapSize = size
+        self.imageNode.image = urgramRenderBannerBitmap(image: photo, targetSize: size, applyFade: false)
+    }
+
     func asyncLayout() -> (_ item: UrgramBannerPreviewItem, _ params: ListViewItemLayoutParams, _ neighbors: ItemListNeighbors) -> (ListViewItemNodeLayout, () -> Void) {
-        let makeImageLayout = self.imageNode.asyncLayout()
         let currentItem = self.item
 
         return { [weak self] item, params, neighbors in
             let previewHeight: CGFloat = 148.0
             let contentWidth = params.width - params.leftInset - params.rightInset
             let imageSize = CGSize(width: contentWidth, height: previewHeight)
-            let arguments = TransformImageArguments(corners: ImageCorners(radius: 0.0), imageSize: imageSize, boundingSize: imageSize, intrinsicInsets: UIEdgeInsets(), emptyColor: item.presentationData.theme.list.mediaPlaceholderColor)
-            let imageApply = makeImageLayout(arguments)
 
             let insets = itemListNeighborsGroupedInsets(neighbors, params)
             let contentSize = CGSize(width: params.width, height: previewHeight)
@@ -903,15 +988,28 @@ private final class UrgramBannerPreviewItemNode: ListViewItemNode {
                         strongSelf.bottomStripeNode.backgroundColor = item.presentationData.theme.list.itemBlocksSeparatorColor
                         strongSelf.backgroundNode.backgroundColor = item.presentationData.theme.list.itemBlocksBackgroundColor
                         strongSelf.highlightedBackgroundNode.backgroundColor = item.presentationData.theme.list.itemHighlightedBackgroundColor
+                        strongSelf.imageNode.backgroundColor = item.presentationData.theme.list.mediaPlaceholderColor
                     }
 
-                    let _ = imageApply()
                     if updateImage {
                         strongSelf.appliedImageKey = item.imageKey
-                        if let imageSignal = item.imageSignal {
-                            strongSelf.imageNode.setSignal(imageSignal)
+                        strongSelf.photoImage = nil
+                        strongSelf.renderedBitmapSize = nil
+                        strongSelf.imageNode.image = nil
+                        if let photoSignal = item.photoSignal {
+                            strongSelf.imageDisposable.set((photoSignal |> deliverOnMainQueue).startStrict(next: { [weak strongSelf] photo in
+                                guard let strongSelf = strongSelf else {
+                                    return
+                                }
+                                strongSelf.photoImage = photo
+                                strongSelf.refreshBitmap()
+                            }))
+                        } else {
+                            strongSelf.imageDisposable.set(nil)
                         }
                     }
+                    strongSelf.currentImageSize = imageSize
+                    strongSelf.refreshBitmap()
                     strongSelf.imageNode.frame = CGRect(origin: CGPoint(x: params.leftInset, y: 0.0), size: imageSize)
 
                     if strongSelf.backgroundNode.supernode == nil {
@@ -1108,10 +1206,10 @@ final class UrgramIdentityControllerArguments {
     let linkAction: (Int) -> Void
     let addLink: () -> Void
 
-    // Refreshed by the inline state on every entries pass: the image
+    // Refreshed by the inline state on every entries pass: the photo
     // the banner preview item should show right now (the picked image
     // while its publish is in flight, otherwise the published one).
-    var bannerImageSignal: Signal<(TransformImageArguments) -> DrawingContext?, NoError>?
+    var bannerPhotoSignal: Signal<UIImage?, NoError>?
 
     init(bannerAction: @escaping () -> Void, bannerPreviewAction: @escaping () -> Void, deleteBanner: @escaping () -> Void, openBioEditor: @escaping () -> Void, linkAction: @escaping (Int) -> Void, addLink: @escaping () -> Void) {
         self.bannerAction = bannerAction
@@ -1193,7 +1291,7 @@ enum UrgramIdentityControllerEntry: ItemListNodeEntry {
             // URGRAM (build 43): the preview tap republishes the full
             // current card — NOT the picker (the picker belongs to
             // «إضافة بنر» when no banner exists yet).
-            return UrgramBannerPreviewItem(presentationData: presentationData, imageSignal: arguments.bannerImageSignal, imageKey: key, sectionId: self.section, action: {
+            return UrgramBannerPreviewItem(presentationData: presentationData, photoSignal: arguments.bannerPhotoSignal, imageKey: key, sectionId: self.section, action: {
                 arguments.bannerPreviewAction()
             })
         case .addBanner:
@@ -1269,7 +1367,7 @@ func urgramIdentityControllerEntries(settings: UrgramSettings, state: UrgramIden
     // Banner area — no header text, no explanatory text (build 41).
     if state.pickedBannerImage != nil {
         entries.append(.bannerPreview("picked-\(state.bannerPickGeneration)"))
-    } else if let key = state.publishedBannerKey, state.publishedBannerSignal != nil {
+    } else if let key = state.publishedBannerKey, state.publishedBannerPhotoSignal != nil {
         entries.append(.bannerPreview(key))
     } else {
         entries.append(.addBanner)
@@ -1390,9 +1488,9 @@ final class UrgramIdentityInlineState {
 
     func entries(settings: UrgramSettings, presentationData: ItemListPresentationData) -> [UrgramIdentityControllerEntry] {
         if let pickedBannerImage = self.state.pickedBannerImage {
-            self.arguments.bannerImageSignal = urgramLocalBannerImageSignal(image: pickedBannerImage)
+            self.arguments.bannerPhotoSignal = urgramLocalBannerPhotoSignal(image: pickedBannerImage)
         } else {
-            self.arguments.bannerImageSignal = self.state.publishedBannerSignal
+            self.arguments.bannerPhotoSignal = self.state.publishedBannerPhotoSignal
         }
         return urgramIdentityControllerEntries(settings: settings, state: self.state, presentationData: presentationData)
     }
@@ -1438,15 +1536,15 @@ final class UrgramIdentityInlineState {
             if let (message, image) = found {
                 state.hasExistingBanner = true
                 state.publishedBannerKey = "\(message.id.id):\(image.imageId.id)"
-                // URGRAM (build 43): aspect-fill wrapper — the raw
-                // mediaGrid signal drew the banner as a thin strip
-                // over the placeholder colour in this wide frame.
-                let photoSize = largestRepresentationForPhoto(image)?.dimensions.cgSize ?? CGSize(width: 1280.0, height: 1280.0)
-                state.publishedBannerSignal = urgramAspectFillBannerSignal(source: mediaGridMessagePhoto(account: context.account, userLocation: .peer(message.id.peerId), photoReference: .message(message: MessageReference(message), media: image), fullRepresentationSize: CGSize(width: 1280.0, height: 1280.0)), photoSize: photoSize)
+                // URGRAM (build 45): raw-photo bitmap path — the
+                // preview node renders the final bitmap itself; the
+                // mediaGrid generator that drew this banner as a thin
+                // strip over the placeholder colour is gone.
+                state.publishedBannerPhotoSignal = urgramBannerPhotoSignal(account: context.account, messageId: message.id, image: image)
             } else {
                 state.hasExistingBanner = false
                 state.publishedBannerKey = nil
-                state.publishedBannerSignal = nil
+                state.publishedBannerPhotoSignal = nil
             }
             state.bump()
         }))
@@ -1493,7 +1591,7 @@ final class UrgramIdentityInlineState {
             if deleteState == .succeeded {
                 state.hasExistingBanner = false
                 state.publishedBannerKey = nil
-                state.publishedBannerSignal = nil
+                state.publishedBannerPhotoSignal = nil
                 state.pickedBannerImage = nil
                 state.pickedBanner = nil
             }

@@ -121,12 +121,19 @@ final class PeerInfoHeaderNode: ASDisplayNode {
     /// URGRAM (identity registry): the profile banner image, drawn over
     /// the stock cover area (below the avatar/title content) while the
     /// resolved identity record carries one; hidden otherwise.
-    let urgramBannerNode: TransformImageNode
+    /// URGRAM (build 45): a plain ASImageNode fed by a pre-rendered
+    /// bitmap (urgramRenderBannerBitmap — aspect-fill centre-crop with
+    /// the TikTok-style bottom fade baked into the bitmap's alpha).
+    /// The TransformImageNode + CAGradientLayer mask path is gone: the
+    /// generator kept emitting a fitted strip and the mask faded that
+    /// mostly-empty node, which is what produced the hard-edged dark
+    /// band under the avatar on device (builds 37–48).
+    let urgramBannerNode: ASImageNode
     var urgramBannerKey: String?
-    /// URGRAM: gradient mask that dissolves the banner's lower part into
-    /// the theme background (TikTok-style), so the name / phone / username
-    /// sit on the plain background below the fade and stay readable.
-    let urgramBannerMaskLayer: CAGradientLayer
+    var urgramBannerPhoto: UIImage?
+    var urgramBannerLayoutSize: CGSize?
+    var urgramBannerRenderedSize: CGSize?
+    let urgramBannerDisposable = MetaDisposable()
     let backgroundCover = ComponentView<Empty>()
     let giftsCover = ComponentView<Empty>()
     var didSetupBackgroundCover = false
@@ -356,14 +363,10 @@ final class PeerInfoHeaderNode: ASDisplayNode {
         self.backgroundBannerView.isUserInteractionEnabled = false
         self.backgroundBannerView.layer.allowsGroupOpacity = true
 
-        self.urgramBannerNode = TransformImageNode()
+        self.urgramBannerNode = ASImageNode()
+        self.urgramBannerNode.contentMode = .scaleToFill
         self.urgramBannerNode.isUserInteractionEnabled = false
         self.urgramBannerNode.isHidden = true
-        self.urgramBannerMaskLayer = CAGradientLayer()
-        self.urgramBannerMaskLayer.colors = [UIColor.white.cgColor, UIColor.white.cgColor, UIColor.clear.cgColor]
-        self.urgramBannerMaskLayer.locations = [0.0, 0.35, 0.62]
-        self.urgramBannerMaskLayer.startPoint = CGPoint(x: 0.5, y: 0.0)
-        self.urgramBannerMaskLayer.endPoint = CGPoint(x: 0.5, y: 1.0)
         
         self.buttonsContainerNode = SparseNode()
         self.buttonsContainerNode.clipsToBounds = true
@@ -480,6 +483,25 @@ final class PeerInfoHeaderNode: ASDisplayNode {
     
     deinit {
         self.emojiStatusPackDisposable.dispose()
+        self.urgramBannerDisposable.dispose()
+    }
+
+    /// URGRAM (build 45): (re)renders the banner bitmap for the latest
+    /// layout size when the banner photo is available and the size has
+    /// drifted by more than a few points from the size the current
+    /// bitmap was rendered for (the bitmap is cached per bannerKey +
+    /// rendered size — a fresh key resets renderedSize in the layout
+    /// branch). The bitmap already matches the frame's aspect, so the
+    /// node's .scaleToFill never distorts it.
+    private func urgramRefreshBannerBitmap() {
+        guard let photo = self.urgramBannerPhoto, let size = self.urgramBannerLayoutSize, size.width >= 1.0, size.height >= 1.0 else {
+            return
+        }
+        if let renderedSize = self.urgramBannerRenderedSize, abs(renderedSize.width - size.width) <= 4.0, abs(renderedSize.height - size.height) <= 4.0, self.urgramBannerNode.image != nil {
+            return
+        }
+        self.urgramBannerRenderedSize = size
+        self.urgramBannerNode.image = urgramRenderBannerBitmap(image: photo, targetSize: size, applyFade: true)
     }
     
     /// VoiceOver: the avatar, name and status (with the buttons, in `PeerInfoHeaderRegularContentNode`), then the gifts
@@ -2527,7 +2549,11 @@ final class PeerInfoHeaderNode: ASDisplayNode {
         // URGRAM (identity registry): the profile banner covers the
         // stock cover area while the resolved identity carries one, and
         // fades together with the stock background.
-        if let urgramIdentity = screenData?.urgramIdentity, let bannerSignal = urgramIdentity.bannerImageSignal, let bannerKey = urgramIdentity.bannerKey {
+        // URGRAM (build 45): bitmap path — the node shows the bitmap
+        // rendered by urgramRenderBannerBitmap for this exact frame
+        // size (aspect-fill crop + bottom fade baked into its alpha);
+        // no TransformImage generator, no layer mask.
+        if let urgramIdentity = screenData?.urgramIdentity, let bannerPhotoSignal = urgramIdentity.bannerPhotoSignal, let bannerKey = urgramIdentity.bannerKey {
             self.urgramBannerNode.isHidden = false
             let urgramBannerSize = CGSize(width: width + bannerInset * 2.0, height: apparentBackgroundHeight + bannerInset)
             let urgramBannerFrame = CGRect(origin: CGPoint(x: -bannerInset, y: -bannerInset), size: urgramBannerSize)
@@ -2537,19 +2563,29 @@ final class PeerInfoHeaderNode: ASDisplayNode {
                 transition.updateFrame(node: self.urgramBannerNode, frame: urgramBannerFrame)
             }
             navigationTransition.updateAlpha(node: self.urgramBannerNode, alpha: backgroundBannerAlpha)
-            self.urgramBannerMaskLayer.frame = CGRect(origin: CGPoint(), size: urgramBannerSize)
-            if self.urgramBannerNode.layer.mask !== self.urgramBannerMaskLayer {
-                self.urgramBannerNode.layer.mask = self.urgramBannerMaskLayer
-            }
             if self.urgramBannerKey != bannerKey {
                 self.urgramBannerKey = bannerKey
-                self.urgramBannerNode.setSignal(bannerSignal, attemptSynchronously: false, dispatchOnDisplayLink: true)
+                self.urgramBannerPhoto = nil
+                self.urgramBannerRenderedSize = nil
+                self.urgramBannerNode.image = nil
+                self.urgramBannerDisposable.set((bannerPhotoSignal |> deliverOnMainQueue).startStrict(next: { [weak self] photo in
+                    guard let strongSelf = self else {
+                        return
+                    }
+                    strongSelf.urgramBannerPhoto = photo
+                    strongSelf.urgramRefreshBannerBitmap()
+                }))
             }
-            self.urgramBannerNode.asyncLayout()(TransformImageArguments(corners: ImageCorners(), imageSize: urgramBannerSize, boundingSize: urgramBannerSize, intrinsicInsets: UIEdgeInsets(), emptyColor: nil))()
+            self.urgramBannerLayoutSize = urgramBannerSize
+            self.urgramRefreshBannerBitmap()
         } else {
             self.urgramBannerNode.isHidden = true
-            self.urgramBannerNode.layer.mask = nil
             self.urgramBannerKey = nil
+            self.urgramBannerPhoto = nil
+            self.urgramBannerLayoutSize = nil
+            self.urgramBannerRenderedSize = nil
+            self.urgramBannerNode.image = nil
+            self.urgramBannerDisposable.set(nil)
         }
 
         if let profileGiftsContext, let peer {
