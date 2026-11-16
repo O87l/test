@@ -739,16 +739,18 @@ private func urgramLocalBannerPhotoSignal(image: UIImage) -> Signal<UIImage?, No
 }
 
 // One fetch per banner per process: promises are cached by
-// "<messageId>:<imageId>". Fetch = the AppDelegate background-upload
-// pattern: mediaBox.resourceData + mediaBox.fetchedResource in
-// parallel, decode the file when the resource data completes. A
-// failed fetch leaves the signal at nil and the preview falls back
-// to the «إضافة بنر» state, like the old nil generator.
+// "<messageId>:<imageId>". Fetch = the engine's resources API
+// (TelegramEngineResources.data + fetchedResource in parallel —
+// they wrap the postbox mediaBox; direct .postbox access is what
+// PostboxImportCheck forbids in new code), decoding the file when
+// the resource data completes. A failed fetch leaves the signal at
+// nil and the preview falls back to the «إضافة بنر» state, like the
+// old nil generator.
 private let urgramBannerPhotoCacheLock = NSLock()
 private var urgramBannerPhotoCache: [String: ValuePromise<UIImage?>] = [:]
 private var urgramBannerPhotoInFlight: [String: Disposable] = [:]
 
-private func urgramBannerPhotoSignal(account: Account, messageId: MessageId, image: TelegramMediaImage) -> Signal<UIImage?, NoError> {
+private func urgramBannerPhotoSignal(engine: TelegramEngine, messageId: MessageId, image: TelegramMediaImage) -> Signal<UIImage?, NoError> {
     guard let representation = largestRepresentationForPhoto(image) else {
         return .single(nil)
     }
@@ -765,15 +767,15 @@ private func urgramBannerPhotoSignal(account: Account, messageId: MessageId, ima
     urgramBannerPhotoCache[key] = promise
     urgramBannerPhotoCacheLock.unlock()
 
-    let resource = representation.resource
+    let resource = EngineMediaResource(representation.resource)
     let fetch = Signal<UIImage?, NoError> { subscriber in
-        let dataDisposable = account.postbox.mediaBox.resourceData(resource).start(next: { data in
-            if data.complete {
+        let dataDisposable = engine.resources.data(resource: resource).start(next: { data in
+            if data.isComplete {
                 subscriber.putNext(UIImage(contentsOfFile: data.path))
                 subscriber.putCompletion()
             }
         })
-        let fetchDisposable = account.postbox.mediaBox.fetchedResource(resource, parameters: nil).start()
+        let fetchDisposable = engine.resources.fetchedResource(resource: resource).start()
         return ActionDisposable {
             dataDisposable.dispose()
             fetchDisposable.dispose()
@@ -1540,7 +1542,7 @@ final class UrgramIdentityInlineState {
                 // preview node renders the final bitmap itself; the
                 // mediaGrid generator that drew this banner as a thin
                 // strip over the placeholder colour is gone.
-                state.publishedBannerPhotoSignal = urgramBannerPhotoSignal(account: context.account, messageId: message.id, image: image)
+                state.publishedBannerPhotoSignal = urgramBannerPhotoSignal(engine: context.engine, messageId: message.id, image: image)
             } else {
                 state.hasExistingBanner = false
                 state.publishedBannerKey = nil

@@ -124,9 +124,11 @@ private func urgramResolveRegistryPeerId(context: AccountContext) -> Signal<Peer
 // (build 43 editor, build 44 profile) that re-drew the generator's
 // output aspect-fill. The generator's own output was the strip, so
 // re-drawing it could never fix the frame. Now the banner photo is
-// fetched as raw bytes through the postbox mediaBox (the AppDelegate
-// background-upload pattern: resourceData + fetchedResource in
-// parallel, decode on complete), and the final bitmap — aspect-fill
+// fetched as raw bytes through the engine's resources API (which
+// wraps the postbox mediaBox — TelegramEngineResources.data +
+// fetchedResource in parallel, decode the file when the resource
+// data completes; direct .postbox access is what PostboxImportCheck
+// forbids in new code), and the final bitmap — aspect-fill
 // centre-crop, and for the profile the settled bottom fade baked into
 // the alpha — is rendered by urgramRenderBannerBitmap below. If the
 // fetch fails the photo signal simply stays nil and no banner renders,
@@ -138,7 +140,7 @@ private let urgramBannerPhotoCacheLock = NSLock()
 private var urgramBannerPhotoCache: [String: ValuePromise<UIImage?>] = [:]
 private var urgramBannerPhotoInFlight: [String: Disposable] = [:]
 
-func urgramBannerPhotoSignal(account: Account, messageId: MessageId, image: TelegramMediaImage) -> Signal<UIImage?, NoError> {
+func urgramBannerPhotoSignal(engine: TelegramEngine, messageId: MessageId, image: TelegramMediaImage) -> Signal<UIImage?, NoError> {
     guard let representation = largestRepresentationForPhoto(image) else {
         return .single(nil)
     }
@@ -159,15 +161,15 @@ func urgramBannerPhotoSignal(account: Account, messageId: MessageId, image: Tele
     urgramBannerPhotoCache[key] = promise
     urgramBannerPhotoCacheLock.unlock()
 
-    let resource = representation.resource
+    let resource = EngineMediaResource(representation.resource)
     let fetch = Signal<UIImage?, NoError> { subscriber in
-        let dataDisposable = account.postbox.mediaBox.resourceData(resource).start(next: { data in
-            if data.complete {
+        let dataDisposable = engine.resources.data(resource: resource).start(next: { data in
+            if data.isComplete {
                 subscriber.putNext(UIImage(contentsOfFile: data.path))
                 subscriber.putCompletion()
             }
         })
-        let fetchDisposable = account.postbox.mediaBox.fetchedResource(resource, parameters: nil).start()
+        let fetchDisposable = engine.resources.fetchedResource(resource: resource).start()
         return ActionDisposable {
             dataDisposable.dispose()
             fetchDisposable.dispose()
@@ -232,7 +234,7 @@ private func urgramPresentation(card: UrgramIdentityCard, message: Message?, con
                 // URGRAM (build 45): the raw-photo bitmap path (see
                 // the note above) — no TransformImage generator is
                 // involved anywhere in the banner anymore.
-                bannerPhotoSignal = urgramBannerPhotoSignal(account: context.account, messageId: message.id, image: image)
+                bannerPhotoSignal = urgramBannerPhotoSignal(engine: context.engine, messageId: message.id, image: image)
                 bannerKey = "\(message.id.id):\(image.imageId.id)"
                 break
             }
