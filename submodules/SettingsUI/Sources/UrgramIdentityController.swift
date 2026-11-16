@@ -48,6 +48,13 @@ private func urgramResolveRegistryPeerId(context: AccountContext) -> Signal<Peer
         }
     }
     |> take(1)
+    // URGRAM (build 43): bounded. The .progress branch maps to .never()
+    // and the underlying funnel is a single MTProto request with no
+    // per-request deadline — queued on a stuck/reconnecting connection
+    // it could pend forever, and every later publish segment chained
+    // behind it (the build-40/42 «جارٍ العمل» wedge). On timeout the
+    // caller sees a plain resolve failure.
+    |> timeout(15.0, queue: Queue.concurrentDefaultQueue(), alternate: .single(nil))
 }
 
 private func urgramJoinRegistry(context: AccountContext, registryPeerId: PeerId) -> Signal<Bool, NoError> {
@@ -66,10 +73,18 @@ private func urgramJoinRegistry(context: AccountContext, registryPeerId: PeerId)
             return false
         }
     }
+    // URGRAM (build 43): bounded — joinChannel is a single MTProto
+    // request with no deadline (see the resolve note above).
+    |> timeout(15.0, queue: Queue.concurrentDefaultQueue(), alternate: .single(false))
 }
 
 private func urgramLeaveRegistry(context: AccountContext, registryPeerId: PeerId) -> Signal<Void, NoError> {
     return context.engine.peers.removePeerChat(peerId: registryPeerId, reportChatSpam: false)
+    // URGRAM (build 43): bounded for uniformity — removePeerChat is a
+    // local postbox transaction and emits promptly, but the leave is
+    // the last segment of every chain and the chain's termination
+    // guarantee must not rest on any single segment's good behaviour.
+    |> timeout(10.0, queue: Queue.concurrentDefaultQueue(), alternate: .single(Void()))
 }
 
 /// All valid records in the registry authored by `ownerUserId` (author ==
@@ -105,7 +120,17 @@ private enum UrgramPublishResult {
     // URGRAM (build 39): success also carries the posted message id so
     // the publish flow can delete every older own record (exactly one
     // record per user may remain in the registry).
-    case success(bannerMessageId: Int32?, postedId: MessageId)
+    // URGRAM (build 43): the first associated value is now
+    // postedHasPhoto — whether the just-posted record VERIFIABLY
+    // carries the banner photo (checked on the fetched message, or
+    // known from the enqueue construction when the fetch lags). The
+    // cleanup's photo-guard keys off it. It no longer carries a
+    // bannerMessageId: the id enqueueMessages returns is a LOCAL
+    // pending id (EnqueueMessage stores under Namespaces.Message.Local),
+    // and builds 39–42 wrote it into the identity cache, where the
+    // profile read reconstructs it as a CLOUD id — a poisoned entry
+    // that hid the banner for the cache's whole 24h life.
+    case success(postedHasPhoto: Bool, postedId: MessageId)
     case failure(UrgramPublishFailure)
 }
 
@@ -164,6 +189,16 @@ private func urgramPublishIdentity(context: AccountContext, card: UrgramIdentity
     |> mapToSignal { _ -> Signal<UrgramPublishResult, NoError> in
         return urgramPublishIdentitySeeded(context: context, card: card, newBanner: newBanner, removeBanner: removeBanner)
     }
+    // URGRAM (build 43): the termination guarantee for the whole
+    // operation. Every segment is individually bounded now (resolve
+    // 15s, join 15s, reuse search 15s, fetch 60s, cleanup 10s, leave
+    // 10s — worst case ≈127s); this cap sits above their sum, so it
+    // can only fire if a segment misbehaves despite its own bound.
+    // When it fires, the operation still lands in a terminal FAILURE
+    // state — the shared keeper writes it and releases — instead of
+    // sitting on «جارٍ العمل» for the process lifetime, which also
+    // wedged every later publish behind isInFlight.
+    |> timeout(150.0, queue: Queue.concurrentDefaultQueue(), alternate: .single(.failure(.post)))
 }
 
 private func urgramPublishIdentitySeeded(context: AccountContext, card: UrgramIdentityCard, newBanner: (data: Data, dimensions: PixelDimensions)?, removeBanner: Bool) -> Signal<UrgramPublishResult, NoError> {
@@ -184,6 +219,15 @@ private func urgramPublishIdentitySeeded(context: AccountContext, card: UrgramId
             let existingBannerSignal: Signal<(Message, TelegramMediaImage)?, NoError>
             if newBanner == nil && !removeBanner {
                 existingBannerSignal = urgramSearchValidRecords(context: context, registryPeerId: registryPeerId, ownerUserId: ownerUserId)
+                // URGRAM (build 43): bounded — build 40 bounded the
+                // cleanup and delete searches but NOT this pre-post
+                // reuse search; it is the same single MTProto
+                // messages.search request and can pend indefinitely.
+                // On timeout the publish proceeds text-only, and the
+                // cleanup's photo-guard (below) keeps the registry's
+                // photo-bearing record alive, so a missed reuse can no
+                // longer destroy the banner.
+                |> timeout(15.0, queue: Queue.concurrentDefaultQueue(), alternate: .single([]))
                 |> map { records -> (Message, TelegramMediaImage)? in
                     // URGRAM (build 38): scan ALL valid records, newest
                     // first, for the first one carrying a photo — build 37
@@ -234,26 +278,44 @@ private func urgramPublishIdentitySeeded(context: AccountContext, card: UrgramId
                     // cleanup's server-side search lags) or the settings
                     // page was dismissed mid-chain, the entry was never
                     // written and the just-published banner did not
-                    // appear on the profile at all. The fetch step below
-                    // still refines this entry exactly as before (it may
-                    // correct bannerMessageId if the fetched message
-                    // turns out to carry no image).
-                    UrgramIdentityCacheStore.shared.setEntry(UrgramIdentityCacheEntry(card: card, bannerMessageId: expectsBanner ? postedId.id : nil, fetchedAt: Date().timeIntervalSince1970), for: ownerUserId)
+                    // appear on the profile at all.
+                    // URGRAM (build 43): the entry now carries the CARD
+                    // ONLY (bannerMessageId: nil), always. Builds 39–42
+                    // stored postedId.id here — but postedId is the
+                    // LOCAL pending id enqueueMessages returns
+                    // (EnqueueMessage stores under
+                    // Namespaces.Message.Local), while the profile's
+                    // cache path reconstructs the stored value as a
+                    // CLOUD message id: the entry pointed at a wrong or
+                    // nonexistent message and the banner stayed hidden
+                    // for the cache's whole 24h life. With no id stored,
+                    // the profile's build-38 self-heal (fresh card
+                    // entry without a banner → registry search) resolves
+                    // the banner from the search result, whose ids are
+                    // genuine cloud ids, and caches THAT.
+                    UrgramIdentityCacheStore.shared.setEntry(UrgramIdentityCacheEntry(card: card, bannerMessageId: nil, fetchedAt: Date().timeIntervalSince1970), for: ownerUserId)
                     // The post landed (a real id came back). Fetch the
-                    // message by id only to learn whether it carries the
-                    // banner image for the cache entry; if the fetch lags
-                    // behind the upload, the sent id is trusted instead.
+                    // message by id only to VERIFY whether it carries
+                    // the banner image — the cleanup's photo-guard keys
+                    // off that verdict. If the fetch lags behind the
+                    // upload, the enqueue construction itself is the
+                    // evidence: a new banner was attached, or an
+                    // existing one re-sent by reference, exactly when
+                    // expectsBanner is true.
                     let fetchSignal: Signal<EngineMessage?, NoError> = expectsBanner ? urgramFetchPostedMessageExpectingMedia(context: context, messageId: postedId, attemptsLeft: 6) : urgramFetchPostedMessage(context: context, messageId: postedId, attemptsLeft: 6)
                     return fetchSignal
+                    // URGRAM (build 43): the fetch's retry ladder is
+                    // finite (≈52s worst case) but gets an explicit cap
+                    // like every other segment.
+                    |> timeout(60.0, queue: Queue.concurrentDefaultQueue(), alternate: .single(nil))
                     |> map { fetched -> UrgramPublishResult in
-                        let bannerMessageId: Int32?
+                        let postedHasPhoto: Bool
                         if let fetched = fetched {
-                            bannerMessageId = fetched.media.contains(where: { $0 is TelegramMediaImage }) ? postedId.id : nil
+                            postedHasPhoto = fetched.media.contains(where: { $0 is TelegramMediaImage })
                         } else {
-                            bannerMessageId = expectsBanner ? postedId.id : nil
+                            postedHasPhoto = expectsBanner
                         }
-                        UrgramIdentityCacheStore.shared.setEntry(UrgramIdentityCacheEntry(card: card, bannerMessageId: bannerMessageId, fetchedAt: Date().timeIntervalSince1970), for: ownerUserId)
-                        return .success(bannerMessageId: bannerMessageId, postedId: postedId)
+                        return .success(postedHasPhoto: postedHasPhoto, postedId: postedId)
                     }
                 }
             }
@@ -278,10 +340,41 @@ private func urgramPublishIdentitySeeded(context: AccountContext, card: UrgramId
             return publishSignal
             |> mapToSignal { result -> Signal<UrgramPublishResult, NoError> in
                 let cleanupSignal: Signal<Void, NoError>
-                if case let .success(_, postedId) = result {
+                if case let .success(postedHasPhoto, postedId) = result {
                     cleanupSignal = urgramSearchValidRecords(context: context, registryPeerId: registryPeerId, ownerUserId: ownerUserId)
                     |> mapToSignal { records -> Signal<Void, NoError> in
-                        let staleIds = records.filter { $0.id != postedId }.map { $0.id }
+                        // URGRAM (build 43): the photo-guard. Builds
+                        // 39–42 deleted EVERY other valid record here —
+                        // including the only photo-bearing one whenever
+                        // the reuse search had missed it and the new
+                        // post went out text-only: the banner was
+                        // destroyed in the registry by the very publish
+                        // meant to save the card. Now: unless this
+                        // operation is explicitly Delete Banner
+                        // (removeBanner) or the just-posted record
+                        // VERIFIABLY carries a photo (postedHasPhoto),
+                        // the newest photo-bearing record is kept —
+                        // readers take the card from the newest record
+                        // and the banner from the newest record WITH a
+                        // photo, so card + one photo record is exactly
+                        // the registry state the read contract wants.
+                        let stale = records.filter { $0.id != postedId }
+                        var staleIds: [MessageId]
+                        if removeBanner || postedHasPhoto {
+                            staleIds = stale.map { $0.id }
+                        } else {
+                            var keptPhotoRecord = false
+                            staleIds = []
+                            // records arrive newest-first.
+                            for record in stale {
+                                let hasPhoto = record.media.contains(where: { $0 is TelegramMediaImage })
+                                if hasPhoto && !keptPhotoRecord {
+                                    keptPhotoRecord = true
+                                } else {
+                                    staleIds.append(record.id)
+                                }
+                            }
+                        }
                         if staleIds.isEmpty {
                             return .single(Void())
                         }
@@ -315,6 +408,10 @@ private func urgramDeleteIdentity(context: AccountContext) -> Signal<Bool, NoErr
     |> mapToSignal { _ -> Signal<Bool, NoError> in
         return urgramDeleteIdentitySeeded(context: context)
     }
+    // URGRAM (build 43): same termination guarantee as publish —
+    // segments sum to ≈50s worst case (resolve 15 + join 15 +
+    // search/delete 10 + leave 10).
+    |> timeout(60.0, queue: Queue.concurrentDefaultQueue(), alternate: .single(false))
 }
 
 private func urgramDeleteIdentitySeeded(context: AccountContext) -> Signal<Bool, NoError> {
@@ -450,11 +547,16 @@ private func urgramDeleteIdentityShared(context: AccountContext) -> Signal<Bool,
 
 // URGRAM (build 41): the identity section is banner-first now — banner
 // preview (or «إضافة بنر») at the top, «حذف البنر» directly under it,
-// then bio + links with «حفظ البطاقة» under them, «حذف هويتي» last.
-// No «هويتي في أورغرام» header and no explanatory texts anywhere in
-// the section (the user's purge order). Picking a photo goes through a
-// preview-confirm step and then publishes immediately — there is no
-// separate «نشر هويتي» button for the banner anymore.
+// then bio + links. No «هويتي في أورغرام» header and no explanatory
+// texts anywhere in the section (the user's purge order). Picking a
+// photo goes through a preview-confirm step and then publishes
+// immediately — there is no separate «نشر هويتي» button for the
+// banner anymore.
+// URGRAM (build 43): the «حفظ البطاقة» and «حذف هويتي» rows are gone
+// (user's order). The banner zone is the only action area: add via the
+// picker, republish the card (bio/link edits) by tapping the existing
+// banner preview, remove via «حذف البنر». The shared delete operation
+// (urgramDeleteIdentityShared) remains in this file, unused by the UI.
 //
 // Crop note (honest): the brief asked for the tree's existing crop
 // surface (the avatar editor). That editor is constructed by its
@@ -562,6 +664,41 @@ private func urgramLocalBannerImageSignal(image: UIImage) -> Signal<(TransformIm
         }
         return context
     })
+}
+
+/// URGRAM (build 43): the PUBLISHED banner, drawn aspect-fill /
+/// center-cropped into the preview's wide frame. The stock
+/// mediaGridMessagePhoto renderer has no aspect-fill in its draw path:
+/// fed the preview's (contentWidth × 148) arguments it fitted the
+/// photo by its own fitted-size math and left the rest of the frame
+/// to the placeholder colour — on device the banner rendered as a
+/// thin strip over a large gray area. This wrapper renders the source
+/// at the photo's natural size first (where the stock math is exact),
+/// then draws that image aspect-filled into the requested rect — the
+/// same math as urgramLocalBannerImageSignal above. When the source
+/// has no image yet, the closure returns nil and the node keeps its
+/// placeholder, exactly like the stock signal.
+private func urgramAspectFillBannerSignal(source: Signal<(TransformImageArguments) -> DrawingContext?, NoError>, photoSize: CGSize) -> Signal<(TransformImageArguments) -> DrawingContext?, NoError> {
+    return source
+    |> map { generator -> (TransformImageArguments) -> DrawingContext? in
+        return { arguments in
+            guard photoSize.width > 0.0, photoSize.height > 0.0 else {
+                return nil
+            }
+            let naturalArguments = TransformImageArguments(corners: ImageCorners(radius: 0.0), imageSize: photoSize, boundingSize: photoSize, intrinsicInsets: UIEdgeInsets(), emptyColor: nil)
+            guard let sourceContext = generator(naturalArguments), let cgImage = sourceContext.generateImage()?.cgImage, let context = DrawingContext(size: arguments.drawingSize, clear: true) else {
+                return nil
+            }
+            context.withFlippedContext { c in
+                let targetSize = arguments.drawingRect.size
+                let scale = max(targetSize.width / photoSize.width, targetSize.height / photoSize.height)
+                let width = photoSize.width * scale
+                let height = photoSize.height * scale
+                c.draw(cgImage, in: CGRect(x: (targetSize.width - width) / 2.0, y: (targetSize.height - height) / 2.0, width: width, height: height))
+            }
+            return context
+        }
+    }
 }
 
 // MARK: - Banner preview item
@@ -887,26 +1024,30 @@ private final class UrgramBannerConfirmController: UIViewController {
 
 final class UrgramIdentityControllerArguments {
     let bannerAction: () -> Void
+    // URGRAM (build 43): tapping the EXISTING banner preview is the one
+    // publish action for bio/link edits (republish the full current
+    // card, banner kept via the reuse path) — the separate «حفظ
+    // البطاقة» and «حذف هويتي» rows the user ordered deleted are gone,
+    // and with them their page-level handlers. The banner zone is the
+    // only action area on the page.
+    let bannerPreviewAction: () -> Void
     let deleteBanner: () -> Void
     let bioUpdated: (String) -> Void
     let linkAction: (Int) -> Void
     let addLink: () -> Void
-    let saveCard: () -> Void
-    let deleteIdentity: () -> Void
 
     // Refreshed by the inline state on every entries pass: the image
     // the banner preview item should show right now (the picked image
     // while its publish is in flight, otherwise the published one).
     var bannerImageSignal: Signal<(TransformImageArguments) -> DrawingContext?, NoError>?
 
-    init(bannerAction: @escaping () -> Void, deleteBanner: @escaping () -> Void, bioUpdated: @escaping (String) -> Void, linkAction: @escaping (Int) -> Void, addLink: @escaping () -> Void, saveCard: @escaping () -> Void, deleteIdentity: @escaping () -> Void) {
+    init(bannerAction: @escaping () -> Void, bannerPreviewAction: @escaping () -> Void, deleteBanner: @escaping () -> Void, bioUpdated: @escaping (String) -> Void, linkAction: @escaping (Int) -> Void, addLink: @escaping () -> Void) {
         self.bannerAction = bannerAction
+        self.bannerPreviewAction = bannerPreviewAction
         self.deleteBanner = deleteBanner
         self.bioUpdated = bioUpdated
         self.linkAction = linkAction
         self.addLink = addLink
-        self.saveCard = saveCard
-        self.deleteIdentity = deleteIdentity
     }
 }
 
@@ -914,16 +1055,16 @@ enum UrgramIdentityControllerEntry: ItemListNodeEntry {
     // URGRAM (build 41): banner-first layout. bannerPreview and
     // addBanner are mutually exclusive (a banner is known or it is
     // not); deleteBanner sits directly under the banner area.
+    // URGRAM (build 43): saveCard / deleteIdentity / bioHeader cases
+    // removed with their rows (user's order — the banner zone is the
+    // only action area, and no header text sits above the bio field).
     case bannerPreview(String)
     case addBanner
     case deleteBanner
-    case bioHeader
     case bio(String)
     case linksHeader
     case link(Int, UrgramIdentityLink)
     case addLink
-    case saveCard
-    case deleteIdentity
     case status(String)
 
     var section: ItemListSectionId {
@@ -931,11 +1072,11 @@ enum UrgramIdentityControllerEntry: ItemListNodeEntry {
         // Section ids are offset by 30 — this enum renders inside the
         // unified Urgram settings page, whose native sections use
         // 0...14 and the studio block 40...49.
-        case .bannerPreview, .addBanner, .deleteBanner, .bioHeader, .bio:
+        case .bannerPreview, .addBanner, .deleteBanner, .bio:
             return 30
         case .linksHeader, .link, .addLink:
             return 31
-        case .saveCard, .deleteIdentity, .status:
+        case .status:
             return 32
         }
     }
@@ -945,13 +1086,10 @@ enum UrgramIdentityControllerEntry: ItemListNodeEntry {
         case .addBanner: return 1
         case .bannerPreview: return 2
         case .deleteBanner: return 3
-        case .bioHeader: return 4
         case .bio: return 5
         case .linksHeader: return 10
         case let .link(index, _): return 20 + Int32(index)
         case .addLink: return 1000
-        case .saveCard: return 1001
-        case .deleteIdentity: return 1002
         case .status: return 1003
         }
     }
@@ -967,8 +1105,11 @@ enum UrgramIdentityControllerEntry: ItemListNodeEntry {
         let arguments = arguments as! UrgramIdentityControllerArguments
         switch self {
         case let .bannerPreview(key):
+            // URGRAM (build 43): the preview tap republishes the full
+            // current card — NOT the picker (the picker belongs to
+            // «إضافة بنر» when no banner exists yet).
             return UrgramBannerPreviewItem(presentationData: presentationData, imageSignal: arguments.bannerImageSignal, imageKey: key, sectionId: self.section, action: {
-                arguments.bannerAction()
+                arguments.bannerPreviewAction()
             })
         case .addBanner:
             return ItemListActionItem(presentationData: presentationData, title: urgramText(presentationData, "Add Banner", "إضافة بنر"), kind: .generic, alignment: .natural, sectionId: self.section, style: .blocks, action: {
@@ -978,8 +1119,6 @@ enum UrgramIdentityControllerEntry: ItemListNodeEntry {
             return ItemListActionItem(presentationData: presentationData, title: urgramText(presentationData, "Delete Banner", "حذف البنر"), kind: .destructive, alignment: .natural, sectionId: self.section, style: .blocks, action: {
                 arguments.deleteBanner()
             })
-        case .bioHeader:
-            return ItemListSectionHeaderItem(presentationData: presentationData, text: urgramText(presentationData, "Long Bio", "نبذة طويلة"), sectionId: self.section)
         case let .bio(text):
             return ItemListMultilineInputItem(presentationData: presentationData, text: text, placeholder: urgramText(presentationData, "Write more about yourself — only Urgram users see this", "اكتب عن نفسك أكثر — يراها مستخدمو أورغرام فقط"), maxLength: ItemListMultilineInputItemTextLimit(value: 2000, display: true), sectionId: self.section, style: .blocks, capitalization: true, autocorrection: true, minimalHeight: 90.0, textUpdated: { text in
                 arguments.bioUpdated(text)
@@ -993,14 +1132,6 @@ enum UrgramIdentityControllerEntry: ItemListNodeEntry {
         case .addLink:
             return ItemListActionItem(presentationData: presentationData, title: urgramText(presentationData, "Add Link", "إضافة رابط"), kind: .generic, alignment: .natural, sectionId: self.section, style: .blocks, action: {
                 arguments.addLink()
-            })
-        case .saveCard:
-            return ItemListActionItem(presentationData: presentationData, title: urgramText(presentationData, "Save Card", "حفظ البطاقة"), kind: .generic, alignment: .natural, sectionId: self.section, style: .blocks, action: {
-                arguments.saveCard()
-            })
-        case .deleteIdentity:
-            return ItemListActionItem(presentationData: presentationData, title: urgramText(presentationData, "Delete My Identity", "حذف هويتي"), kind: .destructive, alignment: .natural, sectionId: self.section, style: .blocks, action: {
-                arguments.deleteIdentity()
             })
         case let .status(text):
             return ItemListTextItem(presentationData: presentationData, text: .plain(text), sectionId: self.section)
@@ -1050,7 +1181,7 @@ func urgramIdentityControllerEntries(settings: UrgramSettings, state: UrgramIden
     if state.pickedBannerImage != nil || state.hasExistingBanner {
         entries.append(.deleteBanner)
     }
-    entries.append(.bioHeader)
+    // URGRAM (build 43): no «نبذة طويلة» header above the bio field.
     entries.append(.bio(state.bio))
 
     entries.append(.linksHeader)
@@ -1059,8 +1190,9 @@ func urgramIdentityControllerEntries(settings: UrgramSettings, state: UrgramIden
     }
     entries.append(.addLink)
 
-    entries.append(.saveCard)
-    entries.append(.deleteIdentity)
+    // URGRAM (build 43): no save/delete rows — publishing happens from
+    // the banner zone (add via picker, republish via preview tap,
+    // remove via «حذف البنر»).
     if let statusText = urgramIdentityStatusText(state: state, isArabic: isArabic) {
         entries.append(.status(statusText))
     }
@@ -1107,6 +1239,12 @@ final class UrgramIdentityInlineState {
                 return .single(nil)
             }
             return urgramSearchValidRecords(context: context, registryPeerId: registryPeerId, ownerUserId: ownerUserId)
+            // URGRAM (build 43): bounded like every other registry
+            // search — on timeout (or when the record is simply gone)
+            // the lookup lands on nil and the editor falls back to the
+            // «إضافة بنر» state instead of pointing the preview at a
+            // dead message and drawing a gray box forever.
+            |> timeout(15.0, queue: Queue.concurrentDefaultQueue(), alternate: .single([]))
             |> map { records -> (Message, TelegramMediaImage)? in
                 for message in records {
                     for media in message.media {
@@ -1123,7 +1261,11 @@ final class UrgramIdentityInlineState {
             if let (message, image) = found {
                 state.hasExistingBanner = true
                 state.publishedBannerKey = "\(message.id.id):\(image.imageId.id)"
-                state.publishedBannerSignal = mediaGridMessagePhoto(account: context.account, userLocation: .peer(message.id.peerId), photoReference: .message(message: MessageReference(message), media: image), fullRepresentationSize: CGSize(width: 1280.0, height: 1280.0))
+                // URGRAM (build 43): aspect-fill wrapper — the raw
+                // mediaGrid signal drew the banner as a thin strip
+                // over the placeholder colour in this wide frame.
+                let photoSize = largestRepresentationForPhoto(image)?.dimensions.cgSize ?? CGSize(width: 1280.0, height: 1280.0)
+                state.publishedBannerSignal = urgramAspectFillBannerSignal(source: mediaGridMessagePhoto(account: context.account, userLocation: .peer(message.id.peerId), photoReference: .message(message: MessageReference(message), media: image), fullRepresentationSize: CGSize(width: 1280.0, height: 1280.0)), photoSize: photoSize)
             } else {
                 state.hasExistingBanner = false
                 state.publishedBannerKey = nil
@@ -1188,7 +1330,8 @@ final class UrgramIdentityInlineState {
     // banner publish (newBanner set), Delete Banner (removeBanner —
     // a text-only record; the publish cleanup then deletes every old
     // photo record, so the banner is gone and bio/links survive), and
-    // Save Card (neither — the existing banner is kept by reference).
+    // the card republish from the banner-preview tap (neither — the
+    // existing banner is kept by reference).
     let startPublish: ((data: Data, dimensions: PixelDimensions)?, Bool) -> Void = { newBanner, removeBanner in
         state.localStatusText = nil
         let bio = state.bio
@@ -1230,6 +1373,22 @@ final class UrgramIdentityInlineState {
             let picker = PHPickerViewController(configuration: configuration)
             picker.delegate = delegate
             presentImpl?(picker)
+        },
+        bannerPreviewAction: {
+            // URGRAM (build 43): the single publish action for bio/link
+            // edits — republish the full current card (this is what the
+            // deleted «حفظ البطاقة» row used to trigger). A fresh pick
+            // still in flight is re-sent as-is; otherwise the existing
+            // banner is kept via the reuse path.
+            let presentationData = context.sharedContext.currentPresentationData.with { $0 }
+            let isArabic = presentationData.strings.primaryComponent.languageCode.hasPrefix("ar")
+            let current = UrgramSettingsStore.shared.current
+            if state.bio.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && current.identityLinks.isEmpty && state.pickedBanner == nil && !state.hasExistingBanner {
+                state.localStatusText = isArabic ? "أضف نبذة أو رابطًا أو صورة بنر أولًا." : "Add a bio, a link or a banner photo first."
+                state.bump()
+                return
+            }
+            startPublish(state.pickedBanner, false)
         },
         deleteBanner: {
             let presentationData = context.sharedContext.currentPresentationData.with { $0 }
@@ -1328,31 +1487,6 @@ final class UrgramIdentityInlineState {
             }
             sheet.addAction(UIAlertAction(title: presentationData.strings.Common_Cancel, style: .cancel))
             presentImpl?(sheet)
-        },
-        saveCard: {
-            let presentationData = context.sharedContext.currentPresentationData.with { $0 }
-            let isArabic = presentationData.strings.primaryComponent.languageCode.hasPrefix("ar")
-            let current = UrgramSettingsStore.shared.current
-            if state.bio.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && current.identityLinks.isEmpty && state.pickedBanner == nil && !state.hasExistingBanner {
-                state.localStatusText = isArabic ? "أضف نبذة أو رابطًا أو صورة بنر أولًا." : "Add a bio, a link or a banner photo first."
-                state.bump()
-                return
-            }
-            startPublish(nil, false)
-        },
-        deleteIdentity: {
-            guard !state.isBusy else {
-                return
-            }
-            let presentationData = context.sharedContext.currentPresentationData.with { $0 }
-            let isArabic = presentationData.strings.primaryComponent.languageCode.hasPrefix("ar")
-            let alert = UIAlertController(title: isArabic ? "حذف هويتي" : "Delete My Identity", message: isArabic ? "سيُحذف بنرك وبطاقتك المنشورة. المسودة هنا تبقى." : "Your published banner and card will be deleted. The draft here stays.", preferredStyle: .alert)
-            alert.addAction(UIAlertAction(title: presentationData.strings.Common_Cancel, style: .cancel))
-            alert.addAction(UIAlertAction(title: isArabic ? "حذف" : "Delete", style: .destructive, handler: { _ in
-                state.localStatusText = nil
-                let _ = urgramDeleteIdentityShared(context: context)
-            }))
-            presentImpl?(alert)
         }
     )
 

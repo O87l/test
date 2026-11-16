@@ -104,6 +104,9 @@ private func urgramResolveRegistryPeerId(context: AccountContext) -> Signal<Peer
         }
     }
     |> take(1)
+    // URGRAM (build 43): bounded, same as the publish side — the
+    // .progress branch can pend forever on a stuck connection.
+    |> timeout(15.0, queue: Queue.concurrentDefaultQueue(), alternate: .single(nil))
 }
 
 private func urgramPresentation(card: UrgramIdentityCard, message: Message?, context: AccountContext) -> UrgramIdentityPresentation {
@@ -136,10 +139,21 @@ private func urgramPresentationFromCache(context: AccountContext, entry: UrgramI
             return .single(urgramPresentation(card: card, message: nil, context: context))
         }
         return context.engine.messages.downloadMessage(messageId: EngineMessage.Id(peerId: registryPeerId, namespace: Namespaces.Message.Cloud, id: bannerMessageId))
+        // URGRAM (build 43): bounded — a stuck fetch must not hold the
+        // profile's identity presentation open indefinitely.
+        |> timeout(20.0, queue: Queue.concurrentDefaultQueue(), alternate: .single(nil))
         |> map { engineMessage -> UrgramIdentityPresentation? in
             guard let message = engineMessage?._asMessage(), let author = message.author, UrgramIdentityRegistry.parseRecord(text: message.text, authorUserId: author.id.id._internalGetInt64Value(), ownerUserId: ownerUserId) != nil else {
-                // The cached banner message no longer validates (edited
-                // or replaced): show the card without a banner.
+                // The cached banner message no longer validates (edited,
+                // deleted or replaced): show the card without a banner
+                // AND clear the dead id from the cache entry (build 43).
+                // Until now the entry kept pointing at the dead message
+                // for its whole 24h life, so every profile open repeated
+                // the doomed fetch and never fell through to the
+                // registry search that could find the live record. With
+                // the id cleared, the next open takes the build-38
+                // self-heal path (fresh card, no banner → search).
+                UrgramIdentityCacheStore.shared.setEntry(UrgramIdentityCacheEntry(card: entry.card, bannerMessageId: nil, fetchedAt: entry.fetchedAt), for: ownerUserId)
                 return urgramPresentation(card: card, message: nil, context: context)
             }
             return urgramPresentation(card: card, message: message, context: context)
