@@ -45,6 +45,10 @@ private final class UrgramSettingsControllerArguments {
     // like every switch on this page) instead of delegating to the
     // studio inline state's cycle function.
     let cycleSnowIntensity: () -> Void
+    // URGRAM (build 43): the remaining Nagram set's non-switch rows.
+    let pickStartupFolder: () -> Void
+    let cycleRecentStickerLimit: () -> Void
+    let cycleTranslationProvider: () -> Void
 
     // URGRAM (build 39): the unified page renders the Studio and the
     // identity editor inline; wrapped entries delegate to these
@@ -66,7 +70,10 @@ private final class UrgramSettingsControllerArguments {
         markAllChatsAsRead: @escaping () -> Void,
         keywordFilterAction: @escaping (Int) -> Void,
         addKeywordFilter: @escaping () -> Void,
-        cycleSnowIntensity: @escaping () -> Void
+        cycleSnowIntensity: @escaping () -> Void,
+        pickStartupFolder: @escaping () -> Void,
+        cycleRecentStickerLimit: @escaping () -> Void,
+        cycleTranslationProvider: @escaping () -> Void
     ) {
         self.update = update
         self.openFonts = openFonts
@@ -82,6 +89,9 @@ private final class UrgramSettingsControllerArguments {
         self.keywordFilterAction = keywordFilterAction
         self.addKeywordFilter = addKeywordFilter
         self.cycleSnowIntensity = cycleSnowIntensity
+        self.pickStartupFolder = pickStartupFolder
+        self.cycleRecentStickerLimit = cycleRecentStickerLimit
+        self.cycleTranslationProvider = cycleTranslationProvider
     }
 }
 
@@ -112,7 +122,10 @@ private enum UrgramSettingsControllerEntry: ItemListNodeEntry {
     // identity editor and the Studio rendered inline as wrapped
     // entries, then the home/ambience sections, then the sections that
     // always lived here.
-    case signatureHeader
+    // URGRAM (build 43): the signature is ONE card — no section header
+    // above it (the «المطوّر» header duplicated the in-card
+    // «مطوّر أورغرام» subtitle line on device). Name row, its subtitle
+    // line, and the channel row, all in the signature section.
     case signatureName
     case signatureSubtitle
     case signatureChannel
@@ -128,6 +141,13 @@ private enum UrgramSettingsControllerEntry: ItemListNodeEntry {
     case homeHideStory(Bool)
     case homeArchiveHidden(Bool)
     case openArchiveOnPull(Bool)
+    // URGRAM (build 43): chat-list display rows.
+    case threeLineChatPreview(Bool)
+    case compactChatListLayout(Bool)
+    case hideSavedMessagesRow(Bool)
+    case hideFolderUnreadCounts(Bool)
+    case disableGalleryCamera(Bool)
+    case disableCameraPreview(Bool)
 
     case ambienceHeader
     case snowEnabled(Bool)
@@ -169,12 +189,22 @@ private enum UrgramSettingsControllerEntry: ItemListNodeEntry {
     case hideReactions(Bool)
     case confirmBeforeUnpin(Bool)
     case disableSwipeToNextChannel(Bool)
+    // URGRAM (build 43): folder startup + message-behaviour rows.
+    case startupFolder(Int32, String)
+    case deleteRemovedMemberMessages(Bool)
+    case showMessageId(Bool)
+    case hidePrivateActivityStatus(Bool)
+    case hideChannelBottomPanel(Bool)
+    case hideVoiceRecordButton(Bool)
 
     case mediaHeader
     case defaultHDPhotos(Bool)
     case downloadBoost(Bool)
     case voiceNoiseSuppression(Bool)
     case stickerSize(Int32)
+    // URGRAM (build 43): media rows.
+    case recentStickerLimit(Int32)
+    case showMediaMetadata(Bool)
 
     case callsHeader
     case callConfirmation(Bool)
@@ -183,6 +213,10 @@ private enum UrgramSettingsControllerEntry: ItemListNodeEntry {
     case translationHeader
     case translateChats(Bool)
     case translateOutgoingLongPress(Bool)
+    // URGRAM (build 43): translation-engine rows.
+    case translationProvider(Int32)
+    case keepFormattingWhenTranslating(Bool)
+    case translateBeforeSend(Bool)
 
     case fontHeader
     case fontChoice(String)
@@ -197,10 +231,14 @@ private enum UrgramSettingsControllerEntry: ItemListNodeEntry {
     case autoArchive(Int32)
     case accountInfo(Int64, Int32)
     case editionInfo
+    // URGRAM (build 43): profile-info rows.
+    case showUserIdOnProfiles(Bool)
+    case showDataCenterOnProfiles(Bool)
+    case showGroupIdOnProfiles(Bool)
 
     var section: ItemListSectionId {
         switch self {
-        case .signatureHeader, .signatureName, .signatureSubtitle, .signatureChannel:
+        case .signatureName, .signatureSubtitle, .signatureChannel:
             return UrgramSettingsSection.signature.rawValue
         case let .identity(wrapped):
             // The wrapped enums return unified-page section ids
@@ -208,7 +246,7 @@ private enum UrgramSettingsControllerEntry: ItemListNodeEntry {
             return wrapped.section
         case let .studio(wrapped):
             return wrapped.section
-        case .homeHeader, .homeHideStoriesBar, .homeHideEdit, .homeHideCompose, .homeHideStory, .homeArchiveHidden, .openArchiveOnPull:
+        case .homeHeader, .homeHideStoriesBar, .homeHideEdit, .homeHideCompose, .homeHideStory, .homeArchiveHidden, .openArchiveOnPull, .threeLineChatPreview, .compactChatListLayout, .hideSavedMessagesRow, .hideFolderUnreadCounts, .disableGalleryCamera, .disableCameraPreview:
             return UrgramSettingsSection.home.rawValue
         case .ambienceHeader, .snowEnabled, .snowIntensity:
             return UrgramSettingsSection.ambience.rawValue
@@ -218,19 +256,19 @@ private enum UrgramSettingsControllerEntry: ItemListNodeEntry {
             return UrgramSettingsSection.privacy.rawValue
         case .contentHeader, .saveRestrictedBypass, .keepDeletedMessages, .keepEditedMessages, .openArchive, .openBookmarks, .hideSponsored, .hideChannelForwardButton:
             return UrgramSettingsSection.content.rawValue
-        case .chatsHeader, .disableStories, .doubleTapEditOwnMessages, .mentionAll, .autoReplyEnabled, .autoReplyTemplate, .foldersAtBottom, .keywordFiltersEnabled, .keywordFilter, .addKeywordFilter, .showSecondsInTimestamps, .showOriginalForwardTime, .hideReactions, .confirmBeforeUnpin, .disableSwipeToNextChannel:
+        case .chatsHeader, .disableStories, .doubleTapEditOwnMessages, .mentionAll, .autoReplyEnabled, .autoReplyTemplate, .foldersAtBottom, .keywordFiltersEnabled, .keywordFilter, .addKeywordFilter, .showSecondsInTimestamps, .showOriginalForwardTime, .hideReactions, .confirmBeforeUnpin, .disableSwipeToNextChannel, .startupFolder, .deleteRemovedMemberMessages, .showMessageId, .hidePrivateActivityStatus, .hideChannelBottomPanel, .hideVoiceRecordButton:
             return UrgramSettingsSection.chats.rawValue
-        case .mediaHeader, .defaultHDPhotos, .downloadBoost, .voiceNoiseSuppression, .stickerSize:
+        case .mediaHeader, .defaultHDPhotos, .downloadBoost, .voiceNoiseSuppression, .stickerSize, .recentStickerLimit, .showMediaMetadata:
             return UrgramSettingsSection.media.rawValue
         case .callsHeader, .callConfirmation, .forceTcpCalls:
             return UrgramSettingsSection.calls.rawValue
-        case .translationHeader, .translateChats, .translateOutgoingLongPress:
+        case .translationHeader, .translateChats, .translateOutgoingLongPress, .translationProvider, .keepFormattingWhenTranslating, .translateBeforeSend:
             return UrgramSettingsSection.translation.rawValue
         case .fontHeader, .fontChoice:
             return UrgramSettingsSection.font.rawValue
         case .proxyHeader, .proxies:
             return UrgramSettingsSection.proxy.rawValue
-        case .actionsHeader, .markAllRead, .openTemplates, .openHiddenChats, .autoArchive, .accountInfo, .editionInfo:
+        case .actionsHeader, .markAllRead, .openTemplates, .openHiddenChats, .autoArchive, .accountInfo, .editionInfo, .showUserIdOnProfiles, .showDataCenterOnProfiles, .showGroupIdOnProfiles:
             return UrgramSettingsSection.actions.rawValue
         }
     }
@@ -242,7 +280,6 @@ private enum UrgramSettingsControllerEntry: ItemListNodeEntry {
         // they sort before the classic sections: signature, identity,
         // studio, home, ambience, then the classic sections (whose
         // ranges build 40 re-blocked — see the chats block below).
-        case .signatureHeader: return -500000
         case .signatureName: return -499999
         case .signatureSubtitle: return -499998
         case .signatureChannel: return -499997
@@ -254,7 +291,13 @@ private enum UrgramSettingsControllerEntry: ItemListNodeEntry {
         case .homeHideCompose: return -199997
         case .homeHideStory: return -199996
         case .homeArchiveHidden: return -199995
+        case .threeLineChatPreview: return -199994
         case .openArchiveOnPull: return -199993
+        case .compactChatListLayout: return -199992
+        case .hideSavedMessagesRow: return -199991
+        case .hideFolderUnreadCounts: return -199990
+        case .disableGalleryCamera: return -199989
+        case .disableCameraPreview: return -199988
         case .ambienceHeader: return -190000
         case .snowEnabled: return -189999
         case .snowIntensity: return -189998
@@ -281,11 +324,17 @@ private enum UrgramSettingsControllerEntry: ItemListNodeEntry {
         case .keywordFiltersEnabled: return 27
         case let .keywordFilter(index, _): return 28 + Int32(index)
         case .addKeywordFilter: return 48
+        case .startupFolder: return 49
+        case .deleteRemovedMemberMessages: return 50
         case .showSecondsInTimestamps: return 51
         case .showOriginalForwardTime: return 52
         case .hideReactions: return 53
         case .confirmBeforeUnpin: return 54
         case .disableSwipeToNextChannel: return 55
+        case .showMessageId: return 56
+        case .hidePrivateActivityStatus: return 57
+        case .hideChannelBottomPanel: return 58
+        case .hideVoiceRecordButton: return 59
         case .contentHeader: return 60
         case .saveRestrictedBypass: return 61
         case .keepDeletedMessages: return 62
@@ -299,12 +348,17 @@ private enum UrgramSettingsControllerEntry: ItemListNodeEntry {
         case .downloadBoost: return 72
         case .voiceNoiseSuppression: return 73
         case .stickerSize: return 74
+        case .recentStickerLimit: return 75
+        case .showMediaMetadata: return 76
         case .callsHeader: return 80
         case .callConfirmation: return 81
         case .forceTcpCalls: return 82
         case .translationHeader: return 90
         case .translateChats: return 91
         case .translateOutgoingLongPress: return 92
+        case .translationProvider: return 93
+        case .keepFormattingWhenTranslating: return 94
+        case .translateBeforeSend: return 95
         case .fontHeader: return 100
         case .fontChoice: return 101
         case .proxyHeader: return 110
@@ -316,6 +370,9 @@ private enum UrgramSettingsControllerEntry: ItemListNodeEntry {
         case .autoArchive: return 124
         case .accountInfo: return 125
         case .editionInfo: return 126
+        case .showUserIdOnProfiles: return 127
+        case .showDataCenterOnProfiles: return 128
+        case .showGroupIdOnProfiles: return 129
         }
     }
 
@@ -332,14 +389,15 @@ private enum UrgramSettingsControllerEntry: ItemListNodeEntry {
     func item(presentationData: ItemListPresentationData, arguments: Any) -> ListViewItem {
         let arguments = arguments as! UrgramSettingsControllerArguments
         switch self {
-        case .signatureHeader:
-            return ItemListSectionHeaderItem(presentationData: presentationData, text: urgramText(presentationData, "Developer", "المطوّر"), sectionId: self.section)
         case .signatureName:
             // URGRAM (build 40): the signature is a header card now, not
             // a form-style label row: the name as a primary-text row
             // (ItemListMultilineTextItem renders in the theme's primary
             // text colour), the role as a quiet secondary-text line
             // under it, then the channel row.
+            // URGRAM (build 43): no section header above the card — the
+            // name is the card's first row and «مطوّر أورغرام» is its
+            // in-card subtitle line, not a second header.
             return ItemListMultilineTextItem(presentationData: presentationData, text: "عبدالباسط خضير", enabledEntityTypes: [], sectionId: self.section, style: .blocks)
         case .signatureSubtitle:
             return ItemListTextItem(presentationData: presentationData, text: .plain(urgramText(presentationData, "Urgram Developer", "مطوّر أورغرام")), sectionId: self.section)
@@ -373,6 +431,18 @@ private enum UrgramSettingsControllerEntry: ItemListNodeEntry {
             })
         case let .openArchiveOnPull(value):
             return self.switchItem(presentationData: presentationData, arguments: arguments, title: urgramText(presentationData, "Open Archive on Pull", "فتح الأرشيف بالسحب للأسفل"), value: value, keyPath: \.openArchiveOnPull)
+        case let .threeLineChatPreview(value):
+            return self.switchItem(presentationData: presentationData, arguments: arguments, title: urgramText(presentationData, "Three-Line Chat Preview", "معاينة المحادثة بثلاثة أسطر"), value: value, keyPath: \.threeLineChatPreview)
+        case let .compactChatListLayout(value):
+            return self.switchItem(presentationData: presentationData, arguments: arguments, title: urgramText(presentationData, "Compact Chat List", "قائمة محادثات مدمجة"), value: value, keyPath: \.compactChatListLayout)
+        case let .hideSavedMessagesRow(value):
+            return self.switchItem(presentationData: presentationData, arguments: arguments, title: urgramText(presentationData, "Hide Saved Messages Row", "إخفاء صف الرسائل المحفوظة"), value: value, keyPath: \.hideSavedMessagesRow)
+        case let .hideFolderUnreadCounts(value):
+            return self.switchItem(presentationData: presentationData, arguments: arguments, title: urgramText(presentationData, "Hide Folder Unread Counts", "إخفاء عدّادات غير المقروء في المجلدات"), value: value, keyPath: \.hideFolderUnreadCounts)
+        case let .disableGalleryCamera(value):
+            return self.switchItem(presentationData: presentationData, arguments: arguments, title: urgramText(presentationData, "Disable Gallery Camera", "تعطيل كاميرا المعرض"), value: value, keyPath: \.disableGalleryCamera)
+        case let .disableCameraPreview(value):
+            return self.switchItem(presentationData: presentationData, arguments: arguments, title: urgramText(presentationData, "Disable Camera Preview", "تعطيل معاينة الكاميرا"), value: value, keyPath: \.disableCameraPreview)
         case .ambienceHeader:
             return ItemListSectionHeaderItem(presentationData: presentationData, text: urgramText(presentationData, "Ambience", "أجواء"), sectionId: self.section)
         case let .snowEnabled(value):
@@ -477,6 +547,20 @@ private enum UrgramSettingsControllerEntry: ItemListNodeEntry {
             return self.switchItem(presentationData: presentationData, arguments: arguments, title: urgramText(presentationData, "Confirm Before Unpinning", "التأكيد قبل إلغاء التثبيت"), value: value, keyPath: \.confirmBeforeUnpin)
         case let .disableSwipeToNextChannel(value):
             return self.switchItem(presentationData: presentationData, arguments: arguments, title: urgramText(presentationData, "Disable Swipe to Next Channel", "تعطيل التمرير للقناة التالية"), value: value, keyPath: \.disableSwipeToNextChannel)
+        case let .startupFolder(_, label):
+            return ItemListDisclosureItem(presentationData: presentationData, title: urgramText(presentationData, "Open Folder on Startup", "فتح مجلد عند بدء التشغيل"), label: label, sectionId: self.section, style: .blocks, action: {
+                arguments.pickStartupFolder()
+            })
+        case let .deleteRemovedMemberMessages(value):
+            return self.switchItem(presentationData: presentationData, arguments: arguments, title: urgramText(presentationData, "Delete Removed Member's Messages", "حذف رسائل العضو المحذوف"), value: value, keyPath: \.deleteRemovedMemberMessages)
+        case let .showMessageId(value):
+            return self.switchItem(presentationData: presentationData, arguments: arguments, title: urgramText(presentationData, "Show Message ID", "إظهار معرّف الرسالة"), value: value, keyPath: \.showMessageId)
+        case let .hidePrivateActivityStatus(value):
+            return self.switchItem(presentationData: presentationData, arguments: arguments, title: urgramText(presentationData, "Hide Activity in Private Chats", "إخفاء مؤشر النشاط في المحادثات الخاصة"), value: value, keyPath: \.hidePrivateActivityStatus)
+        case let .hideChannelBottomPanel(value):
+            return self.switchItem(presentationData: presentationData, arguments: arguments, title: urgramText(presentationData, "Hide Channel Bottom Panel", "إخفاء الشريط السفلي في القنوات"), value: value, keyPath: \.hideChannelBottomPanel)
+        case let .hideVoiceRecordButton(value):
+            return self.switchItem(presentationData: presentationData, arguments: arguments, title: urgramText(presentationData, "Hide Voice Record Button", "إخفاء زر التسجيل الصوتي"), value: value, keyPath: \.hideVoiceRecordButton)
         case .mediaHeader:
             return ItemListSectionHeaderItem(presentationData: presentationData, text: urgramText(presentationData, "Media and Downloads", "الوسائط والتنزيلات"), sectionId: self.section)
         case let .defaultHDPhotos(value):
@@ -496,6 +580,12 @@ private enum UrgramSettingsControllerEntry: ItemListNodeEntry {
                     settings.stickerSizePercent = min(150, max(50, percent))
                 }
             })
+        case let .recentStickerLimit(value):
+            return ItemListDisclosureItem(presentationData: presentationData, title: urgramText(presentationData, "Recent Stickers Limit", "حدّ الملصقات الأخيرة"), label: "\(value)", sectionId: self.section, style: .blocks, action: {
+                arguments.cycleRecentStickerLimit()
+            })
+        case let .showMediaMetadata(value):
+            return self.switchItem(presentationData: presentationData, arguments: arguments, title: urgramText(presentationData, "Show Media Metadata", "إظهار بيانات الوسائط"), value: value, keyPath: \.showMediaMetadata)
         case .callsHeader:
             return ItemListSectionHeaderItem(presentationData: presentationData, text: urgramText(presentationData, "Calls", "المكالمات"), sectionId: self.section)
         case let .callConfirmation(value):
@@ -508,6 +598,23 @@ private enum UrgramSettingsControllerEntry: ItemListNodeEntry {
             return self.switchItem(presentationData: presentationData, arguments: arguments, title: urgramText(presentationData, "Translate Whole Chats", "ترجمة المحادثات كاملة"), value: value, keyPath: \.translateChats)
         case let .translateOutgoingLongPress(value):
             return self.switchItem(presentationData: presentationData, arguments: arguments, title: urgramText(presentationData, "Long-Press Send to Translate", "الضغط المطوّل على الإرسال للترجمة"), value: value, keyPath: \.translateOutgoingLongPress)
+        case let .translationProvider(value):
+            let label: String
+            switch value {
+            case 1:
+                label = "Telegram"
+            case 2:
+                label = urgramText(presentationData, "On-Device", "على الجهاز")
+            default:
+                label = urgramText(presentationData, "Automatic", "تلقائي")
+            }
+            return ItemListDisclosureItem(presentationData: presentationData, title: urgramText(presentationData, "Translation Provider", "محرّك الترجمة"), label: label, sectionId: self.section, style: .blocks, action: {
+                arguments.cycleTranslationProvider()
+            })
+        case let .keepFormattingWhenTranslating(value):
+            return self.switchItem(presentationData: presentationData, arguments: arguments, title: urgramText(presentationData, "Keep Formatting When Translating", "الحفاظ على التنسيق عند الترجمة"), value: value, keyPath: \.keepFormattingWhenTranslating)
+        case let .translateBeforeSend(value):
+            return self.switchItem(presentationData: presentationData, arguments: arguments, title: urgramText(presentationData, "Translate Messages Before Sending", "ترجمة الرسائل قبل الإرسال"), value: value, keyPath: \.translateBeforeSend)
         case .fontHeader:
             return ItemListSectionHeaderItem(presentationData: presentationData, text: urgramText(presentationData, "Font", "الخط"), sectionId: self.section)
         case let .fontChoice(label):
@@ -530,11 +637,17 @@ private enum UrgramSettingsControllerEntry: ItemListNodeEntry {
             return ItemListTextItem(presentationData: presentationData, text: .plain(urgramText(presentationData, "Your Telegram ID: \(id) • Datacenter: DC\(datacenterId)", "معرّف حسابك (ID): \(id) • مركز البيانات: DC\(datacenterId)")), sectionId: self.section)
         case .editionInfo:
             return ItemListTextItem(presentationData: presentationData, text: .plain(urgramText(presentationData, "Edition: Clean", "النسخة النظيفة")), sectionId: self.section)
+        case let .showUserIdOnProfiles(value):
+            return self.switchItem(presentationData: presentationData, arguments: arguments, title: urgramText(presentationData, "Show User ID on Profiles", "إظهار معرّف المستخدم في الملفات"), value: value, keyPath: \.showUserIdOnProfiles)
+        case let .showDataCenterOnProfiles(value):
+            return self.switchItem(presentationData: presentationData, arguments: arguments, title: urgramText(presentationData, "Show Data Center on Profiles", "إظهار مركز البيانات في الملفات"), value: value, keyPath: \.showDataCenterOnProfiles)
+        case let .showGroupIdOnProfiles(value):
+            return self.switchItem(presentationData: presentationData, arguments: arguments, title: urgramText(presentationData, "Show Group/Channel ID on Profiles", "إظهار معرّف المجموعة/القناة في الملفات"), value: value, keyPath: \.showGroupIdOnProfiles)
         }
     }
 }
 
-private func urgramSettingsControllerEntries(settings: UrgramSettings, isArabic: Bool, accountId: Int64, datacenterId: Int32, identityEntries: [UrgramIdentityControllerEntry], studioEntries: [UrgramStudioControllerEntry], archiveHidden: Bool) -> [UrgramSettingsControllerEntry] {
+private func urgramSettingsControllerEntries(settings: UrgramSettings, isArabic: Bool, accountId: Int64, datacenterId: Int32, identityEntries: [UrgramIdentityControllerEntry], studioEntries: [UrgramStudioControllerEntry], archiveHidden: Bool, chatListFilters: [ChatListFilter]) -> [UrgramSettingsControllerEntry] {
     var entries: [UrgramSettingsControllerEntry] = []
 
     // URGRAM (build 20, Clean Edition): in the clean edition the bypass
@@ -546,7 +659,7 @@ private func urgramSettingsControllerEntries(settings: UrgramSettings, isArabic:
 
     // URGRAM (build 39, unified page): (a) developer signature.
     // (build 40: header card — name, subtitle, channel row.)
-    entries.append(.signatureHeader)
+    // (build 43: ONE card, no header item above it.)
     entries.append(.signatureName)
     entries.append(.signatureSubtitle)
     entries.append(.signatureChannel)
@@ -578,6 +691,13 @@ private func urgramSettingsControllerEntries(settings: UrgramSettings, isArabic:
     entries.append(.homeHideStory(settings.homeHideStoryButton))
     entries.append(.homeArchiveHidden(archiveHidden))
     entries.append(.openArchiveOnPull(settings.openArchiveOnPull))
+    // URGRAM (build 43): chat-list display rows (both editions).
+    entries.append(.threeLineChatPreview(settings.threeLineChatPreview))
+    entries.append(.compactChatListLayout(settings.compactChatListLayout))
+    entries.append(.hideSavedMessagesRow(settings.hideSavedMessagesRow))
+    entries.append(.hideFolderUnreadCounts(settings.hideFolderUnreadCounts))
+    entries.append(.disableGalleryCamera(settings.disableGalleryCamera))
+    entries.append(.disableCameraPreview(settings.disableCameraPreview))
 
     // (e) ambience — snow controls (the engine itself is unchanged).
     entries.append(.ambienceHeader)
@@ -634,12 +754,35 @@ private func urgramSettingsControllerEntries(settings: UrgramSettings, isArabic:
         }
         entries.append(.addKeywordFilter)
     }
+    // URGRAM (build 43): the startup-folder row's label resolves the
+    // stored filter id against the live folder list; a stale id (the
+    // folder was deleted) reads as Off, matching the consumer.
+    let startupFolderLabel: String
+    if settings.startupFolderId == 0 {
+        startupFolderLabel = isArabic ? "إيقاف" : "Off"
+    } else if let title = chatListFilters.compactMap({ filter -> String? in
+        if case let .filter(id, title, _, _) = filter, id == settings.startupFolderId {
+            return title.text
+        }
+        return nil
+    }).first {
+        startupFolderLabel = title
+    } else {
+        startupFolderLabel = isArabic ? "إيقاف" : "Off"
+    }
+    entries.append(.startupFolder(settings.startupFolderId, startupFolderLabel))
+    entries.append(.deleteRemovedMemberMessages(settings.deleteRemovedMemberMessages))
     // URGRAM (build 41): message-display rows (both editions).
     entries.append(.showSecondsInTimestamps(settings.showSecondsInTimestamps))
     entries.append(.showOriginalForwardTime(settings.showOriginalForwardTime))
     entries.append(.hideReactions(settings.hideReactions))
     entries.append(.confirmBeforeUnpin(settings.confirmBeforeUnpin))
     entries.append(.disableSwipeToNextChannel(settings.disableSwipeToNextChannel))
+    // URGRAM (build 43): message-behaviour rows (both editions).
+    entries.append(.showMessageId(settings.showMessageId))
+    entries.append(.hidePrivateActivityStatus(settings.hidePrivateActivityStatus))
+    entries.append(.hideChannelBottomPanel(settings.hideChannelBottomPanel))
+    entries.append(.hideVoiceRecordButton(settings.hideVoiceRecordButton))
 
     entries.append(.mediaHeader)
     entries.append(.defaultHDPhotos(settings.defaultHDPhotos))
@@ -648,6 +791,9 @@ private func urgramSettingsControllerEntries(settings: UrgramSettings, isArabic:
         entries.append(.voiceNoiseSuppression(settings.voiceNoiseSuppression))
     }
     entries.append(.stickerSize(settings.stickerSizePercent))
+    // URGRAM (build 43): media rows (both editions).
+    entries.append(.recentStickerLimit(settings.recentStickerLimit))
+    entries.append(.showMediaMetadata(settings.showMediaMetadata))
 
     entries.append(.callsHeader)
     entries.append(.callConfirmation(settings.callConfirmation))
@@ -658,6 +804,10 @@ private func urgramSettingsControllerEntries(settings: UrgramSettings, isArabic:
     if !isClean {
         entries.append(.translateOutgoingLongPress(settings.translateOutgoingLongPress))
     }
+    // URGRAM (build 43): translation-engine rows (both editions).
+    entries.append(.translationProvider(settings.translationProvider))
+    entries.append(.keepFormattingWhenTranslating(settings.keepFormattingWhenTranslating))
+    entries.append(.translateBeforeSend(settings.translateBeforeSend))
 
     entries.append(.fontHeader)
     entries.append(.fontChoice(urgramFontChoiceLabel(settings, isArabic: isArabic)))
@@ -676,6 +826,10 @@ private func urgramSettingsControllerEntries(settings: UrgramSettings, isArabic:
     if isClean {
         entries.append(.editionInfo)
     }
+    // URGRAM (build 43): profile-info rows (both editions).
+    entries.append(.showUserIdOnProfiles(settings.showUserIdOnProfiles))
+    entries.append(.showDataCenterOnProfiles(settings.showDataCenterOnProfiles))
+    entries.append(.showGroupIdOnProfiles(settings.showGroupIdOnProfiles))
 
     return entries
 }
@@ -876,6 +1030,53 @@ public func urgramSettingsController(context: AccountContext) -> ViewController 
             UrgramSettingsStore.shared.update { settings in
                 settings.snowIntensity = (settings.snowIntensity + 1) % 3
             }
+        },
+        pickStartupFolder: {
+            // URGRAM (build 43): pick from the live folder list
+            // (engine updatedChatListFilters, one shot); Off clears.
+            let presentationData = context.sharedContext.currentPresentationData.with { $0 }
+            let isArabic = presentationData.strings.primaryComponent.languageCode.hasPrefix("ar")
+            let _ = (context.engine.peers.updatedChatListFilters()
+            |> take(1)
+            |> deliverOnMainQueue).start(next: { filters in
+                let sheet = UIAlertController(title: isArabic ? "فتح مجلد عند بدء التشغيل" : "Open Folder on Startup", message: nil, preferredStyle: .actionSheet)
+                sheet.addAction(UIAlertAction(title: isArabic ? "إيقاف" : "Off", style: .default, handler: { _ in
+                    UrgramSettingsStore.shared.update { settings in
+                        settings.startupFolderId = 0
+                    }
+                }))
+                for filter in filters {
+                    if case let .filter(id, title, _, _) = filter {
+                        sheet.addAction(UIAlertAction(title: title.text, style: .default, handler: { _ in
+                            UrgramSettingsStore.shared.update { settings in
+                                settings.startupFolderId = id
+                            }
+                        }))
+                    }
+                }
+                sheet.addAction(UIAlertAction(title: presentationData.strings.Common_Cancel, style: .cancel))
+                presentImpl?(sheet)
+            })
+        },
+        cycleRecentStickerLimit: {
+            // URGRAM (build 43): cycle the recent-stickers cap through
+            // sensible values; 20 is upstream's hardcoded default.
+            let values: [Int32] = [10, 20, 30, 50, 100]
+            UrgramSettingsStore.shared.update { settings in
+                if let index = values.firstIndex(of: settings.recentStickerLimit) {
+                    settings.recentStickerLimit = values[(index + 1) % values.count]
+                } else {
+                    settings.recentStickerLimit = 20
+                }
+            }
+        },
+        cycleTranslationProvider: {
+            // URGRAM (build 43): 0 automatic → 1 Telegram server →
+            // 2 on-device → 0. Both engines are the tree's existing
+            // non-AI ones (see ChatTranslation).
+            UrgramSettingsStore.shared.update { settings in
+                settings.translationProvider = (settings.translationProvider + 1) % 3
+            }
         }
     )
 
@@ -901,10 +1102,11 @@ public func urgramSettingsController(context: AccountContext) -> ViewController 
         studioInline.draftPromise.get(),
         studioInline.presentationThemeSettingsSignal,
         studioInline.archiveHiddenSignal,
-        identityInline.versionSignal
+        identityInline.versionSignal,
+        context.engine.peers.updatedChatListFilters()
     )
     |> deliverOnMainQueue
-    |> map { presentationData, settings, draft, themeSettings, archiveHidden, _ -> (ItemListControllerState, (ItemListNodeState, Any)) in
+    |> map { presentationData, settings, draft, themeSettings, archiveHidden, _, chatListFilters -> (ItemListControllerState, (ItemListNodeState, Any)) in
         // The studio's color editor reads the latest theme settings
         // from this atomic (its standalone signal used to swap it).
         let _ = studioInline.themeSettingsValue.swap(themeSettings)
@@ -916,7 +1118,7 @@ public func urgramSettingsController(context: AccountContext) -> ViewController 
         let studioEntries = studioInline.entries(presentationData: presentationData, settings: settings, draft: draft, themeSettings: themeSettings, archiveHidden: archiveHidden)
 
         let controllerState = ItemListControllerState(presentationData: ItemListPresentationData(presentationData), title: .text("Urgram"), leftNavigationButton: nil, rightNavigationButton: nil, backNavigationButton: ItemListBackButton(title: presentationData.strings.Common_Back))
-        let listState = ItemListNodeState(presentationData: ItemListPresentationData(presentationData), entries: urgramSettingsControllerEntries(settings: settings, isArabic: presentationData.strings.primaryComponent.languageCode.hasPrefix("ar"), accountId: context.account.peerId.toInt64(), datacenterId: Int32(context.account.network.datacenterId), identityEntries: identityEntries, studioEntries: studioEntries, archiveHidden: archiveHidden), style: .blocks, animateChanges: true)
+        let listState = ItemListNodeState(presentationData: ItemListPresentationData(presentationData), entries: urgramSettingsControllerEntries(settings: settings, isArabic: presentationData.strings.primaryComponent.languageCode.hasPrefix("ar"), accountId: context.account.peerId.toInt64(), datacenterId: Int32(context.account.network.datacenterId), identityEntries: identityEntries, studioEntries: studioEntries, archiveHidden: archiveHidden, chatListFilters: chatListFilters), style: .blocks, animateChanges: true)
 
         return (controllerState, (listState, arguments))
     }
