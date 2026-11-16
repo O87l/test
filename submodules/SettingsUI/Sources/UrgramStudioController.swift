@@ -201,6 +201,24 @@ func urgramStudioResetAppearance(context: AccountContext) {
     }
 }
 
+// URGRAM (build 44): the accent colour is picked from an inline
+// strip of circles (the same strip component as the ready designs),
+// not by pushing the colour editor. Ten curated colours; tapping one
+// applies it live through the studio apply path, and the «لون مخصص»
+// row under the strip still opens the full editor for fine-tuning.
+private let urgramStudioAccentPalette: [Int32] = [
+    Int32(bitPattern: 0xff2aabee),
+    Int32(bitPattern: 0xff00c2e8),
+    Int32(bitPattern: 0xff00b894),
+    Int32(bitPattern: 0xff4dcc5e),
+    Int32(bitPattern: 0xffffd60a),
+    Int32(bitPattern: 0xffff9500),
+    Int32(bitPattern: 0xfff55783),
+    Int32(bitPattern: 0xffff3b30),
+    Int32(bitPattern: 0xff7b2ff7),
+    Int32(bitPattern: 0xff5e5ce6)
+]
+
 // URGRAM (Studio V2): ready-made designs, applied in one tap through the
 // same apply path as saved designs. Values are ordinary UrgramThemeDesign
 // values (ARGB colors; wallpaper mode 1 = solid, 2 = gradient).
@@ -934,6 +952,8 @@ final class UrgramStudioControllerArguments {
     let context: AccountContext
     let updateDraft: ((inout UrgramThemeDesign) -> Void) -> Void
     let openColorEditor: (UrgramStudioColorTarget) -> Void
+    // URGRAM (build 44): a tap on the inline accent strip.
+    let selectAccentColor: (Int) -> Void
     let applyDraft: () -> Void
     let saveDraft: () -> Void
     let resetAppearance: () -> Void
@@ -946,10 +966,11 @@ final class UrgramStudioControllerArguments {
     let setArchiveHidden: (Bool) -> Void
     let cycleSnowIntensity: () -> Void
 
-    init(context: AccountContext, updateDraft: @escaping ((inout UrgramThemeDesign) -> Void) -> Void, openColorEditor: @escaping (UrgramStudioColorTarget) -> Void, applyDraft: @escaping () -> Void, saveDraft: @escaping () -> Void, resetAppearance: @escaping () -> Void, designAction: @escaping (UrgramThemeDesign) -> Void, importDesign: @escaping () -> Void, applyPreset: @escaping (UrgramThemeDesign) -> Void, cycleFontSize: @escaping (Bool) -> Void, updateHomeFlag: @escaping (WritableKeyPath<UrgramSettings, Bool>, Bool) -> Void, setArchiveHidden: @escaping (Bool) -> Void, cycleSnowIntensity: @escaping () -> Void) {
+    init(context: AccountContext, updateDraft: @escaping ((inout UrgramThemeDesign) -> Void) -> Void, openColorEditor: @escaping (UrgramStudioColorTarget) -> Void, selectAccentColor: @escaping (Int) -> Void, applyDraft: @escaping () -> Void, saveDraft: @escaping () -> Void, resetAppearance: @escaping () -> Void, designAction: @escaping (UrgramThemeDesign) -> Void, importDesign: @escaping () -> Void, applyPreset: @escaping (UrgramThemeDesign) -> Void, cycleFontSize: @escaping (Bool) -> Void, updateHomeFlag: @escaping (WritableKeyPath<UrgramSettings, Bool>, Bool) -> Void, setArchiveHidden: @escaping (Bool) -> Void, cycleSnowIntensity: @escaping () -> Void) {
         self.context = context
         self.updateDraft = updateDraft
         self.openColorEditor = openColorEditor
+        self.selectAccentColor = selectAccentColor
         self.applyDraft = applyDraft
         self.saveDraft = saveDraft
         self.resetAppearance = resetAppearance
@@ -993,7 +1014,12 @@ enum UrgramStudioControllerEntry: ItemListNodeEntry {
     case presetsStrip([Int32], Int)
 
     case interfaceHeader
-    case accent(Int32)
+    // URGRAM (build 44): the accent row is an inline strip of colour
+    // circles now (payload = palette colours + the selected index,
+    // -1 = the current accent is a custom colour), and the full
+    // colour editor stays reachable via the «لون مخصص» row under it.
+    case accentStrip([Int32], Int)
+    case customColor(Int32)
 
     case textsHeader
     case chatFontSize(Int32)
@@ -1041,7 +1067,7 @@ enum UrgramStudioControllerEntry: ItemListNodeEntry {
             return 40 + UrgramStudioSection.preview.rawValue
         case .presetsHeader, .presetsStrip:
             return 40 + UrgramStudioSection.presets.rawValue
-        case .interfaceHeader, .accent:
+        case .interfaceHeader, .accentStrip, .customColor:
             return 40 + UrgramStudioSection.interface.rawValue
         case .textsHeader, .chatFontSize, .listFontSize, .largeEmoji, .serifFont:
             return 40 + UrgramStudioSection.texts.rawValue
@@ -1071,7 +1097,8 @@ enum UrgramStudioControllerEntry: ItemListNodeEntry {
         // the enum stays monotonic in (section, stableId)).
         case .presetsStrip: return 11
         case .interfaceHeader: return 20
-        case .accent: return 21
+        case .accentStrip: return 21
+        case .customColor: return 22
         // URGRAM (build 43): texts block moved above bubbles (sketch
         // order); its stableIds move with it to stay monotonic.
         case .textsHeader: return 30
@@ -1132,8 +1159,10 @@ enum UrgramStudioControllerEntry: ItemListNodeEntry {
             if case let .presetsStrip(rhsColors, rhsSelected) = rhs, lhsColors == rhsColors, lhsSelected == rhsSelected { return true } else { return false }
         case .interfaceHeader:
             if case .interfaceHeader = rhs { return true } else { return false }
-        case let .accent(lhsValue):
-            if case let .accent(rhsValue) = rhs, lhsValue == rhsValue { return true } else { return false }
+        case let .accentStrip(lhsColors, lhsSelected):
+            if case let .accentStrip(rhsColors, rhsSelected) = rhs, lhsColors == rhsColors, lhsSelected == rhsSelected { return true } else { return false }
+        case let .customColor(lhsValue):
+            if case let .customColor(rhsValue) = rhs, lhsValue == rhsValue { return true } else { return false }
         case .bubblesHeader:
             if case .bubblesHeader = rhs { return true } else { return false }
         case let .bubbleDerived(lhsValue):
@@ -1225,9 +1254,18 @@ enum UrgramStudioControllerEntry: ItemListNodeEntry {
                 }
             })
         case .interfaceHeader:
-            return ItemListSectionHeaderItem(presentationData: presentationData, text: urgramText(presentationData, "Interface Colors", "ألوان الواجهة"), sectionId: self.section)
-        case let .accent(value):
-            return ItemListDisclosureItem(presentationData: presentationData, title: urgramText(presentationData, "Accent Color", "لون التمييز"), label: urgramStudioHexString(UInt32(bitPattern: value)), sectionId: self.section, style: .blocks, action: {
+            // URGRAM (build 44): the section holds only the accent
+            // strip + custom-colour row, so the header carries the
+            // sketch's own label.
+            return ItemListSectionHeaderItem(presentationData: presentationData, text: urgramText(presentationData, "Accent Color", "لون التمييز"), sectionId: self.section)
+        case let .accentStrip(colors, selectedIndex):
+            // URGRAM (build 44): the accent strip — same component as
+            // the ready-designs strip; a tap applies that accent live.
+            return UrgramStudioPresetsStripItem(systemStyle: .glass, theme: presentationData.theme, colors: colors, selectedIndex: selectedIndex, sectionId: self.section, action: { index in
+                arguments.selectAccentColor(index)
+            })
+        case let .customColor(value):
+            return ItemListDisclosureItem(presentationData: presentationData, title: urgramText(presentationData, "Custom Color", "لون مخصص"), label: urgramStudioHexString(UInt32(bitPattern: value)), sectionId: self.section, style: .blocks, action: {
                 arguments.openColorEditor(.accent)
             })
         case .bubblesHeader:
@@ -1420,7 +1458,11 @@ func urgramStudioControllerEntries(presentationData: PresentationData, settings:
     entries.append(.presetsStrip(urgramStudioPresets.map { $0.design.accentColor }, selectedPresetIndex))
 
     entries.append(.interfaceHeader)
-    entries.append(.accent(parameters.accentColor))
+    // URGRAM (build 44): accent as an inline strip (selected = the
+    // palette colour equal to the draft accent, else -1) + the
+    // custom-colour row that opens the full editor.
+    entries.append(.accentStrip(urgramStudioAccentPalette, urgramStudioAccentPalette.firstIndex(of: parameters.accentColor) ?? -1))
+    entries.append(.customColor(parameters.accentColor))
 
     entries.append(.textsHeader)
     entries.append(.chatFontSize(effectiveChatFontRaw))
@@ -1634,6 +1676,23 @@ final class UrgramStudioInlineState {
                 let _ = draftValue.swap(updatedDraft)
                 draftPromise.set(updatedDraft)
             }))
+        },
+        selectAccentColor: { index in
+            // URGRAM (build 44): set the draft's accent from the strip
+            // palette, then run the same live apply as «تطبيق
+            // التصميم» — the whole app re-themes on the tap.
+            guard index >= 0 && index < urgramStudioAccentPalette.count else {
+                return
+            }
+            var draft = draftValue.with { $0 }
+            draft.parameters.accentColor = urgramStudioAccentPalette[index]
+            draft.sourceDesignId = nil
+            draft.parameters.id = ""
+            let _ = draftValue.swap(draft)
+            draftPromise.set(draft)
+            var design = draft.parameters
+            design.id = ""
+            urgramStudioApplyDesign(context: context, design: design)
         },
         applyDraft: {
             let draft = draftValue.with { $0 }
@@ -1869,23 +1928,48 @@ private enum UrgramStudioColorComponent {
     case brightness
 }
 
+// URGRAM (build 44): organized shade strips at the top of the colour
+// editor — one row per hue family (reds, oranges, yellows, greens,
+// blues, purples) plus a neutrals row, six shades each from deep to
+// pale, generated in HSB so the ramps are even. Tapping a shade sets
+// the colour in place (the editor stays open for slider fine-tuning,
+// unlike the named presets below which pick-and-dismiss).
+private func urgramStudioShadeColor(hue: CGFloat, saturation: CGFloat, brightness: CGFloat) -> UInt32 {
+    return UIColor(hue: hue, saturation: saturation, brightness: brightness, alpha: 1.0).argb
+}
+
+private let urgramStudioShadeFamilies: [[UInt32]] = {
+    let hueFamilies: [CGFloat] = [0.0, 0.07, 0.13, 0.35, 0.58, 0.76]
+    let steps: [(CGFloat, CGFloat)] = [(0.85, 0.30), (0.80, 0.48), (0.85, 0.66), (0.92, 0.82), (1.0, 0.97), (0.45, 0.95)]
+    var families: [[UInt32]] = hueFamilies.map { hue in
+        steps.map { urgramStudioShadeColor(hue: hue, saturation: $0.0, brightness: $0.1) }
+    }
+    families.append([0.05, 0.22, 0.40, 0.58, 0.76, 0.94].map { urgramStudioShadeColor(hue: 0.0, saturation: 0.0, brightness: $0) })
+    return families
+}()
+
 private final class UrgramStudioColorControllerArguments {
     let selectPreset: (Int) -> Void
+    let selectShade: (UInt32) -> Void
     let updateComponent: (UrgramStudioColorComponent, CGFloat) -> Void
 
-    init(selectPreset: @escaping (Int) -> Void, updateComponent: @escaping (UrgramStudioColorComponent, CGFloat) -> Void) {
+    init(selectPreset: @escaping (Int) -> Void, selectShade: @escaping (UInt32) -> Void, updateComponent: @escaping (UrgramStudioColorComponent, CGFloat) -> Void) {
         self.selectPreset = selectPreset
+        self.selectShade = selectShade
         self.updateComponent = updateComponent
     }
 }
 
 private enum UrgramStudioColorSection: Int32 {
+    case shades
     case current
     case presets
     case custom
 }
 
 private enum UrgramStudioColorControllerEntry: ItemListNodeEntry {
+    case shadesHeader
+    case shadeStrip(Int, Int)
     case currentHeader
     case currentSwatch(UInt32)
     case presetsHeader
@@ -1897,6 +1981,8 @@ private enum UrgramStudioColorControllerEntry: ItemListNodeEntry {
 
     var section: ItemListSectionId {
         switch self {
+        case .shadesHeader, .shadeStrip:
+            return UrgramStudioColorSection.shades.rawValue
         case .currentHeader, .currentSwatch:
             return UrgramStudioColorSection.current.rawValue
         case .presetsHeader, .preset:
@@ -1908,6 +1994,8 @@ private enum UrgramStudioColorControllerEntry: ItemListNodeEntry {
 
     var stableId: Int32 {
         switch self {
+        case .shadesHeader: return -20
+        case let .shadeStrip(family, _): return -19 + Int32(family)
         case .currentHeader: return 0
         case .currentSwatch: return 1
         case .presetsHeader: return 10
@@ -1927,6 +2015,15 @@ private enum UrgramStudioColorControllerEntry: ItemListNodeEntry {
         let arguments = arguments as! UrgramStudioColorControllerArguments
         let isArabic = urgramIsArabicLanguage(presentationData)
         switch self {
+        case .shadesHeader:
+            return ItemListSectionHeaderItem(presentationData: presentationData, text: urgramText(presentationData, "Color Shades", "درجات الألوان"), sectionId: self.section)
+        case let .shadeStrip(family, selectedIndex):
+            let shades = urgramStudioShadeFamilies[family]
+            return UrgramStudioPresetsStripItem(systemStyle: .glass, theme: presentationData.theme, colors: shades.map { Int32(bitPattern: $0) }, selectedIndex: selectedIndex, sectionId: self.section, action: { index in
+                if index >= 0 && index < shades.count {
+                    arguments.selectShade(shades[index])
+                }
+            })
         case .currentHeader:
             return ItemListSectionHeaderItem(presentationData: presentationData, text: urgramText(presentationData, "Current Color", "اللون الحالي"), sectionId: self.section)
         case let .currentSwatch(value):
@@ -1985,6 +2082,18 @@ public func urgramStudioColorController(context: AccountContext, title: String, 
             updated(color)
             dismissImpl?()
         },
+        selectShade: { color in
+            // URGRAM (build 44): a shade tap sets the colour in place
+            // (HSB sliders follow it) and the editor STAYS OPEN —
+            // shades are the fine-tuning surface, presets dismiss.
+            var hue: CGFloat = 0.0
+            var saturation: CGFloat = 0.0
+            var brightness: CGFloat = 0.0
+            UIColor(argb: color).getHue(&hue, saturation: &saturation, brightness: &brightness, alpha: nil)
+            let _ = hsbValue.swap(UrgramStudioHSB(hue: hue, saturation: saturation, brightness: brightness))
+            colorPromise.set(color)
+            updated(color)
+        },
         updateComponent: { component, value in
             var hsb = hsbValue.with { $0 }
             switch component {
@@ -2014,6 +2123,13 @@ public func urgramStudioColorController(context: AccountContext, title: String, 
 
         let hsb = hsbValue.with { $0 }
         var entries: [UrgramStudioColorControllerEntry] = []
+        // URGRAM (build 44): the shade strips sit at the very top of
+        // the editor, above the current-colour swatch, the named
+        // presets and the HSB sliders.
+        entries.append(.shadesHeader)
+        for (family, shades) in urgramStudioShadeFamilies.enumerated() {
+            entries.append(.shadeStrip(family, shades.firstIndex(of: color) ?? -1))
+        }
         entries.append(.currentHeader)
         entries.append(.currentSwatch(color))
         entries.append(.presetsHeader)
