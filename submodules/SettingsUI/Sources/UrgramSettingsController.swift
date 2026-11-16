@@ -124,10 +124,15 @@ private enum UrgramSettingsControllerEntry: ItemListNodeEntry {
     // always lived here.
     // URGRAM (build 43): the signature is ONE card — no section header
     // above it (the «المطوّر» header duplicated the in-card
-    // «مطوّر أورغرام» subtitle line on device). Name row, its subtitle
-    // line, and the channel row, all in the signature section.
-    case signatureName
-    case signatureSubtitle
+    // «مطوّر أورغرام» subtitle line on device).
+    // URGRAM (build 45): name + «المطوّر» are ONE entry now. As two
+    // entries they rendered as detached pieces on device: the name in
+    // its block, then «المطوّر» as a floating gray line OUTSIDE the
+    // card (ItemListTextItem has no .blocks style — it is the plain
+    // footer item), then the channel row as another block. One entry
+    // whose item renders both lines inside one block is the only way
+    // to guarantee one card.
+    case signature
     case signatureChannel
 
     case identity(UrgramIdentityControllerEntry)
@@ -238,7 +243,7 @@ private enum UrgramSettingsControllerEntry: ItemListNodeEntry {
 
     var section: ItemListSectionId {
         switch self {
-        case .signatureName, .signatureSubtitle, .signatureChannel:
+        case .signature, .signatureChannel:
             return UrgramSettingsSection.signature.rawValue
         case let .identity(wrapped):
             // The wrapped enums return unified-page section ids
@@ -280,9 +285,8 @@ private enum UrgramSettingsControllerEntry: ItemListNodeEntry {
         // they sort before the classic sections: signature, identity,
         // studio, home, ambience, then the classic sections (whose
         // ranges build 40 re-blocked — see the chats block below).
-        case .signatureName: return -499999
-        case .signatureSubtitle: return -499998
-        case .signatureChannel: return -499997
+        case .signature: return -499999
+        case .signatureChannel: return -499998
         case let .identity(wrapped): return -400000 + wrapped.stableId
         case let .studio(wrapped): return -300000 + wrapped.stableId
         case .homeHeader: return -200000
@@ -389,22 +393,25 @@ private enum UrgramSettingsControllerEntry: ItemListNodeEntry {
     func item(presentationData: ItemListPresentationData, arguments: Any) -> ListViewItem {
         let arguments = arguments as! UrgramSettingsControllerArguments
         switch self {
-        case .signatureName:
-            // URGRAM (build 40): the signature is a header card now, not
-            // a form-style label row: the name as a primary-text row
-            // (ItemListMultilineTextItem renders in the theme's primary
-            // text colour), the role as a quiet secondary-text line
-            // under it, then the channel row.
-            // URGRAM (build 43): no section header above the card — the
-            // name is the card's first row and the developer line is
-            // its in-card subtitle, not a second header.
-            // URGRAM (build 44): the subtitle is just «المطوّر» — the
-            // Urgram attribution moved into the channel row's label.
-            return ItemListMultilineTextItem(presentationData: presentationData, text: "عبدالباسط خضير", enabledEntityTypes: [], sectionId: self.section, style: .blocks)
-        case .signatureSubtitle:
-            return ItemListTextItem(presentationData: presentationData, text: .plain(urgramText(presentationData, "The Developer", "المطوّر")), sectionId: self.section)
+        case .signature:
+            // URGRAM (build 45): ONE item, ONE card — the name and
+            // «المطوّر» as the two lines of a single multiline text
+            // item in .blocks style. Builds 43/44 carried them as two
+            // entries, but the subtitle entry's ItemListTextItem has
+            // no .blocks style, so on device it rendered as a floating
+            // gray line outside the card, between two separate blocks
+            // (the user's build-48 verdict: «اسمي ما مكتوب جنبه
+            // المطور»). ItemListMultilineTextItem takes a single-style
+            // plain string, so the second line cannot be styled
+            // quieter — the contract that matters is the one card:
+            // name line, «المطوّر» directly under it, inside it.
+            return ItemListMultilineTextItem(presentationData: presentationData, text: "عبدالباسط خضير\n" + urgramText(presentationData, "The Developer", "المطوّر"), enabledEntityTypes: [], sectionId: self.section, style: .blocks)
         case .signatureChannel:
-            return ItemListDisclosureItem(presentationData: presentationData, title: urgramText(presentationData, "Official channel of the developer and the Urgram app", "القناة الرسمية للمطوّر وتطبيق Urgram"), label: "ipafilesfor", sectionId: self.section, style: .blocks, action: {
+            // URGRAM (build 45): the row's only text is «القناة رسمية
+            // للتطبيق» — the long build-44 label and the «ipafilesfor»
+            // username label beside it are deleted at the user's
+            // order; the tap still opens the channel.
+            return ItemListDisclosureItem(presentationData: presentationData, title: urgramText(presentationData, "The app's official channel", "القناة رسمية للتطبيق"), label: "", sectionId: self.section, style: .blocks, action: {
                 arguments.openChannel()
             })
         case let .identity(wrapped):
@@ -662,8 +669,9 @@ private func urgramSettingsControllerEntries(settings: UrgramSettings, isArabic:
     // URGRAM (build 39, unified page): (a) developer signature.
     // (build 40: header card — name, subtitle, channel row.)
     // (build 43: ONE card, no header item above it.)
-    entries.append(.signatureName)
-    entries.append(.signatureSubtitle)
+    // (build 45: name + «المطوّر» merged into the single .signature
+    // entry — see the enum note.)
+    entries.append(.signature)
     entries.append(.signatureChannel)
 
     // (b) banner + identity — the full editor, inline (clean-legal,
