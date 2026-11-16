@@ -881,7 +881,6 @@ final class UrgramStudioPresetsStripItemNode: ListViewItemNode {
                     while strongSelf.circleNodes.count < item.colors.count {
                         let circleNode = ASButtonNode()
                         circleNode.displaysAsynchronously = false
-                        circleNode.displayWithoutProcessing = true
                         circleNode.addTarget(strongSelf, action: #selector(strongSelf.circleTapped(_:)), forControlEvents: .touchUpInside)
                         strongSelf.addSubnode(circleNode)
                         strongSelf.circleNodes.append(circleNode)
