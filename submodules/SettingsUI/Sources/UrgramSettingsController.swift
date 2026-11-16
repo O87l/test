@@ -396,13 +396,15 @@ private enum UrgramSettingsControllerEntry: ItemListNodeEntry {
             // text colour), the role as a quiet secondary-text line
             // under it, then the channel row.
             // URGRAM (build 43): no section header above the card — the
-            // name is the card's first row and «مطوّر أورغرام» is its
-            // in-card subtitle line, not a second header.
+            // name is the card's first row and the developer line is
+            // its in-card subtitle, not a second header.
+            // URGRAM (build 44): the subtitle is just «المطوّر» — the
+            // Urgram attribution moved into the channel row's label.
             return ItemListMultilineTextItem(presentationData: presentationData, text: "عبدالباسط خضير", enabledEntityTypes: [], sectionId: self.section, style: .blocks)
         case .signatureSubtitle:
-            return ItemListTextItem(presentationData: presentationData, text: .plain(urgramText(presentationData, "Urgram Developer", "مطوّر أورغرام")), sectionId: self.section)
+            return ItemListTextItem(presentationData: presentationData, text: .plain(urgramText(presentationData, "The Developer", "المطوّر")), sectionId: self.section)
         case .signatureChannel:
-            return ItemListDisclosureItem(presentationData: presentationData, title: urgramText(presentationData, "Urgram channel on Telegram", "قناة أورغرام على تيليغرام"), label: "ipafilesfor", sectionId: self.section, style: .blocks, action: {
+            return ItemListDisclosureItem(presentationData: presentationData, title: urgramText(presentationData, "Official channel of the developer and the Urgram app", "القناة الرسمية للمطوّر وتطبيق Urgram"), label: "ipafilesfor", sectionId: self.section, style: .blocks, action: {
                 arguments.openChannel()
             })
         case let .identity(wrapped):
