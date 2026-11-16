@@ -787,7 +787,7 @@ final class UrgramStudioPresetsStripItemNode: ListViewItemNode {
     private let bottomStripeNode: ASDisplayNode
     private let maskNode: ASImageNode
 
-    private var circleNodes: [ASImageNode] = []
+    private var circleNodes: [ASButtonNode] = []
 
     private var item: UrgramStudioPresetsStripItem?
 
@@ -806,7 +806,7 @@ final class UrgramStudioPresetsStripItemNode: ListViewItemNode {
         super.init(layerBacked: false)
     }
 
-    @objc private func circleTapped(_ node: ASImageNode) {
+    @objc private func circleTapped(_ node: ASButtonNode) {
         guard let item = self.item, let index = self.circleNodes.firstIndex(where: { $0 === node }), index < item.colors.count else {
             return
         }
@@ -879,7 +879,7 @@ final class UrgramStudioPresetsStripItemNode: ListViewItemNode {
                     strongSelf.bottomStripeNode.frame = CGRect(origin: CGPoint(x: bottomStripeInset, y: contentSize.height + bottomStripeOffset), size: CGSize(width: layoutSize.width - bottomStripeInset - params.rightInset - separatorRightInset, height: separatorHeight))
 
                     while strongSelf.circleNodes.count < item.colors.count {
-                        let circleNode = ASImageNode()
+                        let circleNode = ASButtonNode()
                         circleNode.displaysAsynchronously = false
                         circleNode.displayWithoutProcessing = true
                         circleNode.addTarget(strongSelf, action: #selector(strongSelf.circleTapped(_:)), forControlEvents: .touchUpInside)
@@ -896,7 +896,7 @@ final class UrgramStudioPresetsStripItemNode: ListViewItemNode {
                             let diameter: CGFloat = selected ? 34.0 : 30.0
                             let centerX = params.leftInset + sidePadding + slotWidth * (CGFloat(index) + 0.5)
                             circleNode.frame = CGRect(x: centerX - diameter / 2.0, y: (contentSize.height - diameter) / 2.0, width: diameter, height: diameter)
-                            circleNode.image = urgramStudioPresetCircleImage(argb: item.colors[index], selected: selected, ringColor: item.theme.list.itemAccentColor)
+                            circleNode.setImage(urgramStudioPresetCircleImage(argb: item.colors[index], selected: selected, ringColor: item.theme.list.itemAccentColor), for: .normal)
                         } else {
                             circleNode.isHidden = true
                         }
