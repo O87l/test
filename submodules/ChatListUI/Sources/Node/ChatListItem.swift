@@ -2158,7 +2158,13 @@ public class ChatListItemNode: ItemListRevealOptionsItemNode {
             }
             
             var avatarDiameter = min(60.0, floor(item.presentationData.fontSize.baseDisplaySize * 60.0 / 17.0))
-            
+            // URGRAM (build 43): compact layout — smaller avatars
+            // (the command-prefix and side-list overrides below still
+            // win where they apply).
+            if UrgramFeatureHooks.compactChatListLayout {
+                avatarDiameter = min(avatarDiameter, 48.0)
+            }
+
             if case let .peer(peerData) = item.content, let customMessageListData = peerData.customMessageListData, customMessageListData.commandPrefix != nil {
                 avatarDiameter = 40.0
             }
@@ -2573,7 +2579,12 @@ public class ChatListItemNode: ItemListRevealOptionsItemNode {
                     
                     switch peerValue.peer {
                     case .user, .secretChat:
-                        if let peerPresence = peerPresence {
+                        // URGRAM (build 43): hide activity status in
+                        // private chats — the typing/recording row is
+                        // never shown for 1-1 and secret chats.
+                        if UrgramFeatureHooks.hidePrivateActivityStatus {
+                            inputActivities = nil
+                        } else if let peerPresence = peerPresence {
                             if case .present = peerPresence.status {
                                 inputActivities = inputActivitiesValue
                             } else if item.context.sharedContext.immediateExperimentalUISettings.alwaysDisplayTyping {
@@ -2726,6 +2737,11 @@ public class ChatListItemNode: ItemListRevealOptionsItemNode {
             
             // if changed, adjust setupItem accordingly
             var avatarDiameter = min(60.0, floor(item.presentationData.fontSize.baseDisplaySize * 60.0 / 17.0))
+            // URGRAM (build 43): compact layout — smaller avatars
+            // (the overrides below still win where they apply).
+            if UrgramFeatureHooks.compactChatListLayout {
+                avatarDiameter = min(avatarDiameter, 48.0)
+            }
             let avatarLeftEdgeInset: CGFloat = item.useCommunityViewLayout ? 10.0 : 16.0
             let avatarLeftInset: CGFloat
             
@@ -4043,7 +4059,11 @@ public class ChatListItemNode: ItemListRevealOptionsItemNode {
             let (textLayout, textApply) = textLayout(TextNodeLayoutArguments(
                 attributedString: textAttributedString,
                 backgroundColor: nil,
-                maximumNumberOfLines: (authorAttributedString == nil && itemTags.isEmpty && forumThread == nil && topForumTopicItems.isEmpty) ? 2 : 1,
+                // URGRAM (build 43): the preview line cap — compact
+                // layout forces one line, three-line preview allows
+                // three (compact wins if both are on); side-list rows
+                // keep the stock cap (their height fits separately).
+                maximumNumberOfLines: (authorAttributedString == nil && itemTags.isEmpty && forumThread == nil && topForumTopicItems.isEmpty) ? (UrgramFeatureHooks.compactChatListLayout && !item.isSideListCompactPeerRow ? 1 : (UrgramFeatureHooks.threeLineChatPreview && !item.isSideListCompactPeerRow ? 3 : 2)) : 1,
                 truncationType: .end,
                 constrainedSize: CGSize(width: textMaxWidth, height: .greatestFiniteMagnitude),
                 alignment: .natural,
@@ -4274,7 +4294,17 @@ public class ChatListItemNode: ItemListRevealOptionsItemNode {
                 itemHeight = titleLayout.size.height + measureLayout.size.height * textLineCount + 24.0
             } else {
                 itemHeight += titleLayout.size.height
-                itemHeight += measureLayout.size.height * 3.0
+                // URGRAM (build 43): the stock three-measure budget
+                // fits title + author + two preview lines. Compact
+                // layout drops one measure line; three-line preview
+                // adds one when this preview actually wraps to three.
+                var measureLineCount: CGFloat = 3.0
+                if UrgramFeatureHooks.compactChatListLayout && !item.isSideListCompactPeerRow {
+                    measureLineCount = 2.0
+                } else if UrgramFeatureHooks.threeLineChatPreview && !item.isSideListCompactPeerRow && textLayout.numberOfLines > 2 {
+                    measureLineCount = 4.0
+                }
+                itemHeight += measureLayout.size.height * measureLineCount
                 itemHeight += titleSpacing
                 itemHeight += authorSpacing
             }

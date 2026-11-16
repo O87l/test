@@ -214,7 +214,14 @@ public func chatListFilterItems(context: AccountContext) -> Signal<(Int, [(ChatL
                     count += correction.count
                     unmutedUnreadCount += correction.unmuted
                 }
-                result.append((filter, max(0, count), unmutedUnreadCount > 0))
+                // URGRAM (build 43): hide folder unread counts — the
+                // folder tabs render no badge. The total app badge
+                // (the outer tuple value) is unaffected.
+                if UrgramFeatureHooks.hideFolderUnreadCounts, case .filter = filter {
+                    result.append((filter, 0, false))
+                } else {
+                    result.append((filter, max(0, count), unmutedUnreadCount > 0))
+                }
             }
             
             return (totalBadge, result)

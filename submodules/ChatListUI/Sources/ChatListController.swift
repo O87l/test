@@ -4165,6 +4165,18 @@ public class ChatListControllerImpl: TelegramBaseController, ChatListController 
             }
             
             var selectedEntryId = !strongSelf.initializedFilters ? firstItemEntryId : strongSelf.chatListDisplayNode.mainContainerNode.currentItemFilter
+            // URGRAM (build 43): open the chosen folder on startup —
+            // only on this first initialization pass, and only if the
+            // folder still exists among the resolved tab items (a
+            // deleted folder silently falls back to the stock first
+            // item, and the switch-to-filter block below performs the
+            // actual switch).
+            if !strongSelf.initializedFilters, UrgramFeatureHooks.startupFolderId != 0 {
+                let startupEntryId = ChatListFilterTabEntryId.filter(UrgramFeatureHooks.startupFolderId)
+                if resolvedItems.contains(where: { $0.id == startupEntryId }) {
+                    selectedEntryId = startupEntryId
+                }
+            }
             var resetCurrentEntry = false
             if !resolvedItems.contains(where: { $0.id == selectedEntryId }) {
                 resetCurrentEntry = true

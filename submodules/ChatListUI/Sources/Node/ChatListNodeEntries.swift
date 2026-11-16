@@ -835,6 +835,11 @@ func chatListNodeEntriesForView(view: EngineChatList, state: ChatListNodeState, 
                 }
             }
             
+            // URGRAM (build 43): hide the Saved Messages row in the
+            // main list when the toggle is on (the chat itself stays
+            // reachable via search and the drawer, exactly like the
+            // archive row's existing hide).
+            if !(UrgramFeatureHooks.hideSavedMessagesRow && isMainTab) {
             result.append(.PeerEntry(ChatListNodeEntry.PeerEntryData(
                 index: .chatList(EngineChatList.Item.Index.ChatList.absoluteUpperBound.predecessor),
                 presentationData: state.presentationData,
@@ -864,6 +869,7 @@ func chatListNodeEntriesForView(view: EngineChatList, state: ChatListNodeState, 
                 requiresPremiumForMessaging: false,
                 displayAsTopicList: false
             )))
+            }
         } else {
             if !filteredAdditionalItemEntries.isEmpty {
                 for item in filteredAdditionalItemEntries.reversed() {
