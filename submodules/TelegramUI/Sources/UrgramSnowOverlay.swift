@@ -333,13 +333,15 @@ final class UrgramSnowView: UIView {
             flake.y += flake.fallSpeed * dt
             let renderX = flake.x + sin(flake.swayPhase) * flake.swayAmount
             let column = min(self.pileHeights.count - 1, max(0, Int(renderX / UrgramSnowView.columnWidth)))
-            // URGRAM (build 44): shelf landing first — a flake whose
-            // centre is still above the navigation bar's bottom edge
+            // URGRAM (build 44): shelf landing first — a flake that
+            // was above the navigation bar's bottom edge before this
+            // frame's move (fast flakes travel several points a frame
+            // and would tunnel through the shelf's landing window)
             // and whose bottom reaches the shelf surface in its
             // column deposits there, while the shelf column is below
             // its cap; a full shelf lets the flake fall through to
             // the bottom pile.
-            if let shelfY = self.navShelfY, column < self.shelfHeights.count, self.shelfHeights[column] < UrgramSnowView.shelfCap, flake.y < shelfY, flake.y + flake.radius >= shelfY - self.shelfHeights[column] {
+            if let shelfY = self.navShelfY, column < self.shelfHeights.count, self.shelfHeights[column] < UrgramSnowView.shelfCap, flake.y - flake.fallSpeed * dt < shelfY, flake.y + flake.radius >= shelfY - self.shelfHeights[column] {
                 self.shelfHeights[column] = min(UrgramSnowView.shelfCap, self.shelfHeights[column] + flake.radius * 0.22)
                 continue
             }
