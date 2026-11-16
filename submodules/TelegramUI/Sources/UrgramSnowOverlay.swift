@@ -31,7 +31,9 @@ import TelegramUIPreferences
 //   CMMotionManager steering adds a tilt bias (gravity.x * 60,
 //   smoothed) to the horizontal velocity.
 // - Intensity is the LIVE-FLAKE CAP, applied the moment it changes:
-//   light 70, medium 130, heavy 200 flakes on screen at once.
+//   light 130, medium 220, heavy 340 flakes on screen at once
+//   (build 44: raised from 70/130/200 — the steps felt too close and
+//   too light overall, the user's build-43 verdict).
 // - Fallen snow ACCUMULATES as a heightfield along the bottom edge:
 //   6pt columns; a landing flake deposits ≈ radius * 0.22 of height;
 //   relaxation slumps material sideways past the repose slope
@@ -41,6 +43,18 @@ import TelegramUIPreferences
 //   Flakes cannot settle on individual chat rows or buttons (they
 //   scroll); the pile forms on the fixed bottom edge — the honest
 //   limit, already explained to the user.
+// - Build 44: settling SHELVES on fixed chrome. A second heightfield
+//   (same columns, cap 10pt, same slump/melt rules) sits on the
+//   bottom edge of the navigation bar: its Y is derived at layout
+//   time from the view's safe-area top inset (the status-bar height)
+//   + the standard 44pt navigation-bar height — no device constants.
+//   A falling flake checks the shelf surface in its column before
+//   the bottom pile and deposits there while the shelf column is
+//   below its cap; a full shelf lets flakes fall through. The bottom
+//   pile IS the bottom shelf: at the chat list it forms over the tab
+//   bar, inside a chat over the input bar, because the overlay spans
+//   the whole window above both. If the safe area is unavailable the
+//   shelf is skipped silently and the bottom pile is unaffected.
 // - The heightfield resets when snow is toggled off, when intensity
 //   changes, and on relaunch (the view is recreated).
 //
@@ -111,18 +125,25 @@ private func urgramMakeFlake(width: CGFloat, startAtTop: Bool, viewHeight: CGFlo
 }
 
 final class UrgramSnowView: UIView {
-    private static let maxFlakes = 200
+    // URGRAM (build 44): pool sized to the heavy cap (340) plus margin.
+    private static let maxFlakes = 360
     private static let columnWidth: CGFloat = 6.0
     private static let pileCap: CGFloat = 30.0
+    private static let shelfCap: CGFloat = 10.0
     private static let repose: CGFloat = 0.8
 
     private var flakeLayers: [CALayer] = []
     private let pileLayer = CAShapeLayer()
     private var flakes: [UrgramFlake] = []
     private var pileHeights: [CGFloat] = []
+    // URGRAM (build 44): the navigation-bar shelf heightfield and the
+    // Y of the bar's bottom edge in view coordinates (nil = the shelf
+    // position could not be derived, shelf disabled).
+    private var shelfHeights: [CGFloat] = []
+    private var navShelfY: CGFloat?
 
     private var intensity: Int = 0
-    private var flakeCap: Int = 70
+    private var flakeCap: Int = 130
     private var displayLink: CADisplayLink?
     private var lastTimestamp: CFTimeInterval = 0.0
     private var elapsed: CGFloat = 0.0
@@ -199,13 +220,15 @@ final class UrgramSnowView: UIView {
 
     func configure(intensity: Int) {
         self.intensity = min(2, max(0, intensity))
+        // URGRAM (build 44): denser steps the user can feel — light is
+        // the old medium, heavy is close to double the old heavy.
         switch self.intensity {
         case 2:
-            self.flakeCap = 200
+            self.flakeCap = 340
         case 1:
-            self.flakeCap = 130
+            self.flakeCap = 220
         default:
-            self.flakeCap = 70
+            self.flakeCap = 130
         }
         // URGRAM (build 41): intensity changes reset the accumulation
         // (the standing behaviour) and re-seed the field so the new
@@ -237,6 +260,7 @@ final class UrgramSnowView: UIView {
         let width = self.bounds.width
         let columns = max(1, Int(ceil(width / UrgramSnowView.columnWidth)))
         self.pileHeights = [CGFloat](repeating: 0.0, count: columns)
+        self.shelfHeights = [CGFloat](repeating: 0.0, count: columns)
     }
 
     private func startDisplayLinkIfNeeded() {
@@ -308,9 +332,19 @@ final class UrgramSnowView: UIView {
             flake.x += (wind + tiltBias) * dt
             flake.y += flake.fallSpeed * dt
             let renderX = flake.x + sin(flake.swayPhase) * flake.swayAmount
+            let column = min(self.pileHeights.count - 1, max(0, Int(renderX / UrgramSnowView.columnWidth)))
+            // URGRAM (build 44): shelf landing first — a flake whose
+            // centre is still above the navigation bar's bottom edge
+            // and whose bottom reaches the shelf surface in its
+            // column deposits there, while the shelf column is below
+            // its cap; a full shelf lets the flake fall through to
+            // the bottom pile.
+            if let shelfY = self.navShelfY, column < self.shelfHeights.count, self.shelfHeights[column] < UrgramSnowView.shelfCap, flake.y < shelfY, flake.y + flake.radius >= shelfY - self.shelfHeights[column] {
+                self.shelfHeights[column] = min(UrgramSnowView.shelfCap, self.shelfHeights[column] + flake.radius * 0.22)
+                continue
+            }
             // Landing: the flake reaches the pile surface in its column
             // (or the screen's bottom edge where the pile is still 0).
-            let column = min(self.pileHeights.count - 1, max(0, Int(renderX / UrgramSnowView.columnWidth)))
             let surfaceY = size.height - self.pileHeights[column]
             if flake.y + flake.radius >= surfaceY {
                 self.pileHeights[column] = min(UrgramSnowView.pileCap, self.pileHeights[column] + flake.radius * 0.22)
@@ -323,42 +357,45 @@ final class UrgramSnowView: UIView {
         }
         self.flakes = kept
 
-        self.relaxPile()
-        self.meltPile(dt: dt)
+        self.relaxHeights(&self.pileHeights)
+        self.relaxHeights(&self.shelfHeights)
+        self.meltHeights(&self.pileHeights, dt: dt, cap: UrgramSnowView.pileCap)
+        self.meltHeights(&self.shelfHeights, dt: dt, cap: UrgramSnowView.shelfCap)
         self.updatePilePath()
         self.layoutFlakeLayers()
     }
 
-    private func relaxPile() {
-        // Slump: material flows sideways wherever a column stands more
-        // than the repose slope above its neighbour. Two passes a frame
-        // keep the surface natural without visible steps.
+    // Slump: material flows sideways wherever a column stands more
+    // than the repose slope above its neighbour. Two passes a frame
+    // keep the surface natural without visible steps. Shared by the
+    // bottom pile and the navigation-bar shelf (build 44).
+    private func relaxHeights(_ heights: inout [CGFloat]) {
         let limit = UrgramSnowView.repose * UrgramSnowView.columnWidth
         for _ in 0 ..< 2 {
-            for index in 0 ..< self.pileHeights.count {
-                for neighbor in [index - 1, index + 1] where neighbor >= 0 && neighbor < self.pileHeights.count {
-                    let diff = self.pileHeights[index] - self.pileHeights[neighbor]
+            for index in 0 ..< heights.count {
+                for neighbor in [index - 1, index + 1] where neighbor >= 0 && neighbor < heights.count {
+                    let diff = heights[index] - heights[neighbor]
                     if diff > limit {
                         let transfer = (diff - limit) * 0.5
-                        self.pileHeights[index] -= transfer
-                        self.pileHeights[neighbor] += transfer
+                        heights[index] -= transfer
+                        heights[neighbor] += transfer
                     }
                 }
             }
         }
     }
 
-    private func meltPile(dt: CGFloat) {
-        guard !self.pileHeights.isEmpty else {
+    private func meltHeights(_ heights: inout [CGFloat], dt: CGFloat, cap: CGFloat) {
+        guard !heights.isEmpty else {
             return
         }
-        let average = self.pileHeights.reduce(0.0, +) / CGFloat(self.pileHeights.count)
-        guard average > UrgramSnowView.pileCap * 0.6 else {
+        let average = heights.reduce(0.0, +) / CGFloat(heights.count)
+        guard average > cap * 0.6 else {
             return
         }
         let melt = 0.25 * dt
-        for index in 0 ..< self.pileHeights.count {
-            self.pileHeights[index] = max(0.0, self.pileHeights[index] - melt)
+        for index in 0 ..< heights.count {
+            heights[index] = max(0.0, heights[index] - melt)
         }
     }
 
@@ -383,6 +420,23 @@ final class UrgramSnowView: UIView {
         path.addLine(to: CGPoint(x: size.width, y: baseY - self.pileHeights[self.pileHeights.count - 1]))
         path.addLine(to: CGPoint(x: size.width, y: baseY))
         path.close()
+        // URGRAM (build 44): the navigation-bar shelf pile — the same
+        // smoothed surface, anchored at the bar's bottom edge and
+        // growing UP from it (snow resting on the edge line).
+        if let shelfY = self.navShelfY, self.shelfHeights.count == self.pileHeights.count, self.shelfHeights.contains(where: { $0 > 0.05 }) {
+            path.move(to: CGPoint(x: 0.0, y: shelfY))
+            path.addLine(to: CGPoint(x: 0.0, y: shelfY - self.shelfHeights[0]))
+            var previous = CGPoint(x: UrgramSnowView.columnWidth * 0.5, y: shelfY - self.shelfHeights[0])
+            for index in 1 ..< self.shelfHeights.count {
+                let point = CGPoint(x: CGFloat(index) * UrgramSnowView.columnWidth + UrgramSnowView.columnWidth * 0.5, y: shelfY - self.shelfHeights[index])
+                let midpoint = CGPoint(x: (previous.x + point.x) / 2.0, y: (previous.y + point.y) / 2.0)
+                path.addQuadCurve(to: midpoint, controlPoint: previous)
+                previous = point
+            }
+            path.addLine(to: CGPoint(x: size.width, y: shelfY - self.shelfHeights[self.shelfHeights.count - 1]))
+            path.addLine(to: CGPoint(x: size.width, y: shelfY))
+            path.close()
+        }
         self.pileLayer.path = path.cgPath
     }
 
@@ -413,6 +467,18 @@ final class UrgramSnowView: UIView {
         if columns != self.pileHeights.count {
             self.resetPile()
             self.updatePilePath()
+        }
+        // URGRAM (build 44): derive the navigation-bar shelf — the
+        // bar's bottom edge sits at (status-bar height + the standard
+        // 44pt bar height); the view fills the window, so its
+        // safe-area top inset IS the status-bar height. No inset (or
+        // an implausible result) disables the shelf silently.
+        let topInset = self.safeAreaInsets.top
+        if topInset > 0.0 {
+            let candidate = topInset + 44.0
+            self.navShelfY = (candidate > 20.0 && candidate < self.bounds.height - 120.0) ? candidate : nil
+        } else {
+            self.navShelfY = nil
         }
         self.pileLayer.frame = self.bounds
     }
