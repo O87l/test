@@ -954,8 +954,9 @@ final class UrgramStudioControllerArguments {
     let openColorEditor: (UrgramStudioColorTarget) -> Void
     // URGRAM (build 44): a tap on the inline accent strip.
     let selectAccentColor: (Int) -> Void
-    let applyDraft: () -> Void
-    let saveDraft: () -> Void
+    // URGRAM (build 44): the merged apply+save row (was applyDraft +
+    // saveDraft as two rows).
+    let applyAndSaveDraft: () -> Void
     let resetAppearance: () -> Void
     let designAction: (UrgramThemeDesign) -> Void
     let importDesign: () -> Void
@@ -966,13 +967,12 @@ final class UrgramStudioControllerArguments {
     let setArchiveHidden: (Bool) -> Void
     let cycleSnowIntensity: () -> Void
 
-    init(context: AccountContext, updateDraft: @escaping ((inout UrgramThemeDesign) -> Void) -> Void, openColorEditor: @escaping (UrgramStudioColorTarget) -> Void, selectAccentColor: @escaping (Int) -> Void, applyDraft: @escaping () -> Void, saveDraft: @escaping () -> Void, resetAppearance: @escaping () -> Void, designAction: @escaping (UrgramThemeDesign) -> Void, importDesign: @escaping () -> Void, applyPreset: @escaping (UrgramThemeDesign) -> Void, cycleFontSize: @escaping (Bool) -> Void, updateHomeFlag: @escaping (WritableKeyPath<UrgramSettings, Bool>, Bool) -> Void, setArchiveHidden: @escaping (Bool) -> Void, cycleSnowIntensity: @escaping () -> Void) {
+    init(context: AccountContext, updateDraft: @escaping ((inout UrgramThemeDesign) -> Void) -> Void, openColorEditor: @escaping (UrgramStudioColorTarget) -> Void, selectAccentColor: @escaping (Int) -> Void, applyAndSaveDraft: @escaping () -> Void, resetAppearance: @escaping () -> Void, designAction: @escaping (UrgramThemeDesign) -> Void, importDesign: @escaping () -> Void, applyPreset: @escaping (UrgramThemeDesign) -> Void, cycleFontSize: @escaping (Bool) -> Void, updateHomeFlag: @escaping (WritableKeyPath<UrgramSettings, Bool>, Bool) -> Void, setArchiveHidden: @escaping (Bool) -> Void, cycleSnowIntensity: @escaping () -> Void) {
         self.context = context
         self.updateDraft = updateDraft
         self.openColorEditor = openColorEditor
         self.selectAccentColor = selectAccentColor
-        self.applyDraft = applyDraft
-        self.saveDraft = saveDraft
+        self.applyAndSaveDraft = applyAndSaveDraft
         self.resetAppearance = resetAppearance
         self.designAction = designAction
         self.importDesign = importDesign
@@ -1042,8 +1042,10 @@ enum UrgramStudioControllerEntry: ItemListNodeEntry {
     case wallpaperColorA(Int32, Int32)
     case wallpaperColorB(Int32)
 
-    case applyAction
-    case saveAction
+    // URGRAM (build 44): ONE actions card — apply+save merged into a
+    // single row, import moved into the same card under it, and the
+    // reset row relabelled «حذف التصميم». No «...» in any label.
+    case applySaveAction
     case resetAction
 
     case homeHeader
@@ -1075,13 +1077,13 @@ enum UrgramStudioControllerEntry: ItemListNodeEntry {
             return 40 + UrgramStudioSection.bubbles.rawValue
         case .backgroundHeader, .wallpaperDefault, .wallpaperSolid, .wallpaperGradient, .wallpaperColorA, .wallpaperColorB:
             return 40 + UrgramStudioSection.background.rawValue
-        case .applyAction, .saveAction, .resetAction:
+        case .applySaveAction, .importAction, .resetAction:
             return 40 + UrgramStudioSection.actions.rawValue
         case .homeHeader, .homeHideStories, .homeArchiveHidden, .homeHideEdit, .homeHideCompose, .homeHideStory:
             return 40 + UrgramStudioSection.home.rawValue
         case .ambienceHeader, .snowEnabled, .snowIntensity:
             return 40 + UrgramStudioSection.ambience.rawValue
-        case .designsHeader, .importAction, .design:
+        case .designsHeader, .design:
             return 40 + UrgramStudioSection.designs.rawValue
         }
     }
@@ -1119,8 +1121,8 @@ enum UrgramStudioControllerEntry: ItemListNodeEntry {
         case .wallpaperGradient: return 53
         case .wallpaperColorA: return 54
         case .wallpaperColorB: return 55
-        case .applyAction: return 60
-        case .saveAction: return 61
+        case .applySaveAction: return 60
+        case .importAction: return 61
         case .resetAction: return 62
         case .homeHeader: return 70
         case .homeHideStories: return 71
@@ -1132,7 +1134,6 @@ enum UrgramStudioControllerEntry: ItemListNodeEntry {
         case .snowEnabled: return 78
         case .snowIntensity: return 79
         case .designsHeader: return 90
-        case .importAction: return 91
         case let .design(_, _, index):
             return 1000 + Int32(index)
         }
@@ -1199,10 +1200,8 @@ enum UrgramStudioControllerEntry: ItemListNodeEntry {
             if case let .wallpaperColorA(rhsValue, rhsMode) = rhs, lhsValue == rhsValue, lhsMode == rhsMode { return true } else { return false }
         case let .wallpaperColorB(lhsValue):
             if case let .wallpaperColorB(rhsValue) = rhs, lhsValue == rhsValue { return true } else { return false }
-        case .applyAction:
-            if case .applyAction = rhs { return true } else { return false }
-        case .saveAction:
-            if case .saveAction = rhs { return true } else { return false }
+        case .applySaveAction:
+            if case .applySaveAction = rhs { return true } else { return false }
         case .resetAction:
             if case .resetAction = rhs { return true } else { return false }
         case .homeHeader:
@@ -1348,16 +1347,14 @@ enum UrgramStudioControllerEntry: ItemListNodeEntry {
             return ItemListCheckboxItem(presentationData: presentationData, systemStyle: .glass, title: urgramText(presentationData, "Serif Message Font", "خط رسائل مزخرف (Serif)"), style: .left, checked: checked, zeroSeparatorInsets: false, sectionId: self.section, action: {
                 arguments.updateDraft { $0.serifMessageFont = !(checked) }
             })
-        case .applyAction:
-            return ItemListActionItem(presentationData: presentationData, title: urgramText(presentationData, "Apply Design", "تطبيق التصميم"), kind: .generic, alignment: .natural, sectionId: self.section, style: .blocks, action: {
-                arguments.applyDraft()
-            })
-        case .saveAction:
-            return ItemListActionItem(presentationData: presentationData, title: urgramText(presentationData, "Save Design…", "حفظ التصميم…"), kind: .generic, alignment: .natural, sectionId: self.section, style: .blocks, action: {
-                arguments.saveDraft()
+        case .applySaveAction:
+            return ItemListActionItem(presentationData: presentationData, title: urgramText(presentationData, "Apply & Save Design", "تطبيق وحفظ التصميم"), kind: .generic, alignment: .natural, sectionId: self.section, style: .blocks, action: {
+                arguments.applyAndSaveDraft()
             })
         case .resetAction:
-            return ItemListActionItem(presentationData: presentationData, title: urgramText(presentationData, "Reset Appearance", "إعادة تعيين المظهر"), kind: .destructive, alignment: .natural, sectionId: self.section, style: .blocks, action: {
+            // URGRAM (build 44): the user's label for the
+            // reset-appearance action — behaviour unchanged.
+            return ItemListActionItem(presentationData: presentationData, title: urgramText(presentationData, "Delete Design", "حذف التصميم"), kind: .destructive, alignment: .natural, sectionId: self.section, style: .blocks, action: {
                 arguments.resetAppearance()
             })
         case .homeHeader:
@@ -1395,7 +1392,7 @@ enum UrgramStudioControllerEntry: ItemListNodeEntry {
         case .designsHeader:
             return ItemListSectionHeaderItem(presentationData: presentationData, text: urgramText(presentationData, "My Designs", "تصاميمي"), sectionId: self.section)
         case .importAction:
-            return ItemListActionItem(presentationData: presentationData, title: urgramText(presentationData, "Import Design…", "استيراد تصميم…"), kind: .generic, alignment: .natural, sectionId: self.section, style: .blocks, action: {
+            return ItemListActionItem(presentationData: presentationData, title: urgramText(presentationData, "Import Design", "استيراد تصميم"), kind: .generic, alignment: .natural, sectionId: self.section, style: .blocks, action: {
                 arguments.importDesign()
             })
         case let .design(design, isActive, _):
@@ -1493,8 +1490,10 @@ func urgramStudioControllerEntries(presentationData: PresentationData, settings:
         entries.append(.wallpaperColorB(parameters.wallpaperColorB))
     }
 
-    entries.append(.applyAction)
-    entries.append(.saveAction)
+    // URGRAM (build 44): ONE actions card — apply & save merged,
+    // import directly under it, delete (reset) last.
+    entries.append(.applySaveAction)
+    entries.append(.importAction)
     entries.append(.resetAction)
 
     // URGRAM (build 39): the home (main-interface) and ambience (snow)
@@ -1505,7 +1504,6 @@ func urgramStudioControllerEntries(presentationData: PresentationData, settings:
     // but are never constructed.
 
     entries.append(.designsHeader)
-    entries.append(.importAction)
     if !settings.studioDesigns.isEmpty {
         for (index, design) in settings.studioDesigns.enumerated() {
             entries.append(.design(design, settings.studioActiveDesignId == design.id, index))
@@ -1694,17 +1692,16 @@ final class UrgramStudioInlineState {
             design.id = ""
             urgramStudioApplyDesign(context: context, design: design)
         },
-        applyDraft: {
-            let draft = draftValue.with { $0 }
-            var design = draft.parameters
-            design.id = draft.sourceDesignId ?? ""
-            urgramStudioApplyDesign(context: context, design: design)
-        },
-        saveDraft: {
+        applyAndSaveDraft: {
+            // URGRAM (build 44): the merged row — the old save flow's
+            // name prompt first; on Save the design is appended to
+            // the saved designs AND applied live in the same action
+            // (the old «تطبيق التصميم» step). Cancelling the prompt
+            // does neither, exactly as the old save row behaved.
             let presentationData = context.sharedContext.currentPresentationData.with { $0 }
             let isArabic = presentationData.strings.primaryComponent.languageCode.hasPrefix("ar")
             let draft = draftValue.with { $0 }
-            let alert = UIAlertController(title: isArabic ? "حفظ التصميم" : "Save Design", message: isArabic ? "اختر اسمًا لهذا التصميم." : "Choose a name for this design.", preferredStyle: .alert)
+            let alert = UIAlertController(title: isArabic ? "تطبيق وحفظ التصميم" : "Apply & Save Design", message: isArabic ? "اختر اسمًا لهذا التصميم." : "Choose a name for this design.", preferredStyle: .alert)
             alert.addTextField { textField in
                 textField.text = draft.parameters.name.isEmpty ? (isArabic ? "تصميمي" : "My Design") : draft.parameters.name
                 textField.autocapitalizationType = .words
@@ -1721,15 +1718,16 @@ final class UrgramStudioInlineState {
                 let savedDraft = UrgramStudioDraft(parameters: design, sourceDesignId: design.id)
                 let _ = draftValue.swap(savedDraft)
                 draftPromise.set(savedDraft)
+                urgramStudioApplyDesign(context: context, design: design)
             }))
             presentImpl?(alert)
         },
         resetAppearance: {
             let presentationData = context.sharedContext.currentPresentationData.with { $0 }
             let isArabic = presentationData.strings.primaryComponent.languageCode.hasPrefix("ar")
-            let alert = UIAlertController(title: isArabic ? "إعادة تعيين المظهر" : "Reset Appearance", message: isArabic ? "سيتم حذف لون التمييز وخلفية المحادثة ونصف قطر الفقاعات التي ضبطها الاستوديو والرجوع إلى مظهر السمة الافتراضي." : "This removes the Studio's accent color, chat background and bubble radius, returning to the theme's default look.", preferredStyle: .alert)
+            let alert = UIAlertController(title: isArabic ? "حذف التصميم" : "Delete Design", message: isArabic ? "سيتم حذف لون التمييز وخلفية المحادثة ونصف قطر الفقاعات التي ضبطها الاستوديو والرجوع إلى مظهر السمة الافتراضي." : "This removes the Studio's accent color, chat background and bubble radius, returning to the theme's default look.", preferredStyle: .alert)
             alert.addAction(UIAlertAction(title: isArabic ? "إلغاء" : "Cancel", style: .cancel))
-            alert.addAction(UIAlertAction(title: isArabic ? "إعادة تعيين" : "Reset", style: .destructive, handler: { _ in
+            alert.addAction(UIAlertAction(title: isArabic ? "حذف" : "Delete", style: .destructive, handler: { _ in
                 urgramStudioResetAppearance(context: context)
                 let resetDraft = UrgramStudioDraft(parameters: UrgramThemeDesign(
                     id: "",
