@@ -58,4 +58,26 @@ public enum UrgramFeatureHooks {
     public static var hideChannelForwardButton: Bool = false
     /// D8: pulling down past the top of the main chat list opens the Archive.
     public static var openArchiveOnPull: Bool = false
+    // Build 43 — display & behaviour wave (the remaining Nagram set).
+    // Display/behaviour only: NOT gated by UrgramEdition (both editions).
+    public static var threeLineChatPreview: Bool = false
+    public static var compactChatListLayout: Bool = false
+    public static var hideSavedMessagesRow: Bool = false
+    public static var startupFolderId: Int32 = 0
+    public static var hideFolderUnreadCounts: Bool = false
+    public static var disableGalleryCamera: Bool = false
+    public static var disableCameraPreview: Bool = false
+    public static var showMessageId: Bool = false
+    public static var hidePrivateActivityStatus: Bool = false
+    public static var hideChannelBottomPanel: Bool = false
+    public static var hideVoiceRecordButton: Bool = false
+    public static var deleteRemovedMemberMessages: Bool = false
+    public static var recentStickerLimit: Int32 = 20
+    public static var translationProvider: Int32 = 0
+    public static var keepFormattingWhenTranslating: Bool = false
+    public static var translateBeforeSend: Bool = false
+    public static var showUserIdOnProfiles: Bool = false
+    public static var showDataCenterOnProfiles: Bool = false
+    public static var showMediaMetadata: Bool = false
+    public static var showGroupIdOnProfiles: Bool = false
 }

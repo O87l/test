@@ -283,6 +283,57 @@ public struct UrgramSettings: Codable, Equatable {
     public var hideChannelForwardButton: Bool
     // D8: pulling down past the top of the main chat list opens the Archive.
     public var openArchiveOnPull: Bool
+    // Display & behaviour (build 43, the remaining Nagram set): plain
+    // display toggles, safe in both editions. All default off / neutral
+    // so upstream behaviour is unchanged until enabled. Each flag is
+    // wired at a real funnel — see the build-43 report for the map.
+    // (1) chat-list message preview wraps to three lines.
+    public var threeLineChatPreview: Bool
+    // (2) compact chat-list rows: one preview line, smaller avatars.
+    public var compactChatListLayout: Bool
+    // (3) the Saved Messages row is hidden from the main chat list.
+    public var hideSavedMessagesRow: Bool
+    // (5) folder (ChatListFilter id) opened on startup; 0 = off.
+    public var startupFolderId: Int32
+    // (6) folder tabs show no unread counts.
+    public var hideFolderUnreadCounts: Bool
+    // (11) the media picker's in-gallery camera cell is not offered.
+    public var disableGalleryCamera: Bool
+    // (12) the picker camera cell shows no live preview feed.
+    public var disableCameraPreview: Bool
+    // (13) message date/status text carries the message id.
+    public var showMessageId: Bool
+    // (14) typing/recording activity is not shown for private chats
+    // (chat header + chat-list rows).
+    public var hidePrivateActivityStatus: Bool
+    // (15) broadcast channels show no bottom (subscriber) panel.
+    public var hideChannelBottomPanel: Bool
+    // (16) the composer's voice-recording button is hidden.
+    public var hideVoiceRecordButton: Bool
+    // (17) removing a member (participants list) also deletes their
+    // messages in supergroups.
+    public var deleteRemovedMemberMessages: Bool
+    // (19) local recent-stickers collection cap (upstream: 20).
+    public var recentStickerLimit: Int32
+    // (20) translation engine: 0 = automatic (upstream app-config),
+    // 1 = Telegram server, 2 = on-device system translation.
+    public var translationProvider: Int32
+    // (21) keep formatting when translating: forces the server engine,
+    // the only one that returns text entities.
+    public var keepFormattingWhenTranslating: Bool
+    // (22) outgoing text is translated before sending in chats whose
+    // chat translation is enabled (to that chat's target language).
+    public var translateBeforeSend: Bool
+    // (23) user profiles show the account id.
+    public var showUserIdOnProfiles: Bool
+    // (25) user profiles show the data center of the profile photo.
+    public var showDataCenterOnProfiles: Bool
+    // (26) the media viewer footer shows media metadata.
+    public var showMediaMetadata: Bool
+    // (30) group/channel profiles show the peer id (the minimal,
+    // honest form of "customize group profile items": one concrete
+    // info row, toggleable).
+    public var showGroupIdOnProfiles: Bool
 
     public init(
         ghostHideRead: Bool,
@@ -336,7 +387,27 @@ public struct UrgramSettings: Codable, Equatable {
         showOriginalForwardTime: Bool,
         disableSwipeToNextChannel: Bool,
         hideChannelForwardButton: Bool,
-        openArchiveOnPull: Bool
+        openArchiveOnPull: Bool,
+        threeLineChatPreview: Bool,
+        compactChatListLayout: Bool,
+        hideSavedMessagesRow: Bool,
+        startupFolderId: Int32,
+        hideFolderUnreadCounts: Bool,
+        disableGalleryCamera: Bool,
+        disableCameraPreview: Bool,
+        showMessageId: Bool,
+        hidePrivateActivityStatus: Bool,
+        hideChannelBottomPanel: Bool,
+        hideVoiceRecordButton: Bool,
+        deleteRemovedMemberMessages: Bool,
+        recentStickerLimit: Int32,
+        translationProvider: Int32,
+        keepFormattingWhenTranslating: Bool,
+        translateBeforeSend: Bool,
+        showUserIdOnProfiles: Bool,
+        showDataCenterOnProfiles: Bool,
+        showMediaMetadata: Bool,
+        showGroupIdOnProfiles: Bool
     ) {
         self.ghostHideRead = ghostHideRead
         self.ghostHideTyping = ghostHideTyping
@@ -390,6 +461,26 @@ public struct UrgramSettings: Codable, Equatable {
         self.disableSwipeToNextChannel = disableSwipeToNextChannel
         self.hideChannelForwardButton = hideChannelForwardButton
         self.openArchiveOnPull = openArchiveOnPull
+        self.threeLineChatPreview = threeLineChatPreview
+        self.compactChatListLayout = compactChatListLayout
+        self.hideSavedMessagesRow = hideSavedMessagesRow
+        self.startupFolderId = startupFolderId
+        self.hideFolderUnreadCounts = hideFolderUnreadCounts
+        self.disableGalleryCamera = disableGalleryCamera
+        self.disableCameraPreview = disableCameraPreview
+        self.showMessageId = showMessageId
+        self.hidePrivateActivityStatus = hidePrivateActivityStatus
+        self.hideChannelBottomPanel = hideChannelBottomPanel
+        self.hideVoiceRecordButton = hideVoiceRecordButton
+        self.deleteRemovedMemberMessages = deleteRemovedMemberMessages
+        self.recentStickerLimit = recentStickerLimit
+        self.translationProvider = translationProvider
+        self.keepFormattingWhenTranslating = keepFormattingWhenTranslating
+        self.translateBeforeSend = translateBeforeSend
+        self.showUserIdOnProfiles = showUserIdOnProfiles
+        self.showDataCenterOnProfiles = showDataCenterOnProfiles
+        self.showMediaMetadata = showMediaMetadata
+        self.showGroupIdOnProfiles = showGroupIdOnProfiles
     }
 
     public static var defaultSettings: UrgramSettings {
@@ -445,7 +536,27 @@ public struct UrgramSettings: Codable, Equatable {
             showOriginalForwardTime: false,
             disableSwipeToNextChannel: false,
             hideChannelForwardButton: false,
-            openArchiveOnPull: false
+            openArchiveOnPull: false,
+            threeLineChatPreview: false,
+            compactChatListLayout: false,
+            hideSavedMessagesRow: false,
+            startupFolderId: 0,
+            hideFolderUnreadCounts: false,
+            disableGalleryCamera: false,
+            disableCameraPreview: false,
+            showMessageId: false,
+            hidePrivateActivityStatus: false,
+            hideChannelBottomPanel: false,
+            hideVoiceRecordButton: false,
+            deleteRemovedMemberMessages: false,
+            recentStickerLimit: 20,
+            translationProvider: 0,
+            keepFormattingWhenTranslating: false,
+            translateBeforeSend: false,
+            showUserIdOnProfiles: false,
+            showDataCenterOnProfiles: false,
+            showMediaMetadata: false,
+            showGroupIdOnProfiles: false
         )
     }
 
@@ -509,6 +620,26 @@ public struct UrgramSettings: Codable, Equatable {
         self.disableSwipeToNextChannel = urgramDecodeField({ try container.decodeIfPresent(Bool.self, forKey: "disableSwipeToNextChannel") }, fallback: false)
         self.hideChannelForwardButton = urgramDecodeField({ try container.decodeIfPresent(Bool.self, forKey: "hideChannelForwardButton") }, fallback: false)
         self.openArchiveOnPull = urgramDecodeField({ try container.decodeIfPresent(Bool.self, forKey: "openArchiveOnPull") }, fallback: false)
+        self.threeLineChatPreview = urgramDecodeField({ try container.decodeIfPresent(Bool.self, forKey: "threeLineChatPreview") }, fallback: false)
+        self.compactChatListLayout = urgramDecodeField({ try container.decodeIfPresent(Bool.self, forKey: "compactChatListLayout") }, fallback: false)
+        self.hideSavedMessagesRow = urgramDecodeField({ try container.decodeIfPresent(Bool.self, forKey: "hideSavedMessagesRow") }, fallback: false)
+        self.startupFolderId = urgramDecodeField({ try container.decodeIfPresent(Int32.self, forKey: "startupFolderId") }, fallback: 0)
+        self.hideFolderUnreadCounts = urgramDecodeField({ try container.decodeIfPresent(Bool.self, forKey: "hideFolderUnreadCounts") }, fallback: false)
+        self.disableGalleryCamera = urgramDecodeField({ try container.decodeIfPresent(Bool.self, forKey: "disableGalleryCamera") }, fallback: false)
+        self.disableCameraPreview = urgramDecodeField({ try container.decodeIfPresent(Bool.self, forKey: "disableCameraPreview") }, fallback: false)
+        self.showMessageId = urgramDecodeField({ try container.decodeIfPresent(Bool.self, forKey: "showMessageId") }, fallback: false)
+        self.hidePrivateActivityStatus = urgramDecodeField({ try container.decodeIfPresent(Bool.self, forKey: "hidePrivateActivityStatus") }, fallback: false)
+        self.hideChannelBottomPanel = urgramDecodeField({ try container.decodeIfPresent(Bool.self, forKey: "hideChannelBottomPanel") }, fallback: false)
+        self.hideVoiceRecordButton = urgramDecodeField({ try container.decodeIfPresent(Bool.self, forKey: "hideVoiceRecordButton") }, fallback: false)
+        self.deleteRemovedMemberMessages = urgramDecodeField({ try container.decodeIfPresent(Bool.self, forKey: "deleteRemovedMemberMessages") }, fallback: false)
+        self.recentStickerLimit = urgramDecodeField({ try container.decodeIfPresent(Int32.self, forKey: "recentStickerLimit") }, fallback: 20)
+        self.translationProvider = urgramDecodeField({ try container.decodeIfPresent(Int32.self, forKey: "translationProvider") }, fallback: 0)
+        self.keepFormattingWhenTranslating = urgramDecodeField({ try container.decodeIfPresent(Bool.self, forKey: "keepFormattingWhenTranslating") }, fallback: false)
+        self.translateBeforeSend = urgramDecodeField({ try container.decodeIfPresent(Bool.self, forKey: "translateBeforeSend") }, fallback: false)
+        self.showUserIdOnProfiles = urgramDecodeField({ try container.decodeIfPresent(Bool.self, forKey: "showUserIdOnProfiles") }, fallback: false)
+        self.showDataCenterOnProfiles = urgramDecodeField({ try container.decodeIfPresent(Bool.self, forKey: "showDataCenterOnProfiles") }, fallback: false)
+        self.showMediaMetadata = urgramDecodeField({ try container.decodeIfPresent(Bool.self, forKey: "showMediaMetadata") }, fallback: false)
+        self.showGroupIdOnProfiles = urgramDecodeField({ try container.decodeIfPresent(Bool.self, forKey: "showGroupIdOnProfiles") }, fallback: false)
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -566,6 +697,26 @@ public struct UrgramSettings: Codable, Equatable {
         try container.encode(self.disableSwipeToNextChannel, forKey: "disableSwipeToNextChannel")
         try container.encode(self.hideChannelForwardButton, forKey: "hideChannelForwardButton")
         try container.encode(self.openArchiveOnPull, forKey: "openArchiveOnPull")
+        try container.encode(self.threeLineChatPreview, forKey: "threeLineChatPreview")
+        try container.encode(self.compactChatListLayout, forKey: "compactChatListLayout")
+        try container.encode(self.hideSavedMessagesRow, forKey: "hideSavedMessagesRow")
+        try container.encode(self.startupFolderId, forKey: "startupFolderId")
+        try container.encode(self.hideFolderUnreadCounts, forKey: "hideFolderUnreadCounts")
+        try container.encode(self.disableGalleryCamera, forKey: "disableGalleryCamera")
+        try container.encode(self.disableCameraPreview, forKey: "disableCameraPreview")
+        try container.encode(self.showMessageId, forKey: "showMessageId")
+        try container.encode(self.hidePrivateActivityStatus, forKey: "hidePrivateActivityStatus")
+        try container.encode(self.hideChannelBottomPanel, forKey: "hideChannelBottomPanel")
+        try container.encode(self.hideVoiceRecordButton, forKey: "hideVoiceRecordButton")
+        try container.encode(self.deleteRemovedMemberMessages, forKey: "deleteRemovedMemberMessages")
+        try container.encode(self.recentStickerLimit, forKey: "recentStickerLimit")
+        try container.encode(self.translationProvider, forKey: "translationProvider")
+        try container.encode(self.keepFormattingWhenTranslating, forKey: "keepFormattingWhenTranslating")
+        try container.encode(self.translateBeforeSend, forKey: "translateBeforeSend")
+        try container.encode(self.showUserIdOnProfiles, forKey: "showUserIdOnProfiles")
+        try container.encode(self.showDataCenterOnProfiles, forKey: "showDataCenterOnProfiles")
+        try container.encode(self.showMediaMetadata, forKey: "showMediaMetadata")
+        try container.encode(self.showGroupIdOnProfiles, forKey: "showGroupIdOnProfiles")
     }
 }
 
@@ -656,5 +807,25 @@ public final class UrgramSettingsStore {
         UrgramFeatureHooks.disableSwipeToNextChannel = settings.disableSwipeToNextChannel
         UrgramFeatureHooks.hideChannelForwardButton = settings.hideChannelForwardButton
         UrgramFeatureHooks.openArchiveOnPull = settings.openArchiveOnPull
+        UrgramFeatureHooks.threeLineChatPreview = settings.threeLineChatPreview
+        UrgramFeatureHooks.compactChatListLayout = settings.compactChatListLayout
+        UrgramFeatureHooks.hideSavedMessagesRow = settings.hideSavedMessagesRow
+        UrgramFeatureHooks.startupFolderId = settings.startupFolderId
+        UrgramFeatureHooks.hideFolderUnreadCounts = settings.hideFolderUnreadCounts
+        UrgramFeatureHooks.disableGalleryCamera = settings.disableGalleryCamera
+        UrgramFeatureHooks.disableCameraPreview = settings.disableCameraPreview
+        UrgramFeatureHooks.showMessageId = settings.showMessageId
+        UrgramFeatureHooks.hidePrivateActivityStatus = settings.hidePrivateActivityStatus
+        UrgramFeatureHooks.hideChannelBottomPanel = settings.hideChannelBottomPanel
+        UrgramFeatureHooks.hideVoiceRecordButton = settings.hideVoiceRecordButton
+        UrgramFeatureHooks.deleteRemovedMemberMessages = settings.deleteRemovedMemberMessages
+        UrgramFeatureHooks.recentStickerLimit = settings.recentStickerLimit
+        UrgramFeatureHooks.translationProvider = settings.translationProvider
+        UrgramFeatureHooks.keepFormattingWhenTranslating = settings.keepFormattingWhenTranslating
+        UrgramFeatureHooks.translateBeforeSend = settings.translateBeforeSend
+        UrgramFeatureHooks.showUserIdOnProfiles = settings.showUserIdOnProfiles
+        UrgramFeatureHooks.showDataCenterOnProfiles = settings.showDataCenterOnProfiles
+        UrgramFeatureHooks.showMediaMetadata = settings.showMediaMetadata
+        UrgramFeatureHooks.showGroupIdOnProfiles = settings.showGroupIdOnProfiles
     }
 }
