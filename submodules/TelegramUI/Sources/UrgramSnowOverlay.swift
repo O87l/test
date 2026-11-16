@@ -34,27 +34,40 @@ import TelegramUIPreferences
 //   light 130, medium 220, heavy 340 flakes on screen at once
 //   (build 44: raised from 70/130/200 — the steps felt too close and
 //   too light overall, the user's build-43 verdict).
-// - Fallen snow ACCUMULATES as a heightfield along the bottom edge:
-//   6pt columns; a landing flake deposits ≈ radius * 0.22 of height;
-//   relaxation slumps material sideways past the repose slope
-//   (0.8 * columnWidth); the pile is capped at 30pt and melts slowly
-//   (~0.25 pt/s per column) while its average exceeds 60% of the cap.
-//   The pile is drawn as one smoothed white path (~0.95 alpha).
-//   Flakes cannot settle on individual chat rows or buttons (they
-//   scroll); the pile forms on the fixed bottom edge — the honest
+// - Fallen snow ACCUMULATES as a heightfield: 6pt columns; a landing
+//   flake deposits ≈ radius * 0.22 of height; relaxation slumps
+//   material sideways past the repose slope (0.8 * columnWidth); the
+//   pile is capped at 30pt and melts slowly (~0.25 pt/s per column)
+//   while its average exceeds 60% of the cap. The pile is drawn as
+//   one smoothed white path (~0.95 alpha). Flakes cannot settle on
+//   individual chat rows or buttons (they scroll) — the honest
 //   limit, already explained to the user.
-// - Build 44: settling SHELVES on fixed chrome. A second heightfield
-//   (same columns, cap 10pt, same slump/melt rules) sits on the
-//   bottom edge of the navigation bar: its Y is derived at layout
-//   time from the view's safe-area top inset (the status-bar height)
-//   + the standard 44pt navigation-bar height — no device constants.
-//   A falling flake checks the shelf surface in its column before
-//   the bottom pile and deposits there while the shelf column is
-//   below its cap; a full shelf lets flakes fall through. The bottom
-//   pile IS the bottom shelf: at the chat list it forms over the tab
-//   bar, inside a chat over the input bar, because the overlay spans
-//   the whole window above both. If the safe area is unavailable the
-//   shelf is skipped silently and the bottom pile is unaffected.
+// - Build 45 (the user's correction of build 44 on device): the
+//   navigation-bar shelf is GONE — he never wanted snow piling at
+//   the top («ما اريد» up there); by «شريط تنقل» he meant the BOTTOM
+//   bars. The pile now rests ON TOP of them: its base Y is the top
+//   edge of the chat input bar inside a chat/channel, else the top
+//   edge of the tab bar, derived at runtime by walking the window's
+//   view hierarchy for bottom-anchored chrome (wide, 30–160pt tall,
+//   bottom edge at the window's bottom) and taking the topmost such
+//   edge — refreshed on layout and every 0.25s of simulation. If no
+//   bar is found, the pile falls back to the raw screen bottom,
+//   exactly the pre-45 behaviour.
+// - Build 45: the snow REACTS TO TOUCH. A passive gesture recognizer
+//   on the container view (cancelsTouchesInView = false, no delays,
+//   simultaneous recognition allowed) feeds touch points into the
+//   simulation without ever blocking, delaying or consuming a UI
+//   touch: flakes within ~70pt of an active touch get a radial +
+//   swirl impulse plus a drag from the touch's own velocity, decaying
+//   with a ~0.22s half-life — stirring a finger through the snowfall
+//   visibly pushes it around.
+// - Build 45 (performance — the user reports settings scrolling
+//   stutters and the always-on window-level simulation is the prime
+//   suspect): the pile CGPath is rebuilt only when some column has
+//   moved ≥0.5pt since the last drawn path (or the shelf Y moved);
+//   the per-frame loop mutates a reused scratch buffer instead of
+//   allocating a kept-flakes array, and the slump pass no longer
+//   allocates neighbour arrays per column.
 // - The heightfield resets when snow is toggled off, when intensity
 //   changes, and on relaunch (the view is recreated).
 //
@@ -63,8 +76,11 @@ import TelegramUIPreferences
 // user's device, as this workspace has no local simulator): flakes of
 // clearly mixed sizes drift down at mixed speeds, nearer ones visibly
 // faster; the whole field leans with gusts and with device tilt; a
-// white pile with a soft uneven surface grows along the bottom edge
-// within a minute and never exceeds ~30pt; switching intensity light →
+// white pile with a soft uneven surface grows on top of the bottom
+// bar (tab bar in the chat list, input bar inside a chat) within a
+// minute and never exceeds ~30pt; nothing accumulates at the top;
+// stirring a finger through the snowfall pushes flakes aside and
+// they settle back within a second; switching intensity light →
 // heavy roughly triples the flakes on screen immediately.
 
 // URGRAM (build 41): soft round flake sprites — radial gradients with
@@ -104,6 +120,10 @@ private struct UrgramFlake {
     var swayRate: CGFloat
     var swayAmount: CGFloat
     var spriteIndex: Int
+    // URGRAM (build 45): touch impulse velocity (pt/s), added on top
+    // of the wind/sway/fall motion and decayed every frame.
+    var vx: CGFloat = 0.0
+    var vy: CGFloat = 0.0
 }
 
 private func urgramMakeFlake(width: CGFloat, startAtTop: Bool, viewHeight: CGFloat) -> UrgramFlake {
@@ -124,23 +144,116 @@ private func urgramMakeFlake(width: CGFloat, startAtTop: Bool, viewHeight: CGFlo
     )
 }
 
+// URGRAM (build 45): passive touch observer for the snow. A gesture
+// recognizer that never leaves the .possible state, cancels nothing
+// and delays nothing: it only REPORTS touch points (with a velocity
+// estimate) to the snow view. Attached to the container view (the
+// snow view itself is interaction-disabled), with simultaneous
+// recognition allowed so it never competes with the app's own
+// recognizers.
+private final class UrgramSnowTouchObserver: UIGestureRecognizer, UIGestureRecognizerDelegate {
+    var onTouch: ((ObjectIdentifier, CGPoint, CGPoint, Bool) -> Void)?
+    private var lastPoints: [ObjectIdentifier: (point: CGPoint, time: CFTimeInterval)] = [:]
+
+    override init(target: Any?, action: Selector?) {
+        super.init(target: target, action: action)
+        self.cancelsTouchesInView = false
+        self.delaysTouchesBegan = false
+        self.delaysTouchesEnded = false
+        self.delegate = self
+    }
+
+    func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith otherGestureRecognizer: UIGestureRecognizer) -> Bool {
+        return true
+    }
+
+    override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) {
+        super.touchesBegan(touches, with: event)
+        guard let view = self.view else {
+            return
+        }
+        let now = CACurrentMediaTime()
+        for touch in touches {
+            let id = ObjectIdentifier(touch)
+            let location = touch.location(in: view)
+            self.lastPoints[id] = (location, now)
+            self.onTouch?(id, location, .zero, false)
+        }
+    }
+
+    override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent) {
+        super.touchesMoved(touches, with: event)
+        guard let view = self.view else {
+            return
+        }
+        let now = CACurrentMediaTime()
+        for touch in touches {
+            let id = ObjectIdentifier(touch)
+            let location = touch.location(in: view)
+            var velocity = CGPoint.zero
+            if let last = self.lastPoints[id] {
+                let dt = CGFloat(max(0.001, now - last.time))
+                velocity = CGPoint(x: (location.x - last.point.x) / dt, y: (location.y - last.point.y) / dt)
+            }
+            self.lastPoints[id] = (location, now)
+            self.onTouch?(id, location, velocity, false)
+        }
+    }
+
+    override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent) {
+        super.touchesEnded(touches, with: event)
+        for touch in touches {
+            let id = ObjectIdentifier(touch)
+            self.lastPoints[id] = nil
+            self.onTouch?(id, .zero, .zero, true)
+        }
+    }
+
+    override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent) {
+        super.touchesCancelled(touches, with: event)
+        for touch in touches {
+            let id = ObjectIdentifier(touch)
+            self.lastPoints[id] = nil
+            self.onTouch?(id, .zero, .zero, true)
+        }
+    }
+
+    override func reset() {
+        super.reset()
+        self.lastPoints.removeAll()
+    }
+}
+
 final class UrgramSnowView: UIView {
     // URGRAM (build 44): pool sized to the heavy cap (340) plus margin.
     private static let maxFlakes = 360
     private static let columnWidth: CGFloat = 6.0
     private static let pileCap: CGFloat = 30.0
-    private static let shelfCap: CGFloat = 10.0
     private static let repose: CGFloat = 0.8
 
     private var flakeLayers: [CALayer] = []
     private let pileLayer = CAShapeLayer()
     private var flakes: [UrgramFlake] = []
+    // URGRAM (build 45): reused scratch buffer for the per-frame
+    // kept-flakes pass — no per-frame allocation in steady state.
+    private var flakeScratch: [UrgramFlake] = []
     private var pileHeights: [CGFloat] = []
-    // URGRAM (build 44): the navigation-bar shelf heightfield and the
-    // Y of the bar's bottom edge in view coordinates (nil = the shelf
-    // position could not be derived, shelf disabled).
-    private var shelfHeights: [CGFloat] = []
-    private var navShelfY: CGFloat?
+    // URGRAM (build 45): the bottom shelf — the Y (view coordinates)
+    // of the top edge of the bottom bar the pile rests on (the chat
+    // input bar inside a chat/channel, else the tab bar), derived
+    // from the window hierarchy; falls back to the view's bottom
+    // edge. The build-44 navigation-bar shelf is removed entirely.
+    private var bottomShelfY: CGFloat = 0.0
+    private var lastShelfRefresh: CGFloat = -1.0
+    // URGRAM (build 45): pile-path cache — the path is rebuilt only
+    // when a column moved ≥0.5pt since the last drawn snapshot or
+    // the shelf Y moved with it.
+    private var drawnPileHeights: [CGFloat] = []
+    private var drawnShelfY: CGFloat = -1.0
+    // URGRAM (build 45): live touch points fed by the passive
+    // observer, keyed by touch identity.
+    private var activeTouches: [ObjectIdentifier: (point: CGPoint, velocity: CGPoint, updatedAt: CGFloat)] = [:]
+    private var touchObserver: UrgramSnowTouchObserver?
 
     private var intensity: Int = 0
     private var flakeCap: Int = 130
@@ -204,6 +317,76 @@ final class UrgramSnowView: UIView {
         self.startMotionUpdates()
     }
 
+    // URGRAM (build 45): the passive touch observer lives on the
+    // container view (this view never receives touches itself). The
+    // manager always frames this view at the container's bounds, so
+    // container coordinates == this view's coordinates.
+    override func didMoveToSuperview() {
+        super.didMoveToSuperview()
+        if let observer = self.touchObserver {
+            observer.view?.removeGestureRecognizer(observer)
+            self.touchObserver = nil
+        }
+        self.activeTouches.removeAll()
+        guard let superview = self.superview else {
+            return
+        }
+        let observer = UrgramSnowTouchObserver(target: nil, action: nil)
+        observer.onTouch = { [weak self] id, point, velocity, ended in
+            guard let self = self else {
+                return
+            }
+            if ended {
+                self.activeTouches[id] = nil
+            } else {
+                self.activeTouches[id] = (point, velocity, self.elapsed)
+            }
+        }
+        superview.addGestureRecognizer(observer)
+        self.touchObserver = observer
+    }
+
+    // URGRAM (build 45): derive the bottom shelf Y — walk the window
+    // hierarchy for bottom-anchored chrome: views at least half the
+    // window wide, 30–160pt tall, in the window's lower half with
+    // their bottom edge at (or within 170pt of) the window's bottom.
+    // The tab bar and the chat input bar both match; the TOPMOST such
+    // top edge wins (inside a chat that is the input bar). Anything
+    // else that matches (a bottom panel) is a ledge snow can plausibly
+    // rest on too. No match → the raw screen bottom.
+    private func deriveBottomShelfY() -> CGFloat {
+        let fallback = self.bounds.height
+        guard let window = self.window, self.bounds.width > 1.0, self.bounds.height > 1.0 else {
+            return fallback
+        }
+        var best: CGFloat? = nil
+        let minWidth = self.bounds.width * 0.5
+        func walk(_ view: UIView) {
+            if view === self {
+                return
+            }
+            if view.isHidden || view.alpha < 0.05 {
+                return
+            }
+            let rect = view.convert(view.bounds, to: self)
+            if rect.width >= minWidth, rect.height >= 30.0, rect.height <= 160.0, rect.minY > self.bounds.height * 0.5, rect.maxY >= self.bounds.height - 170.0, rect.maxY <= self.bounds.height + 2.0 {
+                if best == nil || rect.minY < best! {
+                    best = rect.minY
+                }
+            }
+            for subview in view.subviews {
+                walk(subview)
+            }
+        }
+        walk(window)
+        return best ?? fallback
+    }
+
+    private func refreshBottomShelf() {
+        self.bottomShelfY = self.deriveBottomShelfY()
+        self.lastShelfRefresh = self.elapsed
+    }
+
     private func startMotionUpdates() {
         guard self.motionManager.isDeviceMotionAvailable, !self.motionManager.isDeviceMotionActive else {
             return
@@ -260,7 +443,10 @@ final class UrgramSnowView: UIView {
         let width = self.bounds.width
         let columns = max(1, Int(ceil(width / UrgramSnowView.columnWidth)))
         self.pileHeights = [CGFloat](repeating: 0.0, count: columns)
-        self.shelfHeights = [CGFloat](repeating: 0.0, count: columns)
+        // Invalidate the drawn-path snapshot so the cleared pile is
+        // redrawn on the next pass.
+        self.drawnPileHeights = []
+        self.drawnShelfY = -1.0
     }
 
     private func startDisplayLinkIfNeeded() {
@@ -313,8 +499,19 @@ final class UrgramSnowView: UIView {
             return
         }
 
+        // URGRAM (build 45): keep the bottom shelf glued to the real
+        // bars — re-derived a few times a second (cheap hierarchy
+        // walk) so entering/leaving a chat moves the pile from the
+        // tab bar to the input bar and back.
+        if self.lastShelfRefresh < 0.0 || self.elapsed - self.lastShelfRefresh >= 0.25 {
+            self.refreshBottomShelf()
+        }
+
         let wind = self.windAt(time: self.elapsed)
         let tiltBias = self.smoothedGravityX * 60.0
+        let touches = self.activeTouches.values
+        // Touch impulse decay: ~0.22s half-life.
+        let velocityDecay = CGFloat(pow(0.5, Double(dt) / 0.22))
 
         // Spawn to the cap (a few per frame, so a cold start fills in
         // over a second or two rather than popping).
@@ -325,29 +522,42 @@ final class UrgramSnowView: UIView {
             }
         }
 
-        var kept: [UrgramFlake] = []
-        kept.reserveCapacity(self.flakes.count)
+        // URGRAM (build 45): kept flakes go into the reused scratch
+        // buffer (capacity kept) instead of a fresh array per frame.
+        self.flakeScratch.removeAll(keepingCapacity: true)
         for var flake in self.flakes {
             flake.swayPhase += flake.swayRate * 2.0 * .pi * dt
-            flake.x += (wind + tiltBias) * dt
-            flake.y += flake.fallSpeed * dt
+            // URGRAM (build 45): touch interaction — flakes within
+            // ~70pt of an active touch are pushed radially away from
+            // it, swirled around it, and dragged along with the
+            // touch's own velocity.
+            if !touches.isEmpty {
+                let centerX = flake.x + sin(flake.swayPhase) * flake.swayAmount
+                for touch in touches {
+                    let dx = centerX - touch.point.x
+                    let dy = flake.y - touch.point.y
+                    let distance = hypot(dx, dy)
+                    if distance < 70.0, distance > 0.01 {
+                        let falloff = 1.0 - distance / 70.0
+                        let radial = 900.0 * falloff / distance
+                        flake.vx += (dx * radial - dy * radial * 0.45 + touch.velocity.x * 1.6 * falloff) * dt
+                        flake.vy += (dy * radial + dx * radial * 0.45 + touch.velocity.y * 1.6 * falloff) * dt
+                    }
+                }
+                flake.vx = max(-500.0, min(500.0, flake.vx))
+                flake.vy = max(-500.0, min(500.0, flake.vy))
+            }
+            flake.vx *= velocityDecay
+            flake.vy *= velocityDecay
+            flake.x += (wind + tiltBias + flake.vx) * dt
+            flake.y += (flake.fallSpeed + flake.vy) * dt
             let renderX = flake.x + sin(flake.swayPhase) * flake.swayAmount
             let column = min(self.pileHeights.count - 1, max(0, Int(renderX / UrgramSnowView.columnWidth)))
-            // URGRAM (build 44): shelf landing first — a flake that
-            // was above the navigation bar's bottom edge before this
-            // frame's move (fast flakes travel several points a frame
-            // and would tunnel through the shelf's landing window)
-            // and whose bottom reaches the shelf surface in its
-            // column deposits there, while the shelf column is below
-            // its cap; a full shelf lets the flake fall through to
-            // the bottom pile.
-            if let shelfY = self.navShelfY, column < self.shelfHeights.count, self.shelfHeights[column] < UrgramSnowView.shelfCap, flake.y - flake.fallSpeed * dt < shelfY, flake.y + flake.radius >= shelfY - self.shelfHeights[column] {
-                self.shelfHeights[column] = min(UrgramSnowView.shelfCap, self.shelfHeights[column] + flake.radius * 0.22)
-                continue
-            }
-            // Landing: the flake reaches the pile surface in its column
-            // (or the screen's bottom edge where the pile is still 0).
-            let surfaceY = size.height - self.pileHeights[column]
+            // Landing: the flake reaches the pile surface in its
+            // column — the pile rests on the bottom shelf (the top
+            // edge of the input bar / tab bar), or on the screen's
+            // bottom edge where no bar was found.
+            let surfaceY = self.bottomShelfY - self.pileHeights[column]
             if flake.y + flake.radius >= surfaceY {
                 self.pileHeights[column] = min(UrgramSnowView.pileCap, self.pileHeights[column] + flake.radius * 0.22)
                 continue
@@ -355,27 +565,37 @@ final class UrgramSnowView: UIView {
             if renderX < -24.0 || renderX > size.width + 24.0 {
                 continue
             }
-            kept.append(flake)
+            self.flakeScratch.append(flake)
         }
-        self.flakes = kept
+        swap(&self.flakes, &self.flakeScratch)
 
         self.relaxHeights(&self.pileHeights)
-        self.relaxHeights(&self.shelfHeights)
         self.meltHeights(&self.pileHeights, dt: dt, cap: UrgramSnowView.pileCap)
-        self.meltHeights(&self.shelfHeights, dt: dt, cap: UrgramSnowView.shelfCap)
         self.updatePilePath()
         self.layoutFlakeLayers()
     }
 
     // Slump: material flows sideways wherever a column stands more
     // than the repose slope above its neighbour. Two passes a frame
-    // keep the surface natural without visible steps. Shared by the
-    // bottom pile and the navigation-bar shelf (build 44).
+    // keep the surface natural without visible steps.
+    // URGRAM (build 45): the neighbour pairs are spelled out — the
+    // old `[index - 1, index + 1]` literal allocated two arrays per
+    // column per pass in the frame callback.
     private func relaxHeights(_ heights: inout [CGFloat]) {
         let limit = UrgramSnowView.repose * UrgramSnowView.columnWidth
         for _ in 0 ..< 2 {
             for index in 0 ..< heights.count {
-                for neighbor in [index - 1, index + 1] where neighbor >= 0 && neighbor < heights.count {
+                if index > 0 {
+                    let neighbor = index - 1
+                    let diff = heights[index] - heights[neighbor]
+                    if diff > limit {
+                        let transfer = (diff - limit) * 0.5
+                        heights[index] -= transfer
+                        heights[neighbor] += transfer
+                    }
+                }
+                if index + 1 < heights.count {
+                    let neighbor = index + 1
                     let diff = heights[index] - heights[neighbor]
                     if diff > limit {
                         let transfer = (diff - limit) * 0.5
@@ -405,11 +625,34 @@ final class UrgramSnowView: UIView {
         let size = self.bounds.size
         guard size.width > 1.0, size.height > 1.0, !self.pileHeights.isEmpty else {
             self.pileLayer.path = nil
+            self.drawnPileHeights = []
+            self.drawnShelfY = -1.0
             return
         }
+        // URGRAM (build 45): rebuilding the smoothed path every frame
+        // was pure waste — the surface moves by fractions of a point.
+        // Skip unless some column moved ≥0.5pt since the last drawn
+        // snapshot or the shelf Y moved with it; deposits accumulate
+        // against the snapshot, so the redraw fires exactly when the
+        // change becomes visible.
+        if self.drawnPileHeights.count == self.pileHeights.count, abs(self.drawnShelfY - self.bottomShelfY) < 0.5 {
+            var moved = false
+            for index in 0 ..< self.pileHeights.count {
+                if abs(self.pileHeights[index] - self.drawnPileHeights[index]) >= 0.5 {
+                    moved = true
+                    break
+                }
+            }
+            if !moved {
+                return
+            }
+        }
         // Smoothed surface: quadratic curves through column midpoints.
+        // URGRAM (build 45): the pile's base is the bottom shelf — it
+        // sits ON the bar's top edge and grows up from it; with the
+        // screen-bottom fallback baseY == size.height, as before.
         let path = UIBezierPath()
-        let baseY = size.height
+        let baseY = self.bottomShelfY > 0.0 ? min(self.bottomShelfY, size.height) : size.height
         path.move(to: CGPoint(x: 0.0, y: baseY))
         path.addLine(to: CGPoint(x: 0.0, y: baseY - self.pileHeights[0]))
         var previous = CGPoint(x: UrgramSnowView.columnWidth * 0.5, y: baseY - self.pileHeights[0])
@@ -422,24 +665,9 @@ final class UrgramSnowView: UIView {
         path.addLine(to: CGPoint(x: size.width, y: baseY - self.pileHeights[self.pileHeights.count - 1]))
         path.addLine(to: CGPoint(x: size.width, y: baseY))
         path.close()
-        // URGRAM (build 44): the navigation-bar shelf pile — the same
-        // smoothed surface, anchored at the bar's bottom edge and
-        // growing UP from it (snow resting on the edge line).
-        if let shelfY = self.navShelfY, self.shelfHeights.count == self.pileHeights.count, self.shelfHeights.contains(where: { $0 > 0.05 }) {
-            path.move(to: CGPoint(x: 0.0, y: shelfY))
-            path.addLine(to: CGPoint(x: 0.0, y: shelfY - self.shelfHeights[0]))
-            var previous = CGPoint(x: UrgramSnowView.columnWidth * 0.5, y: shelfY - self.shelfHeights[0])
-            for index in 1 ..< self.shelfHeights.count {
-                let point = CGPoint(x: CGFloat(index) * UrgramSnowView.columnWidth + UrgramSnowView.columnWidth * 0.5, y: shelfY - self.shelfHeights[index])
-                let midpoint = CGPoint(x: (previous.x + point.x) / 2.0, y: (previous.y + point.y) / 2.0)
-                path.addQuadCurve(to: midpoint, controlPoint: previous)
-                previous = point
-            }
-            path.addLine(to: CGPoint(x: size.width, y: shelfY - self.shelfHeights[self.shelfHeights.count - 1]))
-            path.addLine(to: CGPoint(x: size.width, y: shelfY))
-            path.close()
-        }
         self.pileLayer.path = path.cgPath
+        self.drawnPileHeights = self.pileHeights
+        self.drawnShelfY = self.bottomShelfY
     }
 
     private func layoutFlakeLayers() {
@@ -470,17 +698,11 @@ final class UrgramSnowView: UIView {
             self.resetPile()
             self.updatePilePath()
         }
-        // URGRAM (build 44): derive the navigation-bar shelf — the
-        // bar's bottom edge sits at (status-bar height + the standard
-        // 44pt bar height); the view fills the window, so its
-        // safe-area top inset IS the status-bar height. No inset (or
-        // an implausible result) disables the shelf silently.
-        let topInset = self.safeAreaInsets.top
-        if topInset > 0.0 {
-            let candidate = topInset + 44.0
-            self.navShelfY = (candidate > 20.0 && candidate < self.bounds.height - 120.0) ? candidate : nil
-        } else {
-            self.navShelfY = nil
+        // URGRAM (build 45): layout changes (rotation, window resize)
+        // re-derive the bottom shelf immediately; the simulation also
+        // refreshes it a few times a second for navigation changes.
+        if self.window != nil {
+            self.refreshBottomShelf()
         }
         self.pileLayer.frame = self.bounds
     }
