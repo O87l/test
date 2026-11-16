@@ -962,6 +962,12 @@ public final class ChatTitleComponent: Component {
                     if peer.id == component.context.account.peerId || isScheduledMessages || peer.id.isRepliesOrVerificationCodes {
                         inputActivitiesAllowed = false
                     }
+                    // URGRAM (build 43): hide activity status in
+                    // private chats (user and secret-chat namespaces) —
+                    // the typing/recording subtitle is not shown.
+                    if UrgramFeatureHooks.hidePrivateActivityStatus && (peer.id.namespace == Namespaces.Peer.CloudUser || peer.id.namespace == Namespaces.Peer.SecretChat) {
+                        inputActivitiesAllowed = false
+                    }
                 }
             case .replyThread:
                 inputActivitiesAllowed = true

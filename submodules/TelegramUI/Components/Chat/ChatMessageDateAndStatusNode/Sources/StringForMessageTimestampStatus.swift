@@ -259,12 +259,22 @@ public func stringForMessageTimestampStatus(
     }
     
     if case .minimal = format {
-        
+
     } else {
         if let authorTitle = authorTitle, !authorTitle.isEmpty {
             dateText = "\(authorTitle), \(dateText)"
         }
     }
-    
+
+    // URGRAM (build 43): show the message ID in the date/status area —
+    // cloud messages only (a local pending id is not the message's
+    // public id) and not in the minimal format.
+    if UrgramFeatureHooks.showMessageId, message.id.namespace == Namespaces.Message.Cloud {
+        if case .minimal = format {
+        } else {
+            dateText = "\(dateText) • ID \(message.id.id)"
+        }
+    }
+
     return dateText
 }

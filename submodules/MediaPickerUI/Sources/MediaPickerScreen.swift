@@ -898,7 +898,11 @@ public final class MediaPickerScreenImpl: ViewController, MediaPickerScreen, Att
                 self.avatarEditorPreviewView = avatarEditorPreviewView
             }
             
-            let cameraCellSubject = controller.subject.cameraCellSubject
+            // URGRAM (build 43): disable the in-gallery camera — with
+            // the toggle on, the subject becomes .noCamera: the branch
+            // below resolves to .none (no camera cell is built) and no
+            // camera access is requested for the picker.
+            let cameraCellSubject = UrgramFeatureHooks.disableGalleryCamera ? MediaPickerCameraCellSubject.noCamera : controller.subject.cameraCellSubject
             #if targetEnvironment(simulator)
             let isSimulator = true
             #else
@@ -924,15 +928,18 @@ public final class MediaPickerScreenImpl: ViewController, MediaPickerScreen, Att
                     if let strongSelf = self, !strongSelf.openingMedia {
                         strongSelf.dismissInput()
                         strongSelf.controller?.openCamera?(strongSelf.cameraView)
-                        
-                        if !enableAnimations {
+
+                        // URGRAM (build 43): disable camera preview —
+                        // the live feed never starts; the tap still
+                        // opened the full camera above.
+                        if !enableAnimations && !UrgramFeatureHooks.disableCameraPreview {
                             cameraView?.startPreview()
                         }
                     }
                 }
                 self.cameraView = cameraView
-                
-                if enableAnimations {
+
+                if enableAnimations && !UrgramFeatureHooks.disableCameraPreview {
                     cameraView.startPreview()
                 }
                 
@@ -1208,7 +1215,12 @@ public final class MediaPickerScreenImpl: ViewController, MediaPickerScreen, Att
             guard let camera = self.modernCamera, let cameraView = self.modernCameraView else {
                 return
             }
-            let isCameraActive = !self.isSuspended && !self.hasGallery && self.isCameraPreviewVisible
+            // URGRAM (build 43): disable camera preview — with the
+            // toggle on the camera counts as inactive, so the capture
+            // action resolves to .stop and the live feed never starts
+            // (the cell keeps its placeholder; tapping still opens the
+            // full camera).
+            let isCameraActive = !self.isSuspended && !self.hasGallery && self.isCameraPreviewVisible && !UrgramFeatureHooks.disableCameraPreview
             switch mediaPickerChatCameraCellCaptureAction(isActive: isCameraActive, hasLivePreview: self.modernCameraHasLivePreview, isInvalidated: self.isModernCameraInvalidated, isInWindow: self.cameraWrapperView.window != nil, isHandedOff: self.isModernCameraHandedOff) {
             case .none:
                 break

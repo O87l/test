@@ -4887,8 +4887,12 @@ public class ChatTextInputPanelNode: ChatInputPanelNode, ASEditableTextNodeDeleg
         let blurTransitionIn: ComponentTransition = transition.isAnimated ? .easeInOut(duration: 0.18) : .immediate
         let blurTransitionOut: ComponentTransition = transition.isAnimated ? .easeInOut(duration: 0.18) : .immediate
         let sendButtonBlurOut: CGFloat = 4.0
-        
-        var hideMicButton = false
+
+        // URGRAM (build 43): hide the voice-recording button — seeded
+        // here, before every other setter below, so the mic button
+        // stays hidden in every composer state (the existing setters
+        // only ever add hiding, and the layout honours this flag).
+        var hideMicButton = UrgramFeatureHooks.hideVoiceRecordButton
         var hideMicButtonBackground = false
         
         if self.customRightAction != nil {

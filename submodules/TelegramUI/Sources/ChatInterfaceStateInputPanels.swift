@@ -374,6 +374,14 @@ func inputPanelForChatPresentationIntefaceState(_ chatPresentationInterfaceState
                 if chatPresentationInterfaceState.interfaceState.editMessage != nil, channel.hasPermission(.editAllMessages) {
                     displayInputTextPanel = true
                 } else if !channel.hasPermission(.sendSomething) || !isMember {
+                    // URGRAM (build 43): hide the channel bottom panel —
+                    // a broadcast channel shows no subscriber bar at
+                    // all. Admins/editors never reach this branch
+                    // (they hold send permission), so their composer
+                    // is unaffected.
+                    if UrgramFeatureHooks.hideChannelBottomPanel {
+                        return (nil, nil)
+                    }
                     if let currentPanel = (currentPanel as? ChatChannelSubscriberInputPanelNode) ?? (currentSecondaryPanel as? ChatChannelSubscriberInputPanelNode) {
                         return (currentPanel, nil)
                     } else {
