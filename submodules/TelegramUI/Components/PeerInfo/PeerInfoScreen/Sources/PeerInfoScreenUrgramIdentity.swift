@@ -109,13 +109,56 @@ private func urgramResolveRegistryPeerId(context: AccountContext) -> Signal<Peer
     |> timeout(15.0, queue: Queue.concurrentDefaultQueue(), alternate: .single(nil))
 }
 
+// URGRAM (build 44): aspect-fill wrapper for the profile banner —
+// the same fix build 43 applied to the settings editor preview
+// (urgramAspectFillBannerSignal there), which this read path never
+// got. The raw mediaGridMessagePhoto renderer has no aspect-fill in
+// its draw path: it renders the photo at the photo's natural size
+// into the requested context and fits by its own fitted-size math,
+// so fed the header's wide cover arguments (imageSize ==
+// boundingSize == width × apparentBackgroundHeight in
+// PeerInfoHeaderNode) a squarish banner photo came out as a thin
+// fitted strip inside the wide frame, the rest of the node stayed
+// transparent, and the stock cover gradient showed through the fade
+// mask — the user's "squished strip with a dark smear band"
+// (build-43 verdict on 47). Here the source generator is invoked
+// with the photo's natural size and the result is drawn aspect-FILL,
+// centre-cropped, into whatever rect the header asks for.
+private func urgramProfileAspectFillBannerSignal(source: Signal<(TransformImageArguments) -> DrawingContext?, NoError>, photoSize: CGSize) -> Signal<(TransformImageArguments) -> DrawingContext?, NoError> {
+    return source
+    |> map { generator -> (TransformImageArguments) -> DrawingContext? in
+        return { arguments in
+            guard photoSize.width > 0.0, photoSize.height > 0.0 else {
+                return nil
+            }
+            let naturalArguments = TransformImageArguments(corners: ImageCorners(radius: 0.0), imageSize: photoSize, boundingSize: photoSize, intrinsicInsets: UIEdgeInsets(), emptyColor: nil)
+            guard let sourceContext = generator(naturalArguments), let cgImage = sourceContext.generateImage()?.cgImage, let context = DrawingContext(size: arguments.drawingSize, clear: true) else {
+                return nil
+            }
+            context.withFlippedContext { c in
+                let targetSize = arguments.drawingRect.size
+                let scale = max(targetSize.width / photoSize.width, targetSize.height / photoSize.height)
+                let width = photoSize.width * scale
+                let height = photoSize.height * scale
+                c.draw(cgImage, in: CGRect(x: (targetSize.width - width) / 2.0, y: (targetSize.height - height) / 2.0, width: width, height: height))
+            }
+            return context
+        }
+    }
+}
+
 private func urgramPresentation(card: UrgramIdentityCard, message: Message?, context: AccountContext) -> UrgramIdentityPresentation {
     var bannerImageSignal: Signal<(TransformImageArguments) -> DrawingContext?, NoError>?
     var bannerKey: String?
     if let message = message {
         for media in message.media {
             if let image = media as? TelegramMediaImage {
-                bannerImageSignal = mediaGridMessagePhoto(account: context.account, userLocation: .peer(message.id.peerId), photoReference: .message(message: MessageReference(message), media: image), fullRepresentationSize: CGSize(width: 1280.0, height: 1280.0))
+                // URGRAM (build 44): wrapped aspect-fill (see above) —
+                // the header node, its frame and the [0, 0.35, 0.62]
+                // bottom-fade mask already match the stock cover
+                // geometry; only the image draw was unfitted.
+                let photoSize = largestRepresentationForPhoto(image)?.dimensions.cgSize ?? CGSize(width: 1280.0, height: 1280.0)
+                bannerImageSignal = urgramProfileAspectFillBannerSignal(source: mediaGridMessagePhoto(account: context.account, userLocation: .peer(message.id.peerId), photoReference: .message(message: MessageReference(message), media: image), fullRepresentationSize: CGSize(width: 1280.0, height: 1280.0)), photoSize: photoSize)
                 bannerKey = "\(message.id.id):\(image.imageId.id)"
                 break
             }
