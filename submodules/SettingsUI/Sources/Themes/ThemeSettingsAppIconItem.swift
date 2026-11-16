@@ -385,7 +385,7 @@ class ThemeSettingsAppIconItemNode: ListViewItemNode, ItemListItemNode {
                             let selected = icon.name == item.currentIconName
 
                             var name = "Icon"
-                            var bordered = true
+                            let bordered = true
                             switch icon.name {
                                 case "BlueIcon":
                                     name = item.strings.Appearance_AppIconDefault
