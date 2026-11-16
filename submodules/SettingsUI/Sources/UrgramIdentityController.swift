@@ -78,13 +78,83 @@ private func urgramJoinRegistry(context: AccountContext, registryPeerId: PeerId)
     |> timeout(15.0, queue: Queue.concurrentDefaultQueue(), alternate: .single(false))
 }
 
+// URGRAM (build 44): is the account still a member of the registry,
+// per the locally stored peer (the same source the join fallback
+// reads)? channels.leaveChannel's response updates flip the stored
+// participationStatus to .left once the server leave lands.
+private func urgramRegistryIsMember(context: AccountContext, registryPeerId: PeerId) -> Signal<Bool, NoError> {
+    return context.engine.data.get(TelegramEngine.EngineData.Item.Peer.Peer(id: registryPeerId))
+    |> map { peer -> Bool in
+        if case let .channel(channel) = peer {
+            return channel.participationStatus == .member
+        }
+        return false
+    }
+}
+
+// Polls membership every 1.5s until the account is out (true) or the
+// attempts run out (false).
+private func urgramWaitForRegistryLeave(context: AccountContext, registryPeerId: PeerId, attemptsLeft: Int) -> Signal<Bool, NoError> {
+    return urgramRegistryIsMember(context: context, registryPeerId: registryPeerId)
+    |> mapToSignal { isMember -> Signal<Bool, NoError> in
+        if !isMember {
+            return .single(true)
+        }
+        if attemptsLeft <= 0 {
+            return .single(false)
+        }
+        return .single(false)
+        |> delay(1.5, queue: Queue.concurrentDefaultQueue())
+        |> mapToSignal { _ -> Signal<Bool, NoError> in
+            return urgramWaitForRegistryLeave(context: context, registryPeerId: registryPeerId, attemptsLeft: attemptsLeft - 1)
+        }
+    }
+}
+
 private func urgramLeaveRegistry(context: AccountContext, registryPeerId: PeerId) -> Signal<Void, NoError> {
-    return context.engine.peers.removePeerChat(peerId: registryPeerId, reportChatSpam: false)
-    // URGRAM (build 43): bounded for uniformity — removePeerChat is a
-    // local postbox transaction and emits promptly, but the leave is
-    // the last segment of every chain and the chain's termination
-    // guarantee must not rest on any single segment's good behaviour.
+    // URGRAM (build 44): VERIFY the leave, don't just fire it. The old
+    // chain called removePeerChat once and moved on — but that call is
+    // a local postbox transaction: it removes the dialog locally and
+    // QUEUES channels.leaveChannel for the managed operation, whose
+    // request errors are swallowed (catch → nil in
+    // ManagedCloudChatRemoveMessagesOperations). When the queued leave
+    // failed or raced a dialogs resync, the account stayed a member
+    // and the group kept reappearing in the publisher's chat list
+    // (the user's build-43 verdict — he is the group's creator).
+    // Now: remove + poll the stored participationStatus until it
+    // flips to .left; retry the remove once if it doesn't; and if the
+    // account is STILL a member (server refuses the leave, e.g. a
+    // creator leave), run removePeerChat one final time for its local
+    // effect alone — the dialog leaves the chat list and stays out
+    // until a new message lands in the group — while the published
+    // posts stay intact server-side either way. Total added budget
+    // ≈ 25s worst case, inside both chains' whole-operation timeouts
+    // (publish 150s, delete 60s).
+    let remove = context.engine.peers.removePeerChat(peerId: registryPeerId, reportChatSpam: false)
     |> timeout(10.0, queue: Queue.concurrentDefaultQueue(), alternate: .single(Void()))
+    return remove
+    |> mapToSignal { _ -> Signal<Bool, NoError> in
+        return urgramWaitForRegistryLeave(context: context, registryPeerId: registryPeerId, attemptsLeft: 5)
+    }
+    |> mapToSignal { left -> Signal<Void, NoError> in
+        if left {
+            return .single(Void())
+        }
+        return context.engine.peers.removePeerChat(peerId: registryPeerId, reportChatSpam: false)
+        |> timeout(10.0, queue: Queue.concurrentDefaultQueue(), alternate: .single(Void()))
+        |> mapToSignal { _ -> Signal<Bool, NoError> in
+            return urgramWaitForRegistryLeave(context: context, registryPeerId: registryPeerId, attemptsLeft: 3)
+        }
+        |> mapToSignal { leftAfterRetry -> Signal<Void, NoError> in
+            if leftAfterRetry {
+                return .single(Void())
+            }
+            // Still a member: re-assert the local dialog removal so
+            // the group is not in the chat list when the chain ends.
+            return context.engine.peers.removePeerChat(peerId: registryPeerId, reportChatSpam: false)
+            |> timeout(10.0, queue: Queue.concurrentDefaultQueue(), alternate: .single(Void()))
+        }
+    }
 }
 
 /// All valid records in the registry authored by `ownerUserId` (author ==
