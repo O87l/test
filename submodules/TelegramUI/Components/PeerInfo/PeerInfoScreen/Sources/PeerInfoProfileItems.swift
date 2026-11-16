@@ -1072,6 +1072,53 @@ func infoItems(
         }
     }
     
+    // URGRAM (build 43): profile info rows — user ID, data center,
+    // group/channel ID. Each row exists only while its toggle is on.
+    // The data center is read from the profile photo's cloud resource:
+    // it is the DC that photo is stored on (the standard fork
+    // interpretation); with no cloud-hosted photo there is no row.
+    // IDs are the bare MTProto ids (PeerId.id.rawValue), not the
+    // namespace-packed toInt64() form.
+    if let peer = data.peer {
+        let isArabic = presentationData.strings.primaryComponent.languageCode.hasPrefix("ar")
+        switch peer {
+        case let .user(user):
+            if UrgramFeatureHooks.showUserIdOnProfiles {
+                items[.peerInfo]!.append(PeerInfoScreenLabeledValueItem(id: "urgram-user-id-\(user.id.toInt64())", label: isArabic ? "معرّف المستخدم" : "User ID", text: "\(user.id.id.rawValue)", textColor: .primary, action: nil, requestLayout: { animated in
+                    interaction.requestLayout(animated)
+                }))
+            }
+            if UrgramFeatureHooks.showDataCenterOnProfiles {
+                var datacenterId: Int?
+                for representation in user.photo {
+                    if let resource = representation.resource as? CloudFileMediaResource {
+                        datacenterId = Int(resource.datacenterId)
+                        break
+                    }
+                }
+                if let datacenterId = datacenterId {
+                    items[.peerInfo]!.append(PeerInfoScreenLabeledValueItem(id: "urgram-user-dc-\(user.id.toInt64())", label: isArabic ? "مركز البيانات" : "Data Center", text: "DC\(datacenterId)", textColor: .primary, action: nil, requestLayout: { animated in
+                        interaction.requestLayout(animated)
+                    }))
+                }
+            }
+        case let .channel(channel):
+            if UrgramFeatureHooks.showGroupIdOnProfiles {
+                items[.peerInfo]!.append(PeerInfoScreenLabeledValueItem(id: "urgram-channel-id-\(channel.id.toInt64())", label: isArabic ? "معرّف القناة / المجموعة" : "Channel / Group ID", text: "\(channel.id.id.rawValue)", textColor: .primary, action: nil, requestLayout: { animated in
+                    interaction.requestLayout(animated)
+                }))
+            }
+        case let .legacyGroup(group):
+            if UrgramFeatureHooks.showGroupIdOnProfiles {
+                items[.peerInfo]!.append(PeerInfoScreenLabeledValueItem(id: "urgram-group-id-\(group.id.toInt64())", label: isArabic ? "معرّف المجموعة" : "Group ID", text: "\(group.id.id.rawValue)", textColor: .primary, action: nil, requestLayout: { animated in
+                    interaction.requestLayout(animated)
+                }))
+            }
+        default:
+            break
+        }
+    }
+
     // URGRAM (identity registry): the extended ID card — long bio plus
     // social link rows — under the standard info. The record was resolved
     // in the background by PeerInfoScreenUrgramIdentity and arrives via

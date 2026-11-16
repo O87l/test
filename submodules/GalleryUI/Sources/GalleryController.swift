@@ -324,6 +324,12 @@ public func galleryItemForEntry(
                     }
                 }
             }
+            // URGRAM (build 43): media metadata appended to the
+            // caption text (entities index only the original prefix,
+            // so appending is safe).
+            if UrgramFeatureHooks.showMediaMetadata, let metadataLine = urgramMediaMetadataLine(message: message) {
+                text = text.isEmpty ? metadataLine : text + "\n" + metadataLine
+            }
             let caption = galleryCaptionStringWithAppliedEntities(context: context, text: text, entities: entities, message: message)
             return UniversalVideoGalleryItem(
                 context: context,
@@ -421,6 +427,12 @@ public func galleryItemForEntry(
                 originData = GalleryItemOriginData(title: nil, timestamp: nil)
             }
             
+            // URGRAM (build 43): media metadata appended to the
+            // caption text (entities index only the original prefix,
+            // so appending is safe).
+            if UrgramFeatureHooks.showMediaMetadata, let metadataLine = urgramMediaMetadataLine(message: message) {
+                text = text.isEmpty ? metadataLine : text + "\n" + metadataLine
+            }
             let caption = galleryCaptionStringWithAppliedEntities(context: context, text: text, entities: entities, message: message)
             return UniversalVideoGalleryItem(
                 context: context,

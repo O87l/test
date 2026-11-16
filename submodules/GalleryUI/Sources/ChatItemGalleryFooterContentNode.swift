@@ -48,6 +48,58 @@ private let forwardImage = generateTintedImage(image: UIImage(bundleImageName: "
 
 private let cloudFetchIcon = generateTintedImage(image: UIImage(bundleImageName: "Chat/Message/FileCloudFetch"), color: UIColor.white)
 
+// URGRAM (build 43): one-line media metadata for the gallery —
+// dimensions, file size, duration, file name — taken from the
+// message's first image/file media. Nil when nothing is known.
+func urgramMediaMetadataLine(message: Message) -> String? {
+    func formatSize(_ size: Int64) -> String {
+        let value = Double(size)
+        if value >= 1024.0 * 1024.0 * 1024.0 {
+            return String(format: "%.2f GB", value / (1024.0 * 1024.0 * 1024.0))
+        } else if value >= 1024.0 * 1024.0 {
+            return String(format: "%.1f MB", value / (1024.0 * 1024.0))
+        } else if value >= 1024.0 {
+            return String(format: "%.1f KB", value / 1024.0)
+        } else {
+            return "\(size) B"
+        }
+    }
+    func formatDuration(_ duration: Double) -> String {
+        let total = Int(duration.rounded())
+        return String(format: "%d:%02d", total / 60, total % 60)
+    }
+    for media in message.media {
+        if let image = media as? TelegramMediaImage {
+            guard let representation = largestRepresentationForPhoto(image) else {
+                continue
+            }
+            var parts: [String] = ["\(Int(representation.dimensions.width))×\(Int(representation.dimensions.height))"]
+            if let resource = representation.resource as? CloudFileMediaResource, let size = resource.size {
+                parts.append(formatSize(size))
+            }
+            return parts.joined(separator: " • ")
+        } else if let file = media as? TelegramMediaFile {
+            var parts: [String] = []
+            if let fileName = file.fileName {
+                parts.append(fileName)
+            }
+            if let dimensions = file.dimensions {
+                parts.append("\(Int(dimensions.width))×\(Int(dimensions.height))")
+            }
+            if let size = file.size {
+                parts.append(formatSize(size))
+            }
+            if let duration = file.duration {
+                parts.append(formatDuration(duration))
+            }
+            if !parts.isEmpty {
+                return parts.joined(separator: " • ")
+            }
+        }
+    }
+    return nil
+}
+
 enum ChatItemGalleryFooterContent: Equatable {
     case info
     case fetch(status: EngineMediaResource.FetchStatus, seekable: Bool)
@@ -1056,6 +1108,15 @@ final class ChatItemGalleryFooterContentNode: GalleryFooterContentNode, ASScroll
             if let _ = message.adAttribute {
                 messageText.insert(NSAttributedString(string: (authorNameText ?? "") + "\n", font: Font.semibold(17.0), textColor: .white), at: 0)
             }
+        }
+
+        // URGRAM (build 43): media metadata line under the caption
+        // (or as the whole footer text when there is no caption).
+        if UrgramFeatureHooks.showMediaMetadata, let metadataLine = urgramMediaMetadataLine(message: message) {
+            if messageText.length > 0 {
+                messageText.append(NSAttributedString(string: "\n"))
+            }
+            messageText.append(NSAttributedString(string: metadataLine, font: Font.regular(14.0), textColor: UIColor.white.withAlphaComponent(0.8)))
         }
         
         if !displayInfo {
