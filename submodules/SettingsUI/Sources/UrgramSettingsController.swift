@@ -1092,6 +1092,8 @@ public func urgramSettingsController(context: AccountContext) -> ViewController 
     })
     let identityInline = UrgramIdentityInlineState(context: context, present: { vc in
         presentImpl?(vc)
+    }, push: { vc in
+        pushImpl?(vc)
     })
     arguments.studioArguments = studioInline.arguments
     arguments.identityArguments = identityInline.arguments

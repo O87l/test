@@ -660,7 +660,6 @@ final class UrgramIdentityEditorState {
     // Page-local validation message (e.g. "add a bio first") — shown
     // only when no operation state has anything to report.
     var localStatusText: String?
-    var bioPersistGeneration = 0
 
     var isBusy: Bool {
         return self.publishState == .working || self.deleteState == .working
@@ -1102,7 +1101,10 @@ final class UrgramIdentityControllerArguments {
     // only action area on the page.
     let bannerPreviewAction: () -> Void
     let deleteBanner: () -> Void
-    let bioUpdated: (String) -> Void
+    // URGRAM (build 44): the bio is no longer edited inline — the
+    // compact «نبذة» row pushes a dedicated editor screen; Done there
+    // writes the draft back (see urgramIdentityBioEditorController).
+    let openBioEditor: () -> Void
     let linkAction: (Int) -> Void
     let addLink: () -> Void
 
@@ -1111,11 +1113,11 @@ final class UrgramIdentityControllerArguments {
     // while its publish is in flight, otherwise the published one).
     var bannerImageSignal: Signal<(TransformImageArguments) -> DrawingContext?, NoError>?
 
-    init(bannerAction: @escaping () -> Void, bannerPreviewAction: @escaping () -> Void, deleteBanner: @escaping () -> Void, bioUpdated: @escaping (String) -> Void, linkAction: @escaping (Int) -> Void, addLink: @escaping () -> Void) {
+    init(bannerAction: @escaping () -> Void, bannerPreviewAction: @escaping () -> Void, deleteBanner: @escaping () -> Void, openBioEditor: @escaping () -> Void, linkAction: @escaping (Int) -> Void, addLink: @escaping () -> Void) {
         self.bannerAction = bannerAction
         self.bannerPreviewAction = bannerPreviewAction
         self.deleteBanner = deleteBanner
-        self.bioUpdated = bioUpdated
+        self.openBioEditor = openBioEditor
         self.linkAction = linkAction
         self.addLink = addLink
     }
@@ -1128,6 +1130,9 @@ enum UrgramIdentityControllerEntry: ItemListNodeEntry {
     // URGRAM (build 43): saveCard / deleteIdentity / bioHeader cases
     // removed with their rows (user's order — the banner zone is the
     // only action area, and no header text sits above the bio field).
+    // URGRAM (build 44): banner card → links card («إضافة رابط» first)
+    // → bio card (a compact row pushing its own editor screen) →
+    // status, each in its own section.
     case bannerPreview(String)
     case addBanner
     case deleteBanner
@@ -1142,12 +1147,17 @@ enum UrgramIdentityControllerEntry: ItemListNodeEntry {
         // Section ids are offset by 30 — this enum renders inside the
         // unified Urgram settings page, whose native sections use
         // 0...14 and the studio block 40...49.
-        case .bannerPreview, .addBanner, .deleteBanner, .bio:
+        // URGRAM (build 44): the banner zone and the bio are SEPARATE
+        // cards (the user's order), and the links sit between them:
+        // banner (30) → links (31) → bio (32) → status (33).
+        case .bannerPreview, .addBanner, .deleteBanner:
             return 30
         case .linksHeader, .link, .addLink:
             return 31
-        case .status:
+        case .bio:
             return 32
+        case .status:
+            return 33
         }
     }
 
@@ -1156,10 +1166,15 @@ enum UrgramIdentityControllerEntry: ItemListNodeEntry {
         case .addBanner: return 1
         case .bannerPreview: return 2
         case .deleteBanner: return 3
-        case .bio: return 5
         case .linksHeader: return 10
+        // URGRAM (build 44): «إضافة رابط» sits directly under the
+        // banner card, FIRST in the links card (was 1000, below the
+        // bio at the very bottom of the section).
+        case .addLink: return 11
         case let .link(index, _): return 20 + Int32(index)
-        case .addLink: return 1000
+        // The bio card follows the links card, so its stableId must
+        // sort after the link range.
+        case .bio: return 1001
         case .status: return 1003
         }
     }
@@ -1190,8 +1205,19 @@ enum UrgramIdentityControllerEntry: ItemListNodeEntry {
                 arguments.deleteBanner()
             })
         case let .bio(text):
-            return ItemListMultilineInputItem(presentationData: presentationData, text: text, placeholder: urgramText(presentationData, "Write more about yourself — only Urgram users see this", "اكتب عن نفسك أكثر — يراها مستخدمو أورغرام فقط"), maxLength: ItemListMultilineInputItemTextLimit(value: 2000, display: true), sectionId: self.section, style: .blocks, capitalization: true, autocorrection: true, minimalHeight: 90.0, textUpdated: { text in
-                arguments.bioUpdated(text)
+            // URGRAM (build 44): a compact row, not the giant inline
+            // editor — the label is the draft's first line (the item
+            // truncates it to one line) or «فارغة» when empty; tapping
+            // pushes the dedicated bio editor screen.
+            let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+            let preview: String
+            if trimmed.isEmpty {
+                preview = urgramText(presentationData, "Empty", "فارغة")
+            } else {
+                preview = trimmed.components(separatedBy: .newlines).first ?? trimmed
+            }
+            return ItemListDisclosureItem(presentationData: presentationData, title: urgramText(presentationData, "Bio", "نبذة"), label: preview, sectionId: self.section, style: .blocks, action: {
+                arguments.openBioEditor()
             })
         case .linksHeader:
             return ItemListSectionHeaderItem(presentationData: presentationData, text: urgramText(presentationData, "My Accounts", "روابط حساباتي"), sectionId: self.section)
@@ -1251,14 +1277,17 @@ func urgramIdentityControllerEntries(settings: UrgramSettings, state: UrgramIden
     if state.pickedBannerImage != nil || state.hasExistingBanner {
         entries.append(.deleteBanner)
     }
-    // URGRAM (build 43): no «نبذة طويلة» header above the bio field.
-    entries.append(.bio(state.bio))
 
+    // URGRAM (build 44): the links card directly under the banner
+    // card, «إضافة رابط» FIRST, then the existing link rows.
     entries.append(.linksHeader)
+    entries.append(.addLink)
     for (index, link) in settings.identityLinks.enumerated() {
         entries.append(.link(index, link))
     }
-    entries.append(.addLink)
+
+    // The bio in its own card: just the compact «نبذة» row.
+    entries.append(.bio(state.bio))
 
     // URGRAM (build 43): no save/delete rows — publishing happens from
     // the banner zone (add via picker, republish via preview tap,
@@ -1268,6 +1297,83 @@ func urgramIdentityControllerEntries(settings: UrgramSettings, state: UrgramIden
     }
 
     return entries
+}
+
+// URGRAM (build 44): the dedicated bio editor screen. The unified
+// page's «نبذة» row used to edit the bio as one giant inline
+// multiline block filling the page; now it pushes this full-screen
+// editor instead. The text lives in a local atomic while editing —
+// the back button (Cancel) discards it untouched; «تم» / Done is the
+// only write path and hands the text to the caller's `done` closure
+// (which persists it as the identityBio draft). The live character
+// counter against the 2000-char cap is the multiline item's own
+// (maxLength with display: true), the same item the inline field
+// used. Publishing is unchanged: the banner actions publish the
+// saved draft.
+private final class UrgramBioEditorArguments {
+    let textUpdated: (String) -> Void
+
+    init(textUpdated: @escaping (String) -> Void) {
+        self.textUpdated = textUpdated
+    }
+}
+
+private enum UrgramBioEditorEntry: ItemListNodeEntry {
+    case input(String)
+
+    var section: ItemListSectionId {
+        return 0
+    }
+
+    var stableId: Int32 {
+        return 0
+    }
+
+    static func <(lhs: UrgramBioEditorEntry, rhs: UrgramBioEditorEntry) -> Bool {
+        return lhs.stableId < rhs.stableId
+    }
+
+    func item(presentationData: ItemListPresentationData, arguments: Any) -> ListViewItem {
+        let arguments = arguments as! UrgramBioEditorArguments
+        switch self {
+        case let .input(text):
+            return ItemListMultilineInputItem(presentationData: presentationData, text: text, placeholder: urgramText(presentationData, "Write your bio", "اكتب نبذتك"), maxLength: ItemListMultilineInputItemTextLimit(value: 2000, display: true), sectionId: self.section, style: .blocks, capitalization: true, autocorrection: true, minimalHeight: 160.0, textUpdated: { text in
+                arguments.textUpdated(text)
+            })
+        }
+    }
+}
+
+func urgramIdentityBioEditorController(context: AccountContext, initialText: String, done: @escaping (String) -> Void) -> ViewController {
+    var dismissImpl: (() -> Void)?
+    let textValue = Atomic<String>(value: initialText)
+    let arguments = UrgramBioEditorArguments(textUpdated: { text in
+        let _ = textValue.swap(text)
+    })
+
+    let signal = context.sharedContext.presentationData
+    |> deliverOnMainQueue
+    |> map { presentationData -> (ItemListControllerState, (ItemListNodeState, Any)) in
+        var presentationData = presentationData
+        let updatedTheme = presentationData.theme.withModalBlocksBackground()
+        presentationData = presentationData.withUpdated(theme: updatedTheme)
+        let isArabic = presentationData.strings.primaryComponent.languageCode.hasPrefix("ar")
+
+        let entries: [UrgramBioEditorEntry] = [.input(initialText)]
+        let controllerState = ItemListControllerState(presentationData: ItemListPresentationData(presentationData), title: .text(isArabic ? "نبذة" : "Bio"), leftNavigationButton: nil, rightNavigationButton: ItemListNavigationButton(content: .text(isArabic ? "تم" : "Done"), style: .bold, enabled: true, action: {
+            done(textValue.with { $0 })
+            dismissImpl?()
+        }), backNavigationButton: ItemListBackButton(title: presentationData.strings.Common_Back))
+        let listState = ItemListNodeState(presentationData: ItemListPresentationData(presentationData), entries: entries, style: .blocks, animateChanges: false)
+
+        return (controllerState, (listState, arguments))
+    }
+
+    let controller = ItemListController(context: context, state: signal)
+    dismissImpl = { [weak controller] in
+        controller?.dismiss()
+    }
+    return controller
 }
 
 // URGRAM (build 39): the identity editor has no screen of its own —
@@ -1291,8 +1397,9 @@ final class UrgramIdentityInlineState {
         return urgramIdentityControllerEntries(settings: settings, state: self.state, presentationData: presentationData)
     }
 
-    init(context: AccountContext, present: @escaping (UIViewController) -> Void) {
+    init(context: AccountContext, present: @escaping (UIViewController) -> Void, push: @escaping (ViewController) -> Void) {
     let presentImpl: ((UIViewController) -> Void)? = present
+    let pushImpl: ((ViewController) -> Void)? = push
 
     let initialSettings = UrgramSettingsStore.shared.current
     let state = UrgramIdentityEditorState(bio: initialSettings.identityBio)
@@ -1470,19 +1577,18 @@ final class UrgramIdentityInlineState {
             }))
             presentImpl?(alert)
         },
-        bioUpdated: { text in
-            state.bio = text
-            // Debounced persist so the draft survives leaving the screen.
-            state.bioPersistGeneration += 1
-            let generation = state.bioPersistGeneration
-            Queue.mainQueue().after(1.0) {
-                if state.bioPersistGeneration == generation {
-                    let bio = state.bio
-                    UrgramSettingsStore.shared.update { settings in
-                        settings.identityBio = bio
-                    }
+        openBioEditor: {
+            // URGRAM (build 44): push the dedicated bio editor. Its
+            // Done writes the draft back (state + persisted settings)
+            // and bumps the page so the «نبذة» row's preview follows;
+            // backing out of the editor discards the edit.
+            pushImpl?(urgramIdentityBioEditorController(context: context, initialText: state.bio, done: { text in
+                state.bio = text
+                UrgramSettingsStore.shared.update { settings in
+                    settings.identityBio = text
                 }
-            }
+                state.bump()
+            }))
         },
         linkAction: { index in
             let presentationData = context.sharedContext.currentPresentationData.with { $0 }
