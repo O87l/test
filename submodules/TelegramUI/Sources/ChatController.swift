@@ -243,6 +243,24 @@ struct ScrolledToMessageId: Equatable {
     var allowedReplacementDirection: AllowedReplacementDirections
 }
 
+// URGRAM (build 43): rebuild an outgoing message with translated
+// text + entities (used by translate-before-send; there is no
+// withUpdatedText helper on EnqueueMessage).
+private func urgramEnqueueMessageWithTranslatedText(_ message: EnqueueMessage, text: String, entities: [MessageTextEntity]) -> EnqueueMessage {
+    switch message {
+    case let .message(_, attributes, inlineStickers, mediaReference, threadId, replyToMessageId, replyToStoryId, localGroupingKey, correlationId, bubbleUpEmojiOrStickersets):
+        var attributes = attributes
+        if let index = attributes.firstIndex(where: { $0 is TextEntitiesMessageAttribute }) {
+            attributes[index] = TextEntitiesMessageAttribute(entities: entities)
+        } else if !entities.isEmpty {
+            attributes.append(TextEntitiesMessageAttribute(entities: entities))
+        }
+        return .message(text: text, attributes: attributes, inlineStickers: inlineStickers, mediaReference: mediaReference, threadId: threadId, replyToMessageId: replyToMessageId, replyToStoryId: replyToStoryId, localGroupingKey: localGroupingKey, correlationId: correlationId, bubbleUpEmojiOrStickersets: bubbleUpEmojiOrStickersets)
+    default:
+        return message
+    }
+}
+
 public final class ChatControllerImpl: TelegramBaseController, ChatController, GalleryHiddenMediaTarget, UIDropInteractionDelegate {    
     var validLayout: ContainerViewLayout?
     
@@ -9349,7 +9367,47 @@ public final class ChatControllerImpl: TelegramBaseController, ChatController, G
     func shouldDivertMessagesToScheduled(targetPeer: EnginePeer? = nil, messages: [EnqueueMessage]) -> Signal<Bool, NoError> {
         return .single(false)
     }
-    
+
+    // URGRAM (build 43): translate-before-send. When this chat's own
+    // chat translation is enabled, outgoing text is translated to that
+    // chat's target language before enqueueing, via the engine's
+    // standard messages.translateText — the same non-AI API chat
+    // translation itself uses, with entities carried through. Every
+    // failure mode (no state, translation off for the chat, a
+    // translation error, a timeout) sends the ORIGINAL messages: a
+    // send must never be lost or held hostage to translation.
+    private func urgramTranslateMessagesBeforeSend(messages: [EnqueueMessage], peerId: EnginePeer.Id) -> Signal<[EnqueueMessage], NoError> {
+        return chatTranslationState(context: self.context, peerId: peerId, threadId: self.chatLocation.threadId)
+        |> take(1)
+        |> mapToSignal { translationState -> Signal<[EnqueueMessage], NoError> in
+            guard let translationState = translationState, translationState.isEnabled, let toLang = translationState.toLang, !toLang.isEmpty else {
+                return .single(messages)
+            }
+            var result: Signal<[EnqueueMessage], NoError> = .single([])
+            for message in messages {
+                result = result
+                |> mapToSignal { translated -> Signal<[EnqueueMessage], NoError> in
+                    guard case let .message(text, attributes, _, _, _, _, _, _, _, _) = message, !text.isEmpty else {
+                        return .single(translated + [message])
+                    }
+                    let entities = (attributes.first(where: { $0 is TextEntitiesMessageAttribute }) as? TextEntitiesMessageAttribute)?.entities ?? []
+                    return self.context.engine.messages.translate(text: text, toLang: toLang, entities: entities)
+                    |> map { translatedResult -> [EnqueueMessage] in
+                        if let (translatedText, translatedEntities) = translatedResult {
+                            return translated + [urgramEnqueueMessageWithTranslatedText(message, text: translatedText, entities: translatedEntities)]
+                        }
+                        return translated + [message]
+                    }
+                    |> `catch` { _ -> Signal<[EnqueueMessage], NoError> in
+                        return .single(translated + [message])
+                    }
+                }
+            }
+            return result
+        }
+        |> timeout(15.0, queue: Queue.concurrentDefaultQueue(), alternate: .single(messages))
+    }
+
     func sendMessages(_ messages: [EnqueueMessage], media: Bool = false, postpone: Bool = false, commit: Bool = false, presentSchedulePickerInOverlay: Bool = false) {
         if case let .customChatContents(customChatContents) = self.subject {
             customChatContents.enqueueMessages(messages: messages)
@@ -9388,8 +9446,22 @@ public final class ChatControllerImpl: TelegramBaseController, ChatController, G
             
             if commit || !isScheduledMessages {
                 self.commitPurposefulAction()
-                
-                let _ = (enqueueMessages(account: self.context.account, peerId: peerId, messages: self.transformEnqueueMessages(messages, postpone: postpone))
+
+                // URGRAM (build 43): translate-before-send runs at the
+                // single enqueue point, so it applies exactly once on
+                // every send path (including the schedule-picker
+                // re-entry with commit: true).
+                let messagesToEnqueue: Signal<[EnqueueMessage], NoError>
+                if UrgramFeatureHooks.translateBeforeSend {
+                    messagesToEnqueue = self.urgramTranslateMessagesBeforeSend(messages: self.transformEnqueueMessages(messages, postpone: postpone), peerId: peerId)
+                } else {
+                    messagesToEnqueue = .single(self.transformEnqueueMessages(messages, postpone: postpone))
+                }
+
+                let _ = (messagesToEnqueue
+                |> mapToSignal { transformedMessages -> Signal<[MessageId?], NoError> in
+                    return enqueueMessages(account: self.context.account, peerId: peerId, messages: transformedMessages)
+                }
                 |> deliverOnMainQueue).startStandalone(next: { [weak self] _ in
                     if let strongSelf = self, strongSelf.presentationInterfaceState.subject != .scheduledMessages {
                         strongSelf.chatDisplayNode.historyNode.scrollToEndOfHistory()

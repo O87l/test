@@ -299,6 +299,30 @@ public func translateMessageIds(context: AccountContext, messageIds: [EngineMess
         default:
             break
         }
+        // URGRAM (build 43): translation provider choice between the
+        // tree's two existing non-AI engines — Telegram's server
+        // (messages.translateText, which returns text entities) and
+        // Apple's on-device system translation. 1 = server,
+        // 2 = on-device; 0 keeps the upstream app-config behaviour
+        // computed above.
+        switch UrgramFeatureHooks.translationProvider {
+        case 1:
+            enableLocalIfPossible = false
+        case 2:
+            if #available(iOS 18.0, *) {
+                enableLocalIfPossible = true
+            }
+        default:
+            break
+        }
+        // URGRAM (build 43): keep formatting when translating — the
+        // on-device path builds its results with empty entities
+        // (Translate.swift), dropping all formatting, so keeping
+        // formatting forces the server engine, the only one that
+        // returns entities.
+        if UrgramFeatureHooks.keepFormattingWhenTranslating {
+            enableLocalIfPossible = false
+        }
         return context.engine.messages.translateMessages(messageIds: messageIdsToTranslate, fromLang: fromLang, toLang: toLang, enableLocalIfPossible: enableLocalIfPossible)
         |> `catch` { _ -> Signal<Never, NoError> in
             return .complete()
