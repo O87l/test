@@ -316,6 +316,43 @@ private func urgramArmRegistryLeaveWatchdog(context: AccountContext, registryPee
     }).start())
 }
 
+// URGRAM (publish-termination fix wave): FIX C — the
+// POST-POSTING leave watchdog. Armed inside the publish body at
+// the moment the enqueue ids have been validated — the post has
+// landed in the registry (see the arming call in
+// urgramPublishIdentitySeeded). From that point the account is a
+// member with fresh records in the group; the normal path leaves
+// within seconds (FIX B's file-scope cleanup → leave chain,
+// started when the result lands), but nothing downstream of the
+// post — the verification fetch, the result delivery itself —
+// may be able to strand that membership. At +120s this watchdog
+// re-reads membership and, if the account is still a member,
+// runs the full verified leave (urgramLeaveRegistry, delayed
+// re-removals included), regardless of what the fetch chain
+// concluded. The delay is ordered deliberately: 120s is
+// comfortably above FIX B's cleanup bound (30s) plus the
+// leave's start, so the normal path always wins the race and
+// this fires only as a backstop — and it stays below the +300s
+// join watchdog, which remains the last resort for the case
+// where even this arm was never reached. One shared disposable
+// across publishes: a later publish re-arms the same check
+// against the same registry.
+private let urgramPostPostingLeaveWatchdogDisposable = MetaDisposable()
+
+private func urgramArmPostPostingLeaveWatchdog(context: AccountContext, registryPeerId: PeerId) {
+    urgramPostPostingLeaveWatchdogDisposable.set((Signal<Void, NoError>.single(Void())
+    |> delay(120.0, queue: Queue.concurrentDefaultQueue())
+    |> mapToSignal { _ -> Signal<Void, NoError> in
+        return urgramRegistryIsMember(context: context, registryPeerId: registryPeerId)
+        |> mapToSignal { isMember -> Signal<Void, NoError> in
+            if isMember {
+                return urgramLeaveRegistry(context: context, registryPeerId: registryPeerId)
+            }
+            return .single(Void())
+        }
+    }).start())
+}
+
 // URGRAM (publish-termination fix wave): FIX A — the
 // OPERATION-LEVEL termination guarantee. Every segment of the
 // publish/delete chains is bounded and the whole-operation caps
@@ -688,6 +725,15 @@ private func urgramPublishIdentitySeeded(context: AccountContext, card: UrgramId
                         }
                         photoPostedId = firstId
                     }
+                    // URGRAM (publish-termination fix wave): FIX C —
+                    // the post has landed (both id guards above
+                    // passed): arm the +120s post-posting leave
+                    // watchdog NOW, so the membership this post
+                    // required is undone even if everything
+                    // downstream of here — the verification fetch,
+                    // the result delivery — wedges (see
+                    // urgramArmPostPostingLeaveWatchdog).
+                    urgramArmPostPostingLeaveWatchdog(context: context, registryPeerId: registryPeerId)
                     let postedIds = ids.compactMap({ $0 })
                     // URGRAM (build 40): write the cache entry NOW, at
                     // post time — not inside the fetch's map below. In
