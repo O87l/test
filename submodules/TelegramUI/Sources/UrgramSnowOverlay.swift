@@ -72,6 +72,22 @@ import TelegramUIPreferences
 //   that profile (up the step at the pill's right edge, along its
 //   top, down the step at its left edge). The chat input bar spans
 //   the full width, so behaviour inside chats is unchanged.
+// - Build 48 (the user's build-51 verdict): the pile's ENDS at the
+//   bar's edges were square — full height right up to the last
+//   in-span column, then a vertical drop: white walls at both ends
+//   of the floating tab bar and of the chat input bar («زوايا ثلج»
+//   — not like real snow). Two fixes, both in this file: (a) an
+//   EDGE TAPER — an in-span column's height allowance shrinks
+//   smoothly (smoothstep) from the full 30pt cap to ~0 over the
+//   26pt nearest the span's edge, enforced at deposit time and
+//   again after the slump pass, with clamped excess cascading
+//   outward off the bar's end onto the ground pile; (b) the drawn
+//   shelf profile is SMOOTHED (smoothedShelfBaseY): within the
+//   same 26pt OUTSIDE the span the base eases from the screen
+//   bottom up to the bar's top instead of stepping vertically,
+//   and both the pile surface and the path's bottom boundary
+//   follow that eased profile — no vertical segments anywhere in
+//   the path.
 // - Build 45: the snow REACTS TO TOUCH. A passive gesture recognizer
 //   on the container view (cancelsTouchesInView = false, no delays,
 //   simultaneous recognition allowed) feeds touch points into the
@@ -97,7 +113,9 @@ import TelegramUIPreferences
 // faster; the whole field leans with gusts and with device tilt; a
 // white pile with a soft uneven surface grows on top of the bottom
 // bar (tab bar in the chat list, input bar inside a chat) within a
-// minute and never exceeds ~30pt; nothing accumulates at the top;
+// minute and never exceeds ~30pt, its ends tapering round at the
+// bar's edges instead of dropping in a vertical wall; nothing
+// accumulates at the top;
 // stirring a finger through the snowfall pushes flakes aside and
 // they settle back within a second; switching intensity light →
 // heavy roughly triples the flakes on screen immediately.
@@ -249,6 +267,12 @@ final class UrgramSnowView: UIView {
     private static let columnWidth: CGFloat = 6.0
     private static let pileCap: CGFloat = 30.0
     private static let repose: CGFloat = 0.8
+    // URGRAM (build 48): width of the rounded end zone at each edge
+    // of the bar's span — the pile's height allowance tapers to ~0
+    // over this distance inside the span, and the drawn shelf base
+    // eases between the bar's top and the screen bottom over the
+    // same distance outside it.
+    private static let taperWidth: CGFloat = 26.0
 
     private var flakeLayers: [CALayer] = []
     private let pileLayer = CAShapeLayer()
@@ -442,6 +466,77 @@ final class UrgramSnowView: UIView {
             return min(self.bottomShelfY, height)
         }
         return height
+    }
+
+    // URGRAM (build 48): the DRAWN shelf base — shelfBaseY with its
+    // vertical steps at the span edges eased into smooth slopes.
+    // Within taperWidth OUTSIDE the span, the base rises from the
+    // screen bottom to the bar's top along a smoothstep (and falls
+    // symmetrically past the far edge); inside the span and far
+    // outside it, it is exactly shelfBaseY. Both the pile surface
+    // and the path's bottom boundary are drawn against this
+    // profile, so the filled pile has no vertical segment at the
+    // bar's ends: the surface descends along the taper slope and
+    // the skirt of snow against the bar's end thins smoothly down
+    // to the ground. (The simulation's landing check keeps using
+    // the un-eased shelfBaseY plus the taper-capped heights — see
+    // pileAllowance.)
+    private func smoothedShelfBaseY(forX x: CGFloat, height: CGFloat, width: CGFloat) -> CGFloat {
+        let raw = self.shelfBaseY(forX: x, height: height)
+        guard self.bottomShelfY > 0.0 else {
+            return raw
+        }
+        let shelfY = min(self.bottomShelfY, height)
+        guard shelfY < height else {
+            return raw
+        }
+        let spanMinX = min(max(self.bottomShelfMinX, 0.0), width)
+        let spanMaxX = min(max(self.bottomShelfMaxX, 0.0), width)
+        guard spanMaxX > spanMinX else {
+            return raw
+        }
+        if x < spanMinX {
+            let distance = spanMinX - x
+            if distance < UrgramSnowView.taperWidth {
+                let t = 1.0 - distance / UrgramSnowView.taperWidth
+                let s = t * t * (3.0 - 2.0 * t)
+                return height + (shelfY - height) * s
+            }
+        } else if x > spanMaxX {
+            let distance = x - spanMaxX
+            if distance < UrgramSnowView.taperWidth {
+                let t = 1.0 - distance / UrgramSnowView.taperWidth
+                let s = t * t * (3.0 - 2.0 * t)
+                return height + (shelfY - height) * s
+            }
+        }
+        return raw
+    }
+
+    // URGRAM (build 48): the maximum pile height allowed in the
+    // column whose centre is x — the EDGE TAPER. Inside the bar's
+    // span, the allowance falls from the full pile cap to ~0 over
+    // the taperWidth nearest either span edge, following a
+    // smoothstep so the mound's end is rounded, not a cliff.
+    // Outside the span (the ground pile beside the bar) — and
+    // whenever no real bar shelf is active (the screen-bottom
+    // fallback puts the shelf AT the bottom, so there is no edge
+    // to taper at) — the allowance is the plain cap, exactly the
+    // pre-48 behaviour.
+    private func pileAllowance(forColumnCenterX x: CGFloat, height: CGFloat) -> CGFloat {
+        guard self.bottomShelfY > 0.0, self.bottomShelfY < height, self.bottomShelfMaxX > self.bottomShelfMinX else {
+            return UrgramSnowView.pileCap
+        }
+        guard x >= self.bottomShelfMinX, x <= self.bottomShelfMaxX else {
+            return UrgramSnowView.pileCap
+        }
+        let edgeDistance = min(x - self.bottomShelfMinX, self.bottomShelfMaxX - x)
+        if edgeDistance >= UrgramSnowView.taperWidth {
+            return UrgramSnowView.pileCap
+        }
+        let t = max(0.0, edgeDistance) / UrgramSnowView.taperWidth
+        let s = t * t * (3.0 - 2.0 * t)
+        return UrgramSnowView.pileCap * s
     }
 
     private func deriveBottomShelf() {
@@ -712,7 +807,14 @@ final class UrgramSnowView: UIView {
             let columnCenterX = CGFloat(column) * UrgramSnowView.columnWidth + UrgramSnowView.columnWidth * 0.5
             let surfaceY = self.shelfBaseY(forX: columnCenterX, height: size.height) - self.pileHeights[column]
             if flake.y + flake.radius >= surfaceY {
-                self.pileHeights[column] = min(UrgramSnowView.pileCap, self.pileHeights[column] + flake.radius * 0.22)
+                // URGRAM (build 48): the deposit is capped by the
+                // column's taper allowance (pileAllowance), not
+                // just the pile cap — heights are taper-capped at
+                // every write (here, and in enforceTaper after the
+                // slump pass), so the landing surface computed
+                // above (base minus height) IS the tapered surface
+                // a flake visually lands on, in the taper zone too.
+                self.pileHeights[column] = min(self.pileAllowance(forColumnCenterX: columnCenterX, height: size.height), self.pileHeights[column] + flake.radius * 0.22)
                 continue
             }
             if renderX < -24.0 || renderX > size.width + 24.0 {
@@ -724,6 +826,11 @@ final class UrgramSnowView: UIView {
 
         self.relaxHeights(&self.pileHeights)
         self.meltHeights(&self.pileHeights, dt: dt, cap: UrgramSnowView.pileCap)
+        // URGRAM (build 48): the slump pass can push a taper-zone
+        // column back above its allowance (it moves raw heights,
+        // blind to the taper) — re-apply the taper caps before
+        // drawing, cascading the excess off the bar's ends.
+        self.enforceTaper(height: size.height)
         self.updatePilePath()
         self.layoutFlakeLayers()
     }
@@ -774,6 +881,69 @@ final class UrgramSnowView: UIView {
         }
     }
 
+    // URGRAM (build 48): enforce the edge taper (pileAllowance) on
+    // the settled heightfield, once per step after slump and melt.
+    // Taper columns are processed innermost-first on each side,
+    // and a clamped column's excess is handed to the next column
+    // outward — so surplus snow slides along the taper and off the
+    // bar's end onto the ground pile (whose own height is still
+    // capped at the plain pile cap when it receives) instead of
+    // vanishing; only snow pushed past that ground cap, or off a
+    // screen edge on a full-width bar, is removed. The midpoint
+    // split keeps the two sides disjoint even on a bar narrower
+    // than two taper widths.
+    private func enforceTaper(height: CGFloat) {
+        guard self.bottomShelfY > 0.0, self.bottomShelfY < height, self.bottomShelfMaxX > self.bottomShelfMinX, self.pileHeights.count > 1 else {
+            return
+        }
+        let spanMinX = self.bottomShelfMinX
+        let spanMaxX = self.bottomShelfMaxX
+        let midX = (spanMinX + spanMaxX) * 0.5
+        let taper = UrgramSnowView.taperWidth
+        let count = self.pileHeights.count
+        // Left end, innermost first (descending index), so each
+        // clamped column's excess lands on a column that is either
+        // processed later in this same pass (and clamps by its own,
+        // smaller allowance) or is the first ground column past the
+        // edge (capped at the plain pile cap on receipt).
+        for index in (0 ..< count).reversed() {
+            let centerX = CGFloat(index) * UrgramSnowView.columnWidth + UrgramSnowView.columnWidth * 0.5
+            guard centerX >= spanMinX, centerX < spanMinX + taper, centerX <= midX else {
+                continue
+            }
+            let allowance = self.pileAllowance(forColumnCenterX: centerX, height: height)
+            if self.pileHeights[index] > allowance {
+                let excess = self.pileHeights[index] - allowance
+                self.pileHeights[index] = allowance
+                if index > 0 {
+                    self.pileHeights[index - 1] += excess
+                    if centerX - UrgramSnowView.columnWidth < spanMinX {
+                        self.pileHeights[index - 1] = min(UrgramSnowView.pileCap, self.pileHeights[index - 1])
+                    }
+                }
+            }
+        }
+        // Right end, innermost first (ascending index) — mirror of
+        // the left pass.
+        for index in 0 ..< count {
+            let centerX = CGFloat(index) * UrgramSnowView.columnWidth + UrgramSnowView.columnWidth * 0.5
+            guard centerX <= spanMaxX, centerX > spanMaxX - taper, centerX > midX else {
+                continue
+            }
+            let allowance = self.pileAllowance(forColumnCenterX: centerX, height: height)
+            if self.pileHeights[index] > allowance {
+                let excess = self.pileHeights[index] - allowance
+                self.pileHeights[index] = allowance
+                if index + 1 < count {
+                    self.pileHeights[index + 1] += excess
+                    if centerX + UrgramSnowView.columnWidth > spanMaxX {
+                        self.pileHeights[index + 1] = min(UrgramSnowView.pileCap, self.pileHeights[index + 1])
+                    }
+                }
+            }
+        }
+    }
+
     private func updatePilePath() {
         let size = self.bounds.size
         guard size.width > 1.0, size.height > 1.0, !self.pileHeights.isEmpty else {
@@ -814,14 +984,19 @@ final class UrgramSnowView: UIView {
         // span, the screen bottom outside it — and the path's bottom
         // boundary traces that same profile instead of one straight
         // line (see the trace below).
+        // URGRAM (build 48): both the surface points and the bottom
+        // boundary now stand on the SMOOTHED base
+        // (smoothedShelfBaseY), whose span-edge steps are eased
+        // slopes — combined with the taper-capped heights, the
+        // pile's silhouette has no vertical segment at the bar's
+        // ends.
         let height = size.height
-        let shelfY = self.bottomShelfY > 0.0 ? min(self.bottomShelfY, height) : height
         func surfacePoint(_ index: Int) -> CGPoint {
             let centerX = CGFloat(index) * UrgramSnowView.columnWidth + UrgramSnowView.columnWidth * 0.5
-            return CGPoint(x: centerX, y: self.shelfBaseY(forX: centerX, height: height) - self.pileHeights[index])
+            return CGPoint(x: centerX, y: self.smoothedShelfBaseY(forX: centerX, height: height, width: size.width) - self.pileHeights[index])
         }
         let path = UIBezierPath()
-        let leftBaseY = self.shelfBaseY(forX: 0.0, height: height)
+        let leftBaseY = self.smoothedShelfBaseY(forX: 0.0, height: height, width: size.width)
         path.move(to: CGPoint(x: 0.0, y: leftBaseY))
         path.addLine(to: CGPoint(x: 0.0, y: leftBaseY - self.pileHeights[0]))
         var previous = surfacePoint(0)
@@ -831,28 +1006,20 @@ final class UrgramSnowView: UIView {
             path.addQuadCurve(to: midpoint, controlPoint: previous)
             previous = point
         }
-        let rightBaseY = self.shelfBaseY(forX: size.width, height: height)
+        let rightBaseY = self.smoothedShelfBaseY(forX: size.width, height: height, width: size.width)
         path.addLine(to: CGPoint(x: size.width, y: rightBaseY - self.pileHeights[self.pileHeights.count - 1]))
-        // Bottom boundary, traced right-to-left along the shelf
-        // profile: from the right edge along its base, UP the step
-        // at the bar's right edge, along the bar's top, DOWN the
-        // step at its left edge, and back along the screen bottom.
-        // The profile points are built left-to-right (with both
-        // points of each vertical step) and then walked in reverse.
+        // Bottom boundary, traced right-to-left along the smoothed
+        // shelf profile, sampled at every column centre: from the
+        // right edge along the screen bottom, up the eased slope at
+        // the bar's right end, along the bar's top, down the eased
+        // slope at its left end, and back along the screen bottom.
+        // The points are built left-to-right and walked in reverse.
         // No bar — or a full-width bar — yields a single straight
         // base line, exactly the pre-47 path.
         var bottomPoints: [CGPoint] = [CGPoint(x: 0.0, y: leftBaseY)]
-        let spanMinX = min(max(self.bottomShelfMinX, 0.0), size.width)
-        let spanMaxX = min(max(self.bottomShelfMaxX, 0.0), size.width)
-        if spanMaxX > spanMinX, shelfY < height {
-            if spanMinX > 0.0 {
-                bottomPoints.append(CGPoint(x: spanMinX, y: height))
-                bottomPoints.append(CGPoint(x: spanMinX, y: shelfY))
-            }
-            if spanMaxX < size.width {
-                bottomPoints.append(CGPoint(x: spanMaxX, y: shelfY))
-                bottomPoints.append(CGPoint(x: spanMaxX, y: height))
-            }
+        for index in 0 ..< self.pileHeights.count {
+            let centerX = CGFloat(index) * UrgramSnowView.columnWidth + UrgramSnowView.columnWidth * 0.5
+            bottomPoints.append(CGPoint(x: centerX, y: self.smoothedShelfBaseY(forX: centerX, height: height, width: size.width)))
         }
         bottomPoints.append(CGPoint(x: size.width, y: rightBaseY))
         for point in bottomPoints.reversed() {
