@@ -3,6 +3,7 @@ import UIKit
 import Display
 import AsyncDisplayKit
 import SwiftSignalKit
+import Postbox
 import TelegramCore
 import TelegramPresentationData
 import TelegramUIPreferences
@@ -50,6 +51,9 @@ private final class UrgramSettingsControllerArguments {
     let pickStartupFolder: () -> Void
     let cycleRecentStickerLimit: () -> Void
     let cycleTranslationProvider: () -> Void
+    // URGRAM (build 46, D): export a chat to a file — moved here from
+    // the profile info card at the user's order.
+    let exportChat: () -> Void
 
     // URGRAM (build 39): the unified page renders the Studio and the
     // identity editor inline; wrapped entries delegate to these
@@ -74,7 +78,8 @@ private final class UrgramSettingsControllerArguments {
         cycleSnowIntensity: @escaping () -> Void,
         pickStartupFolder: @escaping () -> Void,
         cycleRecentStickerLimit: @escaping () -> Void,
-        cycleTranslationProvider: @escaping () -> Void
+        cycleTranslationProvider: @escaping () -> Void,
+        exportChat: @escaping () -> Void
     ) {
         self.update = update
         self.openFonts = openFonts
@@ -93,6 +98,7 @@ private final class UrgramSettingsControllerArguments {
         self.pickStartupFolder = pickStartupFolder
         self.cycleRecentStickerLimit = cycleRecentStickerLimit
         self.cycleTranslationProvider = cycleTranslationProvider
+        self.exportChat = exportChat
     }
 }
 
@@ -202,6 +208,9 @@ private enum UrgramSettingsControllerEntry: ItemListNodeEntry {
     case hidePrivateActivityStatus(Bool)
     case hideChannelBottomPanel(Bool)
     case hideVoiceRecordButton(Bool)
+    // URGRAM (build 46, D): export chat to file — moved from the
+    // profile info card at the user's order.
+    case exportChat
 
     case mediaHeader
     case defaultHDPhotos(Bool)
@@ -262,7 +271,7 @@ private enum UrgramSettingsControllerEntry: ItemListNodeEntry {
             return UrgramSettingsSection.privacy.rawValue
         case .contentHeader, .saveRestrictedBypass, .keepDeletedMessages, .keepEditedMessages, .openArchive, .openBookmarks, .hideSponsored, .hideChannelForwardButton:
             return UrgramSettingsSection.content.rawValue
-        case .chatsHeader, .disableStories, .doubleTapEditOwnMessages, .mentionAll, .autoReplyEnabled, .autoReplyTemplate, .foldersAtBottom, .keywordFiltersEnabled, .keywordFilter, .addKeywordFilter, .showSecondsInTimestamps, .showOriginalForwardTime, .hideReactions, .confirmBeforeUnpin, .disableSwipeToNextChannel, .startupFolder, .deleteRemovedMemberMessages, .showMessageId, .hidePrivateActivityStatus, .hideChannelBottomPanel, .hideVoiceRecordButton:
+        case .chatsHeader, .disableStories, .doubleTapEditOwnMessages, .mentionAll, .autoReplyEnabled, .autoReplyTemplate, .foldersAtBottom, .keywordFiltersEnabled, .keywordFilter, .addKeywordFilter, .showSecondsInTimestamps, .showOriginalForwardTime, .hideReactions, .confirmBeforeUnpin, .disableSwipeToNextChannel, .startupFolder, .deleteRemovedMemberMessages, .showMessageId, .hidePrivateActivityStatus, .hideChannelBottomPanel, .hideVoiceRecordButton, .exportChat:
             return UrgramSettingsSection.chats.rawValue
         case .mediaHeader, .defaultHDPhotos, .downloadBoost, .voiceNoiseSuppression, .stickerSize, .recentStickerLimit, .showMediaMetadata:
             return UrgramSettingsSection.media.rawValue
@@ -340,14 +349,19 @@ private enum UrgramSettingsControllerEntry: ItemListNodeEntry {
         case .hidePrivateActivityStatus: return 57
         case .hideChannelBottomPanel: return 58
         case .hideVoiceRecordButton: return 59
-        case .contentHeader: return 60
-        case .saveRestrictedBypass: return 61
-        case .keepDeletedMessages: return 62
-        case .keepEditedMessages: return 63
-        case .openArchive: return 64
-        case .openBookmarks: return 65
-        case .hideSponsored: return 66
-        case .hideChannelForwardButton: return 68
+        // URGRAM (build 46, D): the export row takes 60, the last
+        // chats slot; the content section shifts up by one (61...69)
+        // to make room — section runs stay contiguous (the media
+        // section still starts at 70).
+        case .exportChat: return 60
+        case .contentHeader: return 61
+        case .saveRestrictedBypass: return 62
+        case .keepDeletedMessages: return 63
+        case .keepEditedMessages: return 64
+        case .openArchive: return 65
+        case .openBookmarks: return 66
+        case .hideSponsored: return 67
+        case .hideChannelForwardButton: return 69
         case .mediaHeader: return 70
         case .defaultHDPhotos: return 71
         case .downloadBoost: return 72
@@ -574,6 +588,12 @@ private enum UrgramSettingsControllerEntry: ItemListNodeEntry {
             return self.switchItem(presentationData: presentationData, arguments: arguments, title: urgramText(presentationData, "Hide Channel Bottom Panel", "إخفاء الشريط السفلي في القنوات"), value: value, keyPath: \.hideChannelBottomPanel)
         case let .hideVoiceRecordButton(value):
             return self.switchItem(presentationData: presentationData, arguments: arguments, title: urgramText(presentationData, "Hide Voice Record Button", "إخفاء زر التسجيل الصوتي"), value: value, keyPath: \.hideVoiceRecordButton)
+        case .exportChat:
+            // URGRAM (build 46, D): the export that used to live on
+            // the profile info card, now behind a chat picker.
+            return ItemListDisclosureItem(presentationData: presentationData, title: urgramText(presentationData, "Export Chat to File", "تصدير محادثة إلى ملف"), label: "", sectionId: self.section, style: .blocks, action: {
+                arguments.exportChat()
+            })
         case .mediaHeader:
             return ItemListSectionHeaderItem(presentationData: presentationData, text: urgramText(presentationData, "Media and Downloads", "الوسائط والتنزيلات"), sectionId: self.section)
         case let .defaultHDPhotos(value):
@@ -658,6 +678,124 @@ private enum UrgramSettingsControllerEntry: ItemListNodeEntry {
             return self.switchItem(presentationData: presentationData, arguments: arguments, title: urgramText(presentationData, "Show Group/Channel ID on Profiles", "إظهار معرّف المجموعة/القناة في الملفات"), value: value, keyPath: \.showGroupIdOnProfiles)
         }
     }
+}
+
+// URGRAM (build 46, D): chat export — the SAME routine that lived
+// in PeerInfoProfileItems behind the profile's «تصدير إلى ملف
+// (أورغرام)» row until this build. The user ordered both profile
+// rows (export + hide/unhide) off the profile card and into this
+// page; the routine moved here with its only remaining caller.
+// Pages through the engine's verified in-chat search (empty query,
+// .peer location — the same call the admin tools use to enumerate
+// a peer's messages), newest-first pages continued via the
+// returned SearchMessagesState, and writes the most recent
+// messages to a plain-text file, shared via the activity sheet.
+private func urgramExportRecentMessages(context: AccountContext, peerId: PeerId, state: SearchMessagesState?, accumulated: [Message], limit: Int) -> Signal<[Message], NoError> {
+    return context.engine.messages.searchMessages(location: .peer(peerId: peerId, fromId: nil, tags: nil, reactions: nil, threadId: nil, minDate: nil, maxDate: nil), query: "", state: state, limit: 100)
+    |> mapToSignal { result -> Signal<[Message], NoError> in
+        let (searchResult, nextState) = result
+        var messages = accumulated
+        messages.append(contentsOf: searchResult.messages)
+        if searchResult.completed || searchResult.messages.isEmpty || messages.count >= limit {
+            return .single(messages)
+        }
+        return urgramExportRecentMessages(context: context, peerId: peerId, state: nextState, accumulated: messages, limit: limit)
+    }
+}
+
+private func urgramExportChat(context: AccountContext, peerId: PeerId, peerTitle: String, present: @escaping (UIViewController) -> Void) {
+    let limit = 1000
+    let _ = (urgramExportRecentMessages(context: context, peerId: peerId, state: nil, accumulated: [], limit: limit)
+    |> deliverOnMainQueue).start(next: { fetched in
+        let messages = Array(fetched.prefix(limit)).sorted(by: { lhs, rhs in
+            if lhs.timestamp != rhs.timestamp {
+                return lhs.timestamp < rhs.timestamp
+            }
+            return lhs.id.id < rhs.id.id
+        })
+        let dateFormatter = DateFormatter()
+        dateFormatter.dateFormat = "yyyy-MM-dd HH:mm:ss"
+        var lines: [String] = []
+        lines.append("Urgram Chat Export")
+        if !peerTitle.isEmpty {
+            lines.append("Chat: \(peerTitle)")
+        }
+        lines.append("Exported: \(dateFormatter.string(from: Date()))")
+        lines.append("Messages: \(messages.count) (most recent)")
+        lines.append("---")
+        for message in messages {
+            var body = message.text
+            if body.isEmpty {
+                for media in message.media {
+                    if media is TelegramMediaImage {
+                        body = "[photo]"
+                        break
+                    } else if let file = media as? TelegramMediaFile {
+                        if file.mimeType.hasPrefix("video/") {
+                            body = "[video]"
+                        } else if file.mimeType.hasPrefix("audio/") {
+                            body = "[audio]"
+                        } else {
+                            body = "[file]"
+                        }
+                        break
+                    } else if media is TelegramMediaPoll {
+                        body = "[poll]"
+                        break
+                    } else if media is TelegramMediaAction {
+                        body = "[service]"
+                        break
+                    }
+                }
+                if body.isEmpty {
+                    body = "[media]"
+                }
+            }
+            let date = dateFormatter.string(from: Date(timeIntervalSince1970: TimeInterval(message.timestamp)))
+            let author = urgramExportPeerName(message.author)
+            if author.isEmpty {
+                lines.append("[\(date)] \(body)")
+            } else {
+                lines.append("[\(date)] \(author): \(body)")
+            }
+        }
+        let text = lines.joined(separator: "\n")
+        let url = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("urgram-export-\(peerId.toInt64()).txt")
+        guard (try? text.write(to: url, atomically: true, encoding: .utf8)) != nil else {
+            return
+        }
+        // The profile version presented from the profile controller
+        // and anchored the popover itself; here the settings page's
+        // presentImpl applies the same popover anchoring.
+        let activityController = UIActivityViewController(activityItems: [url], applicationActivities: nil)
+        present(activityController)
+    })
+}
+
+private func urgramExportPeerName(_ peer: Peer?) -> String {
+    guard let peer = peer else {
+        return ""
+    }
+    if let user = peer as? TelegramUser {
+        var name = user.firstName ?? ""
+        if let lastName = user.lastName, !lastName.isEmpty {
+            if !name.isEmpty {
+                name += " "
+            }
+            name += lastName
+        }
+        if name.isEmpty {
+            name = user.username ?? ""
+        }
+        return name
+    } else if let channel = peer as? TelegramChannel {
+        return channel.title
+    } else if let group = peer as? TelegramGroup {
+        return group.title
+    } else if let community = peer as? TelegramCommunity {
+        return community.title
+    }
+    return ""
 }
 
 // URGRAM (build 46): the developer-signature item — one card, the
@@ -980,6 +1118,9 @@ private func urgramSettingsControllerEntries(settings: UrgramSettings, isArabic:
     entries.append(.hidePrivateActivityStatus(settings.hidePrivateActivityStatus))
     entries.append(.hideChannelBottomPanel(settings.hideChannelBottomPanel))
     entries.append(.hideVoiceRecordButton(settings.hideVoiceRecordButton))
+    // URGRAM (build 46, D): export chat to file (both editions —
+    // the profile row it replaces was shown in both too).
+    entries.append(.exportChat)
 
     entries.append(.mediaHeader)
     entries.append(.defaultHDPhotos(settings.defaultHDPhotos))
@@ -1274,6 +1415,26 @@ public func urgramSettingsController(context: AccountContext) -> ViewController 
             UrgramSettingsStore.shared.update { settings in
                 settings.translationProvider = (settings.translationProvider + 1) % 3
             }
+        },
+        exportChat: {
+            // URGRAM (build 46, D): pick a chat with the tree's
+            // standard peer-selection controller, then run the same
+            // export routine the profile row used (moved into this
+            // file). Secret chats are excluded by the picker filter,
+            // exactly as the profile row excluded them by
+            // construction; the share sheet is presented through
+            // this page's presentImpl (same popover anchoring the
+            // profile version applied by hand).
+            let picker = context.sharedContext.makePeerSelectionController(PeerSelectionControllerParams(context: context, filter: [.excludeDisabled, .excludeSecretChats]))
+            picker.peerSelected = { [weak picker] peer, _ in
+                picker?.dismiss()
+                let presentationData = context.sharedContext.currentPresentationData.with { $0 }
+                let title = peer.displayTitle(strings: presentationData.strings, displayOrder: presentationData.nameDisplayOrder)
+                urgramExportChat(context: context, peerId: peer.id, peerTitle: title, present: { vc in
+                    presentImpl?(vc)
+                })
+            }
+            pushImpl?(picker)
         }
     )
 

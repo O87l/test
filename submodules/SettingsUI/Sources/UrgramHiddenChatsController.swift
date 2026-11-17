@@ -76,7 +76,12 @@ private enum UrgramHiddenChatsControllerEntry: ItemListNodeEntry {
         case .header:
             return ItemListSectionHeaderItem(presentationData: presentationData, text: urgramText(presentationData, "Hidden Chats", "المحادثات المخفية"), sectionId: self.section)
         case .empty:
-            return ItemListTextItem(presentationData: presentationData, text: .plain(urgramText(presentationData, "No hidden chats. Long-press a chat in the chat list and choose \"Hide Chat\", or use Hide Chat in a chat's profile.", "لا محادثات مخفية. اضغط مطوّلًا على محادثة في قائمة المحادثات واختر «إخفاء المحادثة»، أو استخدم «إخفاء المحادثة» من ملف المحادثة.")), sectionId: self.section)
+            // URGRAM (build 46, D): the profile's hide/unhide row is
+            // gone (the user's order) — hiding lives in the chat-list
+            // context menu, unhiding lives HERE (tap a row →
+            // «إظهار» / "Unhide"), so the hint names only the
+            // chat-list route now.
+            return ItemListTextItem(presentationData: presentationData, text: .plain(urgramText(presentationData, "No hidden chats. Long-press a chat in the chat list and choose \"Hide Chat\".", "لا محادثات مخفية. اضغط مطوّلًا على محادثة في قائمة المحادثات واختر «إخفاء المحادثة».")), sectionId: self.section)
         case let .peer(peer, _):
             return ItemListPeerItem(presentationData: presentationData, systemStyle: .glass, dateTimeFormat: presentationData.dateTimeFormat, nameDisplayOrder: presentationData.nameDisplayOrder, context: arguments.context, peer: peer, presence: nil, text: .none, label: .none, editing: ItemListPeerItemEditing(editable: false, editing: false, revealed: nil), switchValue: nil, enabled: true, selectable: true, sectionId: self.section, action: {
                 arguments.peerAction(peer)
