@@ -1,6 +1,7 @@
 import Foundation
 import UIKit
 import Display
+import AsyncDisplayKit
 import SwiftSignalKit
 import TelegramCore
 import TelegramPresentationData
@@ -395,17 +396,20 @@ private enum UrgramSettingsControllerEntry: ItemListNodeEntry {
         switch self {
         case .signature:
             // URGRAM (build 45): ONE item, ONE card — the name and
-            // «المطوّر» as the two lines of a single multiline text
-            // item in .blocks style. Builds 43/44 carried them as two
-            // entries, but the subtitle entry's ItemListTextItem has
-            // no .blocks style, so on device it rendered as a floating
-            // gray line outside the card, between two separate blocks
-            // (the user's build-48 verdict: «اسمي ما مكتوب جنبه
-            // المطور»). ItemListMultilineTextItem takes a single-style
-            // plain string, so the second line cannot be styled
-            // quieter — the contract that matters is the one card:
-            // name line, «المطوّر» directly under it, inside it.
-            return ItemListMultilineTextItem(presentationData: presentationData, text: "عبدالباسط خضير\n" + urgramText(presentationData, "The Developer", "المطوّر"), enabledEntityTypes: [], sectionId: self.section, style: .blocks)
+            // «المطوّر» as two lines inside a single block (builds
+            // 43/44's two entries rendered as detached pieces: the
+            // subtitle's ItemListTextItem has no .blocks style, so it
+            // floated outside the card as a gray line).
+            // URGRAM (build 46): the user's picked layout (variant 4
+            // of the mock) — BOTH lines CENTRED. The build-45 item
+            // (ItemListMultilineTextItem) cannot centre anything: it
+            // takes no alignment parameter and its node hardcodes
+            // .natural in the TextNode layout, so on device the name
+            // rendered start-aligned and «المطوّر» off-centre (the
+            // build-49 verdict). UrgramSignatureItem is a dedicated
+            // item whose TextNode is laid out with .center alignment
+            // across the full card width (see below).
+            return UrgramSignatureItem(presentationData: presentationData, name: "عبدالباسط خضير", subtitle: urgramText(presentationData, "The Developer", "المطوّر"), sectionId: self.section)
         case .signatureChannel:
             // URGRAM (build 45): the row's only text is «القناة رسمية
             // للتطبيق» — the long build-44 label and the «ipafilesfor»
@@ -653,6 +657,189 @@ private enum UrgramSettingsControllerEntry: ItemListNodeEntry {
         case let .showGroupIdOnProfiles(value):
             return self.switchItem(presentationData: presentationData, arguments: arguments, title: urgramText(presentationData, "Show Group/Channel ID on Profiles", "إظهار معرّف المجموعة/القناة في الملفات"), value: value, keyPath: \.showGroupIdOnProfiles)
         }
+    }
+}
+
+// URGRAM (build 46): the developer-signature item — one card, the
+// name CENTRED with «المطوّر» CENTRED directly under it (the user's
+// picked mock variant). Modelled on UrgramBannerPreviewItem's blocks
+// machinery (background / stripes / corner mask over
+// itemListNeighborsGroupedInsets); the text is a Display TextNode
+// laid out with .center alignment across the full card content
+// width, both paragraphs carrying a centred paragraph style — the
+// two mechanisms agree, so neither line can drift off-centre the
+// way the .natural ItemListMultilineTextItem did.
+private final class UrgramSignatureItem: ListViewItem, ItemListItem {
+    let presentationData: ItemListPresentationData
+    let name: String
+    let subtitle: String
+    let sectionId: ItemListSectionId
+
+    init(presentationData: ItemListPresentationData, name: String, subtitle: String, sectionId: ItemListSectionId) {
+        self.presentationData = presentationData
+        self.name = name
+        self.subtitle = subtitle
+        self.sectionId = sectionId
+    }
+
+    func nodeConfiguredForParams(async: @escaping (@escaping () -> Void) -> Void, params: ListViewItemLayoutParams, synchronousLoads: Bool, neighbors: ListViewItemNeighbors, completion: @escaping (ListViewItemNode, @escaping () -> (Signal<Void, NoError>?, (ListViewItemApply) -> Void)) -> Void) {
+        async {
+            let node = UrgramSignatureItemNode()
+            let (layout, apply) = node.asyncLayout()(self, params, itemListNeighbors(item: self, topFacet: neighbors.previous?.base(ItemListNeighborFacet.self), bottomFacet: neighbors.next?.base(ItemListNeighborFacet.self)))
+
+            node.contentSize = layout.contentSize
+            node.insets = layout.insets
+
+            Queue.mainQueue().async {
+                completion(node, {
+                    return (nil, { _ in apply() })
+                })
+            }
+        }
+    }
+
+    func updateNode(async: @escaping (@escaping () -> Void) -> Void, node: @escaping () -> ListViewItemNode, params: ListViewItemLayoutParams, neighbors: ListViewItemNeighbors, animation: ListViewItemUpdateAnimation, completion: @escaping (ListViewItemNodeLayout, @escaping (ListViewItemApply) -> Void) -> Void) {
+        Queue.mainQueue().async {
+            if let nodeValue = node() as? UrgramSignatureItemNode {
+                let makeLayout = nodeValue.asyncLayout()
+
+                async {
+                    let (layout, apply) = makeLayout(self, params, itemListNeighbors(item: self, topFacet: neighbors.previous?.base(ItemListNeighborFacet.self), bottomFacet: neighbors.next?.base(ItemListNeighborFacet.self)))
+                    Queue.mainQueue().async {
+                        completion(layout, { _ in
+                            apply()
+                        })
+                    }
+                }
+            }
+        }
+    }
+
+    let selectable: Bool = false
+
+    func selected(listView: ListView) {
+    }
+}
+
+private final class UrgramSignatureItemNode: ListViewItemNode {
+    private let backgroundNode: ASDisplayNode
+    private let topStripeNode: ASDisplayNode
+    private let bottomStripeNode: ASDisplayNode
+    private let maskNode: ASImageNode
+    private let textNode: TextNode
+
+    private var item: UrgramSignatureItem?
+
+    init() {
+        self.backgroundNode = ASDisplayNode()
+        self.backgroundNode.isLayerBacked = true
+
+        self.topStripeNode = ASDisplayNode()
+        self.topStripeNode.isLayerBacked = true
+
+        self.bottomStripeNode = ASDisplayNode()
+        self.bottomStripeNode.isLayerBacked = true
+
+        self.maskNode = ASImageNode()
+        self.textNode = TextNode()
+
+        super.init(layerBacked: false)
+
+        self.addSubnode(self.textNode)
+    }
+
+    func asyncLayout() -> (_ item: UrgramSignatureItem, _ params: ListViewItemLayoutParams, _ neighbors: ItemListNeighbors) -> (ListViewItemNodeLayout, () -> Void) {
+        let makeTextLayout = TextNode.asyncLayout(self.textNode)
+        let currentItem = self.item
+
+        return { [weak self] item, params, neighbors in
+            let theme = item.presentationData.theme
+            let fontSize = item.presentationData.fontSize.itemListBaseFontSize
+
+            let paragraphStyle = NSMutableParagraphStyle()
+            paragraphStyle.alignment = .center
+            let string = NSMutableAttributedString()
+            string.append(NSAttributedString(string: item.name, attributes: [.font: Font.semibold(fontSize), .foregroundColor: theme.list.itemPrimaryTextColor, .paragraphStyle: paragraphStyle]))
+            string.append(NSAttributedString(string: "\n", attributes: [.font: Font.regular(fontSize), .paragraphStyle: paragraphStyle]))
+            string.append(NSAttributedString(string: item.subtitle, attributes: [.font: Font.regular(fontSize), .foregroundColor: theme.list.itemSecondaryTextColor, .paragraphStyle: paragraphStyle]))
+
+            // The text spans the FULL card content width and the
+            // layout alignment is .center, so both lines centre on
+            // the card itself — not on a start-aligned text block.
+            let contentWidth = params.width - params.leftInset - params.rightInset
+            let (textLayout, textApply) = makeTextLayout(TextNodeLayoutArguments(attributedString: string, backgroundColor: nil, maximumNumberOfLines: 0, truncationType: .end, constrainedSize: CGSize(width: contentWidth, height: CGFloat.greatestFiniteMagnitude), alignment: .center, cutout: nil, insets: UIEdgeInsets()))
+
+            let insets = itemListNeighborsGroupedInsets(neighbors, params)
+            let contentSize = CGSize(width: params.width, height: textLayout.size.height + 22.0)
+            let layout = ListViewItemNodeLayout(contentSize: contentSize, insets: insets)
+
+            var updatedTheme: PresentationTheme?
+            if currentItem?.presentationData.theme !== item.presentationData.theme {
+                updatedTheme = item.presentationData.theme
+            }
+
+            return (layout, { [weak self] in
+                if let strongSelf = self {
+                    strongSelf.item = item
+
+                    if let _ = updatedTheme {
+                        strongSelf.topStripeNode.backgroundColor = theme.list.itemBlocksSeparatorColor
+                        strongSelf.bottomStripeNode.backgroundColor = theme.list.itemBlocksSeparatorColor
+                        strongSelf.backgroundNode.backgroundColor = theme.list.itemBlocksBackgroundColor
+                    }
+
+                    let _ = textApply()
+
+                    if strongSelf.backgroundNode.supernode == nil {
+                        strongSelf.insertSubnode(strongSelf.backgroundNode, at: 0)
+                    }
+                    if strongSelf.topStripeNode.supernode == nil {
+                        strongSelf.insertSubnode(strongSelf.topStripeNode, at: 1)
+                    }
+                    if strongSelf.bottomStripeNode.supernode == nil {
+                        strongSelf.insertSubnode(strongSelf.bottomStripeNode, at: 2)
+                    }
+                    if strongSelf.maskNode.supernode == nil {
+                        strongSelf.insertSubnode(strongSelf.maskNode, at: 3)
+                    }
+                    let separatorHeight = UIScreenPixel
+                    let hasCorners = itemListHasRoundedBlockLayout(params)
+                    var hasTopCorners = false
+                    var hasBottomCorners = false
+                    switch neighbors.top {
+                    case .sameSection(false):
+                        strongSelf.topStripeNode.isHidden = true
+                    default:
+                        hasTopCorners = true
+                        strongSelf.topStripeNode.isHidden = hasCorners
+                    }
+                    switch neighbors.bottom {
+                    case .sameSection(false):
+                        strongSelf.bottomStripeNode.isHidden = false
+                    default:
+                        hasBottomCorners = true
+                        strongSelf.bottomStripeNode.isHidden = hasCorners
+                    }
+
+                    strongSelf.maskNode.image = hasCorners ? PresentationResourcesItemList.cornersImage(theme, top: hasTopCorners, bottom: hasBottomCorners, glass: false) : nil
+
+                    strongSelf.backgroundNode.frame = CGRect(origin: CGPoint(x: 0.0, y: -min(insets.top, separatorHeight)), size: CGSize(width: params.width, height: contentSize.height + min(insets.top, separatorHeight) + min(insets.bottom, separatorHeight)))
+                    strongSelf.maskNode.frame = strongSelf.backgroundNode.frame.inset(by: UIEdgeInsets(top: 0.0, left: params.leftInset, bottom: 0.0, right: params.rightInset))
+                    strongSelf.topStripeNode.frame = CGRect(origin: CGPoint(x: 0.0, y: -min(insets.top, separatorHeight)), size: CGSize(width: params.width, height: separatorHeight))
+                    strongSelf.bottomStripeNode.frame = CGRect(origin: CGPoint(x: 0.0, y: contentSize.height - separatorHeight), size: CGSize(width: params.width, height: separatorHeight))
+
+                    strongSelf.textNode.frame = CGRect(origin: CGPoint(x: params.leftInset, y: 11.0), size: CGSize(width: contentWidth, height: textLayout.size.height))
+                }
+            })
+        }
+    }
+
+    override func animateInsertion(_ currentTimestamp: Double, duration: Double, options: ListViewItemAnimationOptions) {
+        self.layer.animateAlpha(from: 0.0, to: 1.0, duration: 0.4)
+    }
+
+    override func animateRemoved(_ currentTimestamp: Double, duration: Double) {
+        self.layer.animateAlpha(from: 1.0, to: 0.0, duration: 0.15, removeOnCompletion: false)
     }
 }
 
