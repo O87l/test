@@ -285,15 +285,20 @@ private func urgramPublishIdentity(context: AccountContext, card: UrgramIdentity
         return urgramPublishIdentitySeeded(context: context, card: card, newBanner: newBanner, removeBanner: removeBanner)
     }
     // URGRAM (build 43): the termination guarantee for the whole
-    // operation. Every segment is individually bounded now (resolve
-    // 15s, join 15s, reuse search 15s, fetch 60s, cleanup 10s, leave
-    // 10s — worst case ≈127s); this cap sits above their sum, so it
-    // can only fire if a segment misbehaves despite its own bound.
-    // When it fires, the operation still lands in a terminal FAILURE
-    // state — the shared keeper writes it and releases — instead of
-    // sitting on «جارٍ العمل» for the process lifetime, which also
-    // wedged every later publish behind isInFlight.
-    |> timeout(150.0, queue: Queue.concurrentDefaultQueue(), alternate: .single(.failure(.post)))
+    // operation. Every segment is individually bounded and this cap
+    // sits above their sum, so it can only fire if a segment
+    // misbehaves despite its own bound. When it fires, the
+    // operation still lands in a terminal FAILURE state — the
+    // shared keeper writes it and releases — instead of sitting on
+    // «جارٍ العمل» for the process lifetime.
+    // URGRAM (build 46): the cap rises 150s → 240s. Build 43's
+    // arithmetic omitted two real costs: the enqueue segment (now
+    // bounded at 60s — it was the chain's one unbounded segment)
+    // and the verified leave (up to ~52s since build 46, not 10s).
+    // The honest segment sum is 15 (resolve) + 15 (join) + 15
+    // (reuse search) + 60 (enqueue) + 60 (fetch) + 10 (cleanup) +
+    // ~52 (leave) ≈ 227s; 240s sits above it.
+    |> timeout(240.0, queue: Queue.concurrentDefaultQueue(), alternate: .single(.failure(.post)))
 }
 
 private func urgramPublishIdentitySeeded(context: AccountContext, card: UrgramIdentityCard, newBanner: (data: Data, dimensions: PixelDimensions)?, removeBanner: Bool) -> Signal<UrgramPublishResult, NoError> {
@@ -362,6 +367,17 @@ private func urgramPublishIdentitySeeded(context: AccountContext, card: UrgramId
                 let expectsBanner = newBanner != nil || existingBanner != nil
                 return enqueueMessages(account: context.account, peerId: registryPeerId, messages: [message])
                 |> take(1)
+                // URGRAM (build 46): bounded — this was the one
+                // segment of the publish chain with NO deadline.
+                // The chain waits on enqueueMessages' first emission
+                // (the local pending ids, returned once the pending
+                // message is stored); the photo UPLOAD then proceeds
+                // inside the pending-message machinery and is not
+                // what this segment waits on. If storing the pending
+                // message stalls, the timeout's empty id list lands
+                // in the guard below as .failure(.post) — a terminal
+                // state — instead of an eternal «جارٍ العمل».
+                |> timeout(60.0, queue: Queue.concurrentDefaultQueue(), alternate: .single([]))
                 |> mapToSignal { ids -> Signal<UrgramPublishResult, NoError> in
                     guard let postedId = ids.compactMap({ $0 }).first else {
                         return .single(.failure(.post))
@@ -503,10 +519,14 @@ private func urgramDeleteIdentity(context: AccountContext) -> Signal<Bool, NoErr
     |> mapToSignal { _ -> Signal<Bool, NoError> in
         return urgramDeleteIdentitySeeded(context: context)
     }
-    // URGRAM (build 43): same termination guarantee as publish —
-    // segments sum to ≈50s worst case (resolve 15 + join 15 +
-    // search/delete 10 + leave 10).
-    |> timeout(60.0, queue: Queue.concurrentDefaultQueue(), alternate: .single(false))
+    // URGRAM (build 43): same termination guarantee as publish.
+    // URGRAM (build 46): the cap rises 60s → 120s — build 43's
+    // arithmetic priced the leave at 10s, but the verified leave
+    // (builds 44/46) can take ~52s; the honest segment sum is
+    // 15 (resolve) + 15 (join) + 10 (search/delete) + ~52 (leave)
+    // ≈ 92s, and a progressing delete must not be false-failed
+    // below it.
+    |> timeout(120.0, queue: Queue.concurrentDefaultQueue(), alternate: .single(false))
 }
 
 private func urgramDeleteIdentitySeeded(context: AccountContext) -> Signal<Bool, NoError> {
@@ -610,6 +630,21 @@ private func urgramPublishIdentityShared(context: AccountContext, card: UrgramId
             case let .failure(failure):
                 UrgramIdentityOperations.shared.setState(.failed(urgramPublishFailureText(failure, isArabic: isArabic)), for: "publish")
             }
+            // URGRAM (build 46): the release happens HERE, in next —
+            // not in completed. The shared signal is a Multicast, and
+            // Multicast.get never forwards completion to its
+            // subscribers (its source completed: handler only drops
+            // the cached instance — SSignalKit Multicast.swift), so
+            // the build-40 release in completed: NEVER RAN:
+            // isInFlight("publish") stayed true for the process
+            // lifetime, every later publish ran with no keeper at
+            // all, and its terminal state was never written — the
+            // status sat on «جارٍ العمل» forever (the user's
+            // build-42 AND build-49 verdicts; the first publish of a
+            // process worked because its keeper existed). The chain
+            // emits exactly one result by construction, so next IS
+            // the terminal event. completed: stays as a backstop.
+            UrgramIdentityOperations.shared.release(key: "publish")
         }, error: { _ in }, completed: {
             UrgramIdentityOperations.shared.release(key: "publish")
         }))
@@ -631,6 +666,11 @@ private func urgramDeleteIdentityShared(context: AccountContext) -> Signal<Bool,
                 let isArabic = presentationData.strings.primaryComponent.languageCode.hasPrefix("ar")
                 UrgramIdentityOperations.shared.setState(.failed(urgramDeleteFailureText(isArabic: isArabic)), for: "delete")
             }
+            // URGRAM (build 46): release in next, as in the publish
+            // keeper — Multicast never forwards completion, so the
+            // completed: release never ran and the delete wedged
+            // in-flight for the process lifetime too.
+            UrgramIdentityOperations.shared.release(key: "delete")
         }, error: { _ in }, completed: {
             UrgramIdentityOperations.shared.release(key: "delete")
         }))

@@ -139,29 +139,57 @@ private func urgramResolveRegistryPeerId(context: AccountContext) -> Signal<Peer
 private let urgramBannerPhotoCacheLock = NSLock()
 private var urgramBannerPhotoCache: [String: ValuePromise<UIImage?>] = [:]
 private var urgramBannerPhotoInFlight: [String: Disposable] = [:]
+// URGRAM (build 46): keys whose last fetch FAILED — the resource
+// never completed within the bound, the data signal completed
+// without a complete emission, or the downloaded file did not
+// decode. Build 45 had no failure bookkeeping at all: the cached
+// promise (initial nil, ignoreRepeated) was returned on every
+// later call and the fetch was never re-attempted, so ONE
+// transient failure froze the banner off the profile for the
+// whole process. A failed key is retried when a caller passes
+// forceRetry (the registry-search presentation does — see
+// urgramIdentityPresentationSignalSeeded): the new fetch writes
+// into the SAME promise, so a subscriber already holding it (the
+// open profile's header) receives the image when it lands,
+// without reopening the profile.
+private var urgramBannerPhotoFailedKeys: Set<String> = []
 
-func urgramBannerPhotoSignal(engine: TelegramEngine, messageId: MessageId, image: TelegramMediaImage) -> Signal<UIImage?, NoError> {
+func urgramBannerPhotoSignal(engine: TelegramEngine, messageId: MessageId, image: TelegramMediaImage, forceRetry: Bool = false) -> Signal<UIImage?, NoError> {
     guard let representation = largestRepresentationForPhoto(image) else {
         return .single(nil)
     }
     let key = "\(messageId.id):\(image.imageId.id)"
     urgramBannerPhotoCacheLock.lock()
-    if let promise = urgramBannerPhotoCache[key] {
-        urgramBannerPhotoCacheLock.unlock()
-        return promise.get()
+    let promise: ValuePromise<UIImage?>
+    var shouldFetch = false
+    if let existing = urgramBannerPhotoCache[key] {
+        promise = existing
+        if forceRetry && urgramBannerPhotoInFlight[key] == nil && urgramBannerPhotoFailedKeys.contains(key) {
+            urgramBannerPhotoFailedKeys.remove(key)
+            shouldFetch = true
+        }
+    } else {
+        if urgramBannerPhotoCache.count > 24 {
+            // Profiles are browsed one at a time; a stale banner photo is
+            // a few MB decoded. Dropping the whole cache past a small cap
+            // keeps the process footprint flat (in-flight fetches hold
+            // their own promise and still deliver to their subscribers).
+            urgramBannerPhotoCache.removeAll()
+        }
+        let created = ValuePromise<UIImage?>(nil, ignoreRepeated: true)
+        urgramBannerPhotoCache[key] = created
+        promise = created
+        shouldFetch = true
     }
-    if urgramBannerPhotoCache.count > 24 {
-        // Profiles are browsed one at a time; a stale banner photo is
-        // a few MB decoded. Dropping the whole cache past a small cap
-        // keeps the process footprint flat (in-flight fetches hold
-        // their own promise and still deliver to their subscribers).
-        urgramBannerPhotoCache.removeAll()
-    }
-    let promise = ValuePromise<UIImage?>(nil, ignoreRepeated: true)
-    urgramBannerPhotoCache[key] = promise
     urgramBannerPhotoCacheLock.unlock()
 
-    let resource = EngineMediaResource(representation.resource)
+    if shouldFetch {
+        urgramStartBannerPhotoFetch(engine: engine, key: key, resource: EngineMediaResource(representation.resource), promise: promise)
+    }
+    return promise.get()
+}
+
+private func urgramStartBannerPhotoFetch(engine: TelegramEngine, key: String, resource: EngineMediaResource, promise: ValuePromise<UIImage?>) {
     let fetch = Signal<UIImage?, NoError> { subscriber in
         let dataDisposable = engine.resources.data(resource: resource).start(next: { data in
             if data.isComplete {
@@ -175,16 +203,32 @@ func urgramBannerPhotoSignal(engine: TelegramEngine, messageId: MessageId, image
             fetchDisposable.dispose()
         }
     }
-    let disposable = (fetch |> take(1)).start(next: { image in
-        promise.set(image)
+    // The in-flight holder is registered BEFORE the fetch starts, so
+    // a fetch that completes synchronously cannot leave a dead
+    // disposable recorded as in-flight.
+    let holder = MetaDisposable()
+    urgramBannerPhotoCacheLock.lock()
+    urgramBannerPhotoInFlight[key] = holder
+    urgramBannerPhotoCacheLock.unlock()
+    holder.set((fetch
+    // URGRAM (build 46): bounded — build 45 waited indefinitely, so
+    // a resource that never completed wedged the promise at nil
+    // with no signal to anyone. On timeout the fetch resolves as a
+    // failure (nil) and is recorded as such below.
+    |> timeout(60.0, queue: Queue.concurrentDefaultQueue(), alternate: .single(nil))
+    |> take(1)).start(next: { image in
         urgramBannerPhotoCacheLock.lock()
         urgramBannerPhotoInFlight[key] = nil
+        if image != nil {
+            urgramBannerPhotoFailedKeys.remove(key)
+        } else {
+            urgramBannerPhotoFailedKeys.insert(key)
+        }
         urgramBannerPhotoCacheLock.unlock()
-    })
-    urgramBannerPhotoCacheLock.lock()
-    urgramBannerPhotoInFlight[key] = disposable
-    urgramBannerPhotoCacheLock.unlock()
-    return promise.get()
+        if let image = image {
+            promise.set(image)
+        }
+    }))
 }
 
 // URGRAM (build 45): renders the FINAL banner bitmap for a target
@@ -225,7 +269,7 @@ func urgramRenderBannerBitmap(image: UIImage, targetSize: CGSize, applyFade: Boo
     }
 }
 
-private func urgramPresentation(card: UrgramIdentityCard, message: Message?, context: AccountContext) -> UrgramIdentityPresentation {
+private func urgramPresentation(card: UrgramIdentityCard, message: Message?, context: AccountContext, forceBannerRetry: Bool = false) -> UrgramIdentityPresentation {
     var bannerPhotoSignal: Signal<UIImage?, NoError>?
     var bannerKey: String?
     if let message = message {
@@ -234,7 +278,12 @@ private func urgramPresentation(card: UrgramIdentityCard, message: Message?, con
                 // URGRAM (build 45): the raw-photo bitmap path (see
                 // the note above) — no TransformImage generator is
                 // involved anywhere in the banner anymore.
-                bannerPhotoSignal = urgramBannerPhotoSignal(engine: context.engine, messageId: message.id, image: image)
+                // URGRAM (build 46): forceBannerRetry is set by the
+                // registry-search path — a record found by search is
+                // fresh evidence, so a photo fetch that failed
+                // earlier in the process is re-attempted (into the
+                // same cached promise).
+                bannerPhotoSignal = urgramBannerPhotoSignal(engine: context.engine, messageId: message.id, image: image, forceRetry: forceBannerRetry)
                 bannerKey = "\(message.id.id):\(image.imageId.id)"
                 break
             }
@@ -301,9 +350,10 @@ private func urgramIdentityPresentationSignalSeeded(context: AccountContext, own
     // whole 24h cache life). It falls through to the stale path below:
     // the cached card shows instantly, then the network search repairs
     // the banner and refreshes the cache entry.
-    if let entry = cachedEntry, entry.isFresh(now: now), !(entry.card != nil && entry.bannerMessageId == nil) {
-        return urgramPresentationFromCache(context: context, entry: entry, ownerUserId: ownerUserId)
-    }
+    // URGRAM (build 46): the fresh-entry branch itself moved BELOW the
+    // network construction — it now composes the cache presentation
+    // with a repair fallthrough to that same network search (see
+    // there), so it must be built after `network` exists.
 
     let fallback: Signal<UrgramIdentityPresentation?, NoError>
     let hasStaleCard: Bool
@@ -379,7 +429,7 @@ private func urgramIdentityPresentationSignalSeeded(context: AccountContext, own
                 if !keepCachedEntry {
                     UrgramIdentityCacheStore.shared.setEntry(UrgramIdentityCacheEntry(card: card, bannerMessageId: bannerMessage?.id.id, fetchedAt: Date().timeIntervalSince1970), for: ownerUserId)
                 }
-                return urgramPresentation(card: card, message: bannerMessage ?? cardMessage, context: context)
+                return urgramPresentation(card: card, message: bannerMessage ?? cardMessage, context: context, forceBannerRetry: true)
             }
             // URGRAM (build 39): same guard for the negative write — a
             // lagging search that finds nothing must not erase a fresh
@@ -389,6 +439,42 @@ private func urgramIdentityPresentationSignalSeeded(context: AccountContext, own
             }
             UrgramIdentityCacheStore.shared.setEntry(UrgramIdentityCacheEntry(card: nil, bannerMessageId: nil, fetchedAt: Date().timeIntervalSince1970), for: ownerUserId)
             return nil
+        }
+    }
+
+    // URGRAM (build 46): the fresh-entry branch. Until now it
+    // returned the cache presentation ALONE: when the cached banner
+    // message still validated but its photo fetch failed, the
+    // profile stayed bannerless for the entry's whole 24h fresh
+    // life — the registry search below was never reached (and the
+    // photo promise itself never retried — the other half of this
+    // fix, in urgramBannerPhotoSignal). Now the cache presentation
+    // is emitted immediately, and a repair watches its banner
+    // photo: if no image has arrived within the photo fetch's own
+    // bound (60s) plus margin, the registry search runs as a second
+    // emission — the screen applies every emission — and its
+    // presentation re-attempts the photo fetch (forceRetry) into
+    // the same promise the header already holds, so the banner
+    // appears when the image lands, without reopening the profile.
+    if let entry = cachedEntry, entry.isFresh(now: now), !(entry.card != nil && entry.bannerMessageId == nil) {
+        let cacheSignal = urgramPresentationFromCache(context: context, entry: entry, ownerUserId: ownerUserId)
+        return cacheSignal
+        |> take(1)
+        |> mapToSignal { presentation -> Signal<UrgramIdentityPresentation?, NoError> in
+            guard let photoSignal = presentation?.bannerPhotoSignal else {
+                return .single(presentation)
+            }
+            let repair = (photoSignal
+            |> filter { $0 != nil }
+            |> take(1)
+            |> timeout(65.0, queue: Queue.concurrentDefaultQueue(), alternate: .single(nil)))
+            |> mapToSignal { image -> Signal<UrgramIdentityPresentation?, NoError> in
+                if image != nil {
+                    return .never()
+                }
+                return network
+            }
+            return .single(presentation) |> then(repair)
         }
     }
 
