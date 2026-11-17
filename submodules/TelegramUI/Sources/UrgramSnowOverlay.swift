@@ -88,6 +88,17 @@ import TelegramUIPreferences
 //   and both the pile surface and the path's bottom boundary
 //   follow that eased profile — no vertical segments anywhere in
 //   the path.
+// - Build 49 (the user's build-52 verdict, superseding builds 47
+//   and 48): «خلي ثلج ينزل بس بنهاية من تحت» — make the snow land
+//   ONLY at the very bottom. When the pile rested on the
+//   navigation/input bars it never came out right, so bar-top
+//   piles are abandoned entirely: barShelvesEnabled is false,
+//   deriveBottomShelf always resolves to the screen-bottom
+//   fallback across the full width, and the build-48 taper and
+//   smoothing reduce to their flat-bottom cases (plain 30pt cap
+//   everywhere, smoothed base == the bottom everywhere). The bar
+//   machinery stays in the file, unreachable, in case a future
+//   order revives it.
 // - Build 45: the snow REACTS TO TOUCH. A passive gesture recognizer
 //   on the container view (cancelsTouchesInView = false, no delays,
 //   simultaneous recognition allowed) feeds touch points into the
@@ -111,10 +122,11 @@ import TelegramUIPreferences
 // user's device, as this workspace has no local simulator): flakes of
 // clearly mixed sizes drift down at mixed speeds, nearer ones visibly
 // faster; the whole field leans with gusts and with device tilt; a
-// white pile with a soft uneven surface grows on top of the bottom
-// bar (tab bar in the chat list, input bar inside a chat) within a
-// minute and never exceeds ~30pt, its ends tapering round at the
-// bar's edges instead of dropping in a vertical wall; nothing
+// white pile with a soft uneven surface grows along the very
+// bottom edge of the screen, across the full width, within a
+// minute and never exceeds ~30pt (build 49: it never rests on the
+// tab bar or the chat input bar — those bars stay clean, flakes
+// fall past them and land at the screen's bottom edge); nothing
 // accumulates at the top;
 // stirring a finger through the snowfall pushes flakes aside and
 // they settle back within a second; switching intensity light →
@@ -273,6 +285,16 @@ final class UrgramSnowView: UIView {
     // eases between the bar's top and the screen bottom over the
     // same distance outside it.
     private static let taperWidth: CGFloat = 26.0
+    // URGRAM (build 49): user order — the pile accumulates ONLY at
+    // the very bottom of the screen. On-bar piles (the build 46–48
+    // identity-matched bar shelves with their per-column spans and
+    // tapered ends) never came out right on device, so bar shelves
+    // are DISABLED: deriveBottomShelf always resolves to the
+    // screen-bottom fallback (full width), and no code path can
+    // produce a raised shelf while this is false. The bar-matching
+    // machinery is kept intact below; flip this to true to restore
+    // the build 47/48 behaviour.
+    private static let barShelvesEnabled: Bool = false
 
     private var flakeLayers: [CALayer] = []
     private let pileLayer = CAShapeLayer()
@@ -540,6 +562,17 @@ final class UrgramSnowView: UIView {
     }
 
     private func deriveBottomShelf() {
+        // URGRAM (build 49): bar shelves are disabled by user order
+        // (see barShelvesEnabled) — the pile rests ONLY at the very
+        // bottom of the screen, so derivation always resolves to
+        // the fallback state (shelf Y = the view's bottom edge,
+        // span = full width), exactly the state the no-bar path has
+        // always produced. setShelf(rect:) — the only writer of a
+        // raised shelf — is unreachable while the switch is off.
+        if !UrgramSnowView.barShelvesEnabled {
+            self.setShelfFallback()
+            return
+        }
         guard let window = self.window, self.bounds.width > 1.0, self.bounds.height > 1.0 else {
             self.setShelfFallback()
             return
@@ -743,6 +776,9 @@ final class UrgramSnowView: UIView {
         // a chat moves the pile from the tab bar to the input bar
         // and back. (Build 46: the re-derivation is a cached-bar
         // re-validation in the steady state — see deriveBottomShelf.)
+        // URGRAM (build 49): with bar shelves disabled the refresh
+        // simply re-stamps the screen-bottom fallback, keeping the
+        // pile's base glued to the bottom edge across bounds changes.
         if self.lastShelfRefresh < 0.0 || self.elapsed - self.lastShelfRefresh >= 0.25 {
             self.refreshBottomShelf()
         }
