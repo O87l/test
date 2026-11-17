@@ -256,6 +256,56 @@ private func urgramStartOperationLeave(context: AccountContext, registryPeerId: 
     }
 }
 
+// URGRAM (identity fix wave, follow-up): the LEAVE WATCHDOG —
+// the one hole FIX 1 left open. FIX 1 starts the verified leave
+// from a final map inside the seeded signals, but the
+// whole-operation timeout (240s publish / 120s delete) is
+// applied OUTSIDE the seeded signal (in urgramPublishIdentity /
+// urgramDeleteIdentity): when it fires it disposes the seeded
+// chain, and if the body has not emitted yet that final map
+// never runs — no leave ever starts, and on a slow connection
+// the account stays a member with the group back in the chat
+// list. The watchdog closes that path: it is ARMED at file
+// scope the moment an operation's join outcome is known (see
+// the arming calls in both seeded functions), and its delay
+// signal starts at arming time, held by the file-scope
+// disposable below — no operation disposable or timeout can
+// dispose it. At +300s it re-reads membership; still a member
+// → the full verified leave (urgramLeaveRegistry, delayed
+// re-removals included) runs. No longer a member → it does
+// nothing, which is also why a successful normal leave never
+// disarms it: disarming would add a failure mode to guard
+// against a check that is already a no-op. The 300s delay MUST
+// stay above the publish whole-operation cap (240s): the
+// watchdog exists for the case where that cap fired, so it may
+// only wake after the capped operation is certainly over — do
+// not shorten it below 240s. Arming is UNCONDITIONAL on any
+// join attempt, joined or not: the conditional alternative — a
+// membership read at arming time on the join-failure branch —
+// can race a join that landed server-side before the local
+// participation status caught up (the same staleness the join
+// fallback in urgramJoinRegistry works around), and a missed
+// arm would reopen the hole; the watchdog's +300s read sees
+// the settled state instead, and a spurious arm costs exactly
+// one membership read. One shared disposable: both operations
+// target the same registry, and a later arm simply re-arms
+// the same check.
+private let urgramRegistryLeaveWatchdogDisposable = MetaDisposable()
+
+private func urgramArmRegistryLeaveWatchdog(context: AccountContext, registryPeerId: PeerId) {
+    urgramRegistryLeaveWatchdogDisposable.set((Signal<Void, NoError>.single(Void())
+    |> delay(300.0, queue: Queue.concurrentDefaultQueue())
+    |> mapToSignal { _ -> Signal<Void, NoError> in
+        return urgramRegistryIsMember(context: context, registryPeerId: registryPeerId)
+        |> mapToSignal { isMember -> Signal<Void, NoError> in
+            if isMember {
+                return urgramLeaveRegistry(context: context, registryPeerId: registryPeerId)
+            }
+            return .single(Void())
+        }
+    }).start())
+}
+
 /// All valid records in the registry authored by `ownerUserId` (author ==
 /// owner and the URG1 marker + JSON parse — the anti-forgery filter),
 /// newest first.
@@ -459,6 +509,14 @@ private func urgramPublishIdentitySeeded(context: AccountContext, card: UrgramId
             // publishBody; the leave starts exactly once when its
             // result lands, is never waited on, and cannot be
             // disposed by this chain's whole-operation timeout.
+            // URGRAM (identity fix wave, follow-up): arm the
+            // leave watchdog NOW, at the moment the join outcome
+            // is known and before the body is built — if the
+            // whole-operation timeout later disposes this chain
+            // before the body's result lands, the watchdog is
+            // already counting at file scope (see
+            // urgramArmRegistryLeaveWatchdog).
+            urgramArmRegistryLeaveWatchdog(context: context, registryPeerId: registryPeerId)
             let publishBody: Signal<UrgramPublishResult, NoError>
             if !joined {
                 publishBody = .single(.failure(.join))
@@ -799,6 +857,14 @@ private func urgramDeleteIdentitySeeded(context: AccountContext) -> Signal<Bool,
             // at file scope — see urgramStartOperationLeave. The
             // delete work runs in deleteBody and never waits on
             // the leave.
+            // URGRAM (identity fix wave, follow-up): arm the
+            // leave watchdog NOW, at the moment the join outcome
+            // is known and before the body is built — if the
+            // whole-operation timeout later disposes this chain
+            // before the body's result lands, the watchdog is
+            // already counting at file scope (see
+            // urgramArmRegistryLeaveWatchdog).
+            urgramArmRegistryLeaveWatchdog(context: context, registryPeerId: registryPeerId)
             let deleteBody: Signal<Bool, NoError>
             if !joined {
                 deleteBody = .single(false)
