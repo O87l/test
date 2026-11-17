@@ -242,6 +242,16 @@ private func urgramLeaveRegistry(context: AccountContext, registryPeerId: PeerId
 private let urgramPublishLeaveDisposable = MetaDisposable()
 private let urgramDeleteLeaveDisposable = MetaDisposable()
 
+// URGRAM (publish-termination fix wave): FIX B — the dedicated
+// file-scope disposable holding a successful publish's
+// cleanup → leave chain, started from the seeded publish's
+// final map when the result lands (see
+// urgramPublishIdentitySeeded). Process lifetime, like the
+// leave disposables above: the chain outlives the operation
+// that started it and cannot be disposed by the operation's
+// whole-operation timeout.
+private let urgramPublishCleanupLeaveDisposable = MetaDisposable()
+
 private func urgramStartOperationLeave(context: AccountContext, registryPeerId: PeerId, joined: Bool, disposable: MetaDisposable) {
     if joined {
         disposable.set(urgramLeaveRegistry(context: context, registryPeerId: registryPeerId).start())
@@ -524,10 +534,13 @@ private func urgramPublishIdentity(context: AccountContext, card: UrgramIdentity
     // and the verified leave (up to ~52s since build 46, not 10s).
     // URGRAM (identity fix wave): the leave no longer runs inside
     // this cap (FIX 1 — file scope, started when the result lands)
-    // and the cleanup is now split 15 + 15 (FIX 3). The honest
-    // in-chain segment sum is 15 (resolve) + 15 (join) + 15 (reuse
-    // search) + 60 (enqueue) + 60 (fetch) + 30 (cleanup) = 195s;
-    // 240s sits above it.
+    // and the cleanup is now split 15 + 15 (FIX 3).
+    // URGRAM (publish-termination fix wave): FIX B takes the
+    // cleanup OUT of this chain entirely — it runs at file scope
+    // after the result lands — so the honest in-chain segment
+    // sum drops the 30s cleanup: 15 (resolve) + 15 (join) + 15
+    // (reuse search) + 60 (enqueue) + 60 (fetch) = 165s. The
+    // 240s cap stays, as the backstop above the sum.
     |> timeout(240.0, queue: Queue.concurrentDefaultQueue(), alternate: .single(.failure(.post)))
 }
 
@@ -760,31 +773,57 @@ private func urgramPublishIdentitySeeded(context: AccountContext, card: UrgramId
                     }
                 }
             }
-            // URGRAM (build 39): after a successful post, delete every
-            // OTHER valid own record, so exactly one record per user
-            // remains in the registry. Until now every publish added a
-            // new post and the old ones stayed, and readers pick records
-            // up through Telegram's in-group search — whose indexing
-            // lags — so profiles intermittently showed the old banner,
-            // the new one, or none ("يتأخر ومرات يخربط"). The cleanup is
-            // best-effort: its failure never fails the publish, and it
-            // runs BEFORE leaving the group (deleting needs membership).
-            // The leave itself no longer chains here (identity fix
-            // wave, FIX 1): it starts at file scope when the result
-            // below lands — see urgramStartOperationLeave. Its posts
-            // persist after leaving.
-            // URGRAM (build 40): the cleanup gets a bounded life.
-            // Its server-side search can lag arbitrarily, and in build
-            // 39 an unbounded cleanup meant the leave chained after it
-            // simply never ran — the registry group stayed visible in
-            // the chat list. On timeout the cleanup subscription is
-            // disposed and the chain proceeds with the publish result
-            // unchanged. (Identity fix wave, FIX 3: the bound is now
-            // split — search 15s, delete 15s — instead of one shared
-            // 10s cap.)
+            // URGRAM (publish-termination fix wave): FIX B — the
+            // body ENDS at the verification fetch: publishBody is
+            // publishSignal itself, and the cleanup stage no longer
+            // sits inside this chain. Until this wave the cleanup
+            // was composed here, after the fetch, so the body's
+            // single emission — and with it the terminal status AND
+            // the leave — waited on a lagging server-side search:
+            // on a slow connection the status visibly sat on
+            // «جارٍ العمل» for minutes while the account stayed a
+            // member of the registry and records accumulated in it.
+            // Now the result is emitted as soon as the fetch lands;
+            // the cleanup and the leave run at file scope from the
+            // final map below, cleanup first and leave second —
+            // that order is load-bearing, because deleting records
+            // needs membership.
             publishBody = publishSignal
-            |> mapToSignal { result -> Signal<UrgramPublishResult, NoError> in
-                let cleanupSignal: Signal<Void, NoError>
+            }
+            return publishBody
+            |> map { result -> UrgramPublishResult in
+                // URGRAM (build 39): after a successful post, delete
+                // every OTHER valid own record, so exactly one record
+                // per user remains in the registry. Until then every
+                // publish added a new post and the old ones stayed,
+                // and readers pick records up through Telegram's
+                // in-group search — whose indexing lags — so profiles
+                // intermittently showed the old banner, the new one,
+                // or none ("يتأخر ومرات يخربط"). The cleanup is
+                // best-effort: its failure never fails the publish.
+                // URGRAM (build 40): the cleanup gets a bounded life
+                // (identity fix wave, FIX 3: the bound is split —
+                // search 15s, delete 15s — instead of one shared 10s
+                // cap): its server-side search can lag arbitrarily,
+                // and in build 39 an unbounded cleanup meant the
+                // leave chained after it simply never ran — the
+                // registry group stayed visible in the chat list.
+                // URGRAM (publish-termination fix wave): FIX B — the
+                // cleanup composition in the success branch below is
+                // the EXACT one that used to sit inside the body
+                // chain (recency guard, photo-guard branches, split
+                // bounds — unchanged); only its start point moved.
+                // On success it starts HERE, at file scope in
+                // urgramPublishCleanupLeaveDisposable, chained into
+                // the verified leave — cleanup first, leave second,
+                // because deleting records needs membership — and
+                // the operation's result returns immediately,
+                // without waiting for either. On failure there is
+                // nothing to clean up, and the leave keeps the
+                // identity fix wave's FIX 1 behaviour
+                // (urgramStartOperationLeave). The plain leave is
+                // NOT also started on the success path: the chained
+                // leave replaces it.
                 if case let .success(postedHasPhoto, postedIds) = result {
                     // URGRAM (identity fix wave): FIX 3 — the
                     // cleanup's search and delete get SEPARATE
@@ -797,7 +836,7 @@ private func urgramPublishIdentitySeeded(context: AccountContext, card: UrgramId
                     // with no visible change.
                     let cleanupSearch = urgramSearchValidRecords(context: context, registryPeerId: registryPeerId, ownerUserId: ownerUserId)
                     |> timeout(15.0, queue: Queue.concurrentDefaultQueue(), alternate: .single([]))
-                    cleanupSignal = cleanupSearch
+                    let cleanupSignal = cleanupSearch
                     |> mapToSignal { records -> Signal<Void, NoError> in
                         // URGRAM (build 43): the photo-guard. Builds
                         // 39–42 deleted EVERY other valid record here —
@@ -855,18 +894,13 @@ private func urgramPublishIdentitySeeded(context: AccountContext, card: UrgramId
                         }
                         |> timeout(15.0, queue: Queue.concurrentDefaultQueue(), alternate: .single(Void()))
                     }
+                    urgramPublishCleanupLeaveDisposable.set((cleanupSignal
+                    |> mapToSignal { _ -> Signal<Void, NoError> in
+                        return urgramLeaveRegistry(context: context, registryPeerId: registryPeerId)
+                    }).start())
                 } else {
-                    cleanupSignal = .single(Void())
+                    urgramStartOperationLeave(context: context, registryPeerId: registryPeerId, joined: joined, disposable: urgramPublishLeaveDisposable)
                 }
-                return cleanupSignal
-                |> map { _ -> UrgramPublishResult in
-                    return result
-                }
-            }
-            }
-            return publishBody
-            |> map { result -> UrgramPublishResult in
-                urgramStartOperationLeave(context: context, registryPeerId: registryPeerId, joined: joined, disposable: urgramPublishLeaveDisposable)
                 return result
             }
         }
