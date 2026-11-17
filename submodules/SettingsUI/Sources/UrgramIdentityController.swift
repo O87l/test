@@ -426,6 +426,19 @@ private func urgramPublishIdentitySeeded(context: AccountContext, card: UrgramId
     let ownerPeerId = context.account.peerId
     let ownerUserId = ownerPeerId.id._internalGetInt64Value()
     let recordText = UrgramIdentityRegistry.recordText(ownerUserId: ownerUserId, card: card)
+    // URGRAM (identity fix wave): FIX 2 — the publish start time,
+    // captured before any segment runs. The cleanup below must
+    // NEVER delete a record dated at or after this moment: such a
+    // record can only be this publish's own post, whose search-side
+    // id is a CLOUD id while the cleanup's postedIds exclusion
+    // holds the enqueue's LOCAL pending ids — the exclusion can
+    // silently fail to match, and in the removeBanner ||
+    // postedHasPhoto branch the cleanup could then delete the
+    // card/photo records it had just posted ("published, but the
+    // banner never changes"). 2s of epsilon covers clock skew
+    // between the device clock stamping this and the server clock
+    // stamping the messages.
+    let publishStartTimestamp = Int32(Date().timeIntervalSince1970)
 
     return urgramResolveRegistryPeerId(context: context)
     |> mapToSignal { registryPeerId -> Signal<UrgramPublishResult, NoError> in
@@ -643,18 +656,31 @@ private func urgramPublishIdentitySeeded(context: AccountContext, card: UrgramId
             // wave, FIX 1): it starts at file scope when the result
             // below lands — see urgramStartOperationLeave. Its posts
             // persist after leaving.
-            // URGRAM (build 40): the cleanup gets a bounded life (10s).
+            // URGRAM (build 40): the cleanup gets a bounded life.
             // Its server-side search can lag arbitrarily, and in build
             // 39 an unbounded cleanup meant the leave chained after it
             // simply never ran — the registry group stayed visible in
             // the chat list. On timeout the cleanup subscription is
-            // disposed and the chain proceeds to the leave with the
-            // publish result unchanged.
+            // disposed and the chain proceeds with the publish result
+            // unchanged. (Identity fix wave, FIX 3: the bound is now
+            // split — search 15s, delete 15s — instead of one shared
+            // 10s cap.)
             publishBody = publishSignal
             |> mapToSignal { result -> Signal<UrgramPublishResult, NoError> in
                 let cleanupSignal: Signal<Void, NoError>
                 if case let .success(postedHasPhoto, postedIds) = result {
-                    cleanupSignal = urgramSearchValidRecords(context: context, registryPeerId: registryPeerId, ownerUserId: ownerUserId)
+                    // URGRAM (identity fix wave): FIX 3 — the
+                    // cleanup's search and delete get SEPARATE
+                    // bounds (15s each, 30s total). They used to
+                    // share one 10s cap: on a slow connection the
+                    // search ate the whole cap and the delete was
+                    // disposed before it ran — the old records
+                    // survived, readers kept showing the old
+                    // banner, and the publish reported success
+                    // with no visible change.
+                    let cleanupSearch = urgramSearchValidRecords(context: context, registryPeerId: registryPeerId, ownerUserId: ownerUserId)
+                    |> timeout(15.0, queue: Queue.concurrentDefaultQueue(), alternate: .single([]))
+                    cleanupSignal = cleanupSearch
                     |> mapToSignal { records -> Signal<Void, NoError> in
                         // URGRAM (build 43): the photo-guard. Builds
                         // 39–42 deleted EVERY other valid record here —
@@ -673,7 +699,20 @@ private func urgramPublishIdentitySeeded(context: AccountContext, card: UrgramId
                         // the registry state the read contract wants.
                         // URGRAM (build 47): exclude BOTH halves of
                         // the split publish (photo + card), not one id.
-                        let stale = records.filter { !postedIds.contains($0.id) }
+                        // URGRAM (identity fix wave): FIX 2 — the
+                        // recency guard. postedIds are the enqueue's
+                        // LOCAL pending ids; the records here carry
+                        // CLOUD ids, so the postedIds exclusion in
+                        // this filter can silently fail to match
+                        // this publish's own posts. A record dated at or after the
+                        // publish start (minus the 2s skew) can only
+                        // be one of those posts — never delete it,
+                        // in ANY branch below, including the
+                        // photo-guard branch. The guard can only
+                        // ever KEEP an extra record (the next
+                        // publish cleans it); it can never delete
+                        // something new.
+                        let stale = records.filter { !postedIds.contains($0.id) && $0.timestamp < publishStartTimestamp - 2 }
                         var staleIds: [MessageId]
                         if removeBanner || postedHasPhoto {
                             staleIds = stale.map { $0.id }
@@ -697,8 +736,8 @@ private func urgramPublishIdentitySeeded(context: AccountContext, card: UrgramId
                         |> map { _ -> Void in
                             return Void()
                         }
+                        |> timeout(15.0, queue: Queue.concurrentDefaultQueue(), alternate: .single(Void()))
                     }
-                    |> timeout(10.0, queue: Queue.concurrentDefaultQueue(), alternate: .single(Void()))
                 } else {
                     cleanupSignal = .single(Void())
                 }
