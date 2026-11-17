@@ -24,6 +24,10 @@ import PhotoResources
 // the same call the Urgram chat export pages through); a cached banner
 // is re-materialized via TelegramEngineMessages.downloadMessage
 // (channels.getMessages by id under the hood).
+// URGRAM (build 47): the search runs as a MEMBER — supergroup search
+// returns nothing usable to a non-member (proven on device, build
+// 50) — so a network read joins first and leaves again in the
+// background (urgramRegistryReadMessages).
 
 struct UrgramIdentityPresentation {
     var card: UrgramIdentityCard
@@ -111,6 +115,121 @@ private func urgramResolveRegistryPeerId(context: AccountContext) -> Signal<Peer
     // URGRAM (build 43): bounded, same as the publish side — the
     // .progress branch can pend forever on a stuck connection.
     |> timeout(15.0, queue: Queue.concurrentDefaultQueue(), alternate: .single(nil))
+}
+
+// URGRAM (build 47, A): registry reads run JOIN → SEARCH → LEAVE.
+// Proven on device (build 50): once build 46's verified leave made
+// the account a true NON-member of the registry supergroup, the bare
+// messages.search returned nothing usable — neither the banner nor
+// the bio rendered, and the editor fell back to «إضافة بنر» — while
+// the records provably exist in the group, and the same search DID
+// return them in builds 37–49, when the flaky leave had kept the
+// account a member. So a read that needs the network now joins
+// first, searches as a member, and leaves again in the background;
+// an account that is already a member is searched as-is and its
+// membership is left undisturbed. The funnels mirror the publish
+// side's (SettingsUI's UrgramIdentityController), duplicated per
+// module as this file's resolve helper already is. The presentation
+// waits only for resolve + join + search (15s + 15s + 20s bounds —
+// ≈50s worst case, ~2s typical); the leave is NOT on the
+// presentation path: it runs to completion at file scope after the
+// search lands, so the dialog never stays in the user's chat list.
+private func urgramRegistryIsMember(context: AccountContext, registryPeerId: PeerId) -> Signal<Bool, NoError> {
+    return context.engine.data.get(TelegramEngine.EngineData.Item.Peer.Peer(id: registryPeerId))
+    |> map { peer -> Bool in
+        if case let .channel(channel) = peer {
+            return channel.participationStatus == .member
+        }
+        return false
+    }
+}
+
+private func urgramJoinRegistryForRead(context: AccountContext, registryPeerId: PeerId) -> Signal<Bool, NoError> {
+    return context.engine.peers.joinChannel(peerId: registryPeerId, hash: nil)
+    |> map { _ -> Bool in
+        return true
+    }
+    |> `catch` { _ -> Signal<Bool, NoError> in
+        // Joining a supergroup the account already belongs to can
+        // surface as an error; fall back to the stored participation
+        // status (same fallback as the publish side's join).
+        return urgramRegistryIsMember(context: context, registryPeerId: registryPeerId)
+    }
+    |> timeout(15.0, queue: Queue.concurrentDefaultQueue(), alternate: .single(false))
+}
+
+// Polls membership every 1.5s until the account is out (true) or the
+// attempts run out (false).
+private func urgramWaitForRegistryLeave(context: AccountContext, registryPeerId: PeerId, attemptsLeft: Int) -> Signal<Bool, NoError> {
+    return urgramRegistryIsMember(context: context, registryPeerId: registryPeerId)
+    |> mapToSignal { isMember -> Signal<Bool, NoError> in
+        if !isMember {
+            return .single(true)
+        }
+        if attemptsLeft <= 0 {
+            return .single(false)
+        }
+        return .single(false)
+        |> delay(1.5, queue: Queue.concurrentDefaultQueue())
+        |> mapToSignal { _ -> Signal<Bool, NoError> in
+            return urgramWaitForRegistryLeave(context: context, registryPeerId: registryPeerId, attemptsLeft: attemptsLeft - 1)
+        }
+    }
+}
+
+private func urgramLeaveRegistryAfterReadCycle(context: AccountContext, registryPeerId: PeerId, cyclesLeft: Int) -> Signal<Void, NoError> {
+    return context.engine.peers.removePeerChat(peerId: registryPeerId, reportChatSpam: false)
+    |> timeout(10.0, queue: Queue.concurrentDefaultQueue(), alternate: .single(Void()))
+    |> mapToSignal { _ -> Signal<Bool, NoError> in
+        return urgramWaitForRegistryLeave(context: context, registryPeerId: registryPeerId, attemptsLeft: 5)
+    }
+    |> mapToSignal { left -> Signal<Void, NoError> in
+        if left || cyclesLeft <= 1 {
+            return .single(Void())
+        }
+        return urgramLeaveRegistryAfterReadCycle(context: context, registryPeerId: registryPeerId, cyclesLeft: cyclesLeft - 1)
+    }
+}
+
+private let urgramRegistryReadLeaveDisposable = MetaDisposable()
+
+private func urgramStartRegistryLeaveAfterRead(context: AccountContext, registryPeerId: PeerId) {
+    // Verified remove + poll cycles (up to 3, like the publish side),
+    // but WITHOUT the publish side's delayed re-removal — that is
+    // publish-specific. removePeerChat itself takes the dialog out
+    // of the chat list; the cycles make the server-side membership
+    // verifiably end so the dialogs sync cannot bring it back.
+    urgramRegistryReadLeaveDisposable.set(urgramLeaveRegistryAfterReadCycle(context: context, registryPeerId: registryPeerId, cyclesLeft: 3).start())
+}
+
+/// The registry search, readable from OUTSIDE membership (build 47):
+/// already a member → search directly; not a member → join, search,
+/// and leave in the background once the results are in.
+private func urgramRegistryReadMessages(context: AccountContext, registryPeerId: PeerId, ownerUserId: Int64) -> Signal<[Message], NoError> {
+    let search: Signal<[Message], NoError> = context.engine.messages.searchMessages(location: .peer(peerId: registryPeerId, fromId: nil, tags: nil, reactions: nil, threadId: nil, minDate: nil, maxDate: nil), query: "\(ownerUserId)", state: nil, limit: 100)
+    |> map { searchResult, _ -> [Message] in
+        return searchResult.messages
+    }
+    // URGRAM (build 47): bounded — the bare search was the read's one
+    // unbounded segment.
+    |> timeout(20.0, queue: Queue.concurrentDefaultQueue(), alternate: .single([]))
+    return urgramRegistryIsMember(context: context, registryPeerId: registryPeerId)
+    |> mapToSignal { isMember -> Signal<[Message], NoError> in
+        if isMember {
+            return search
+        }
+        return urgramJoinRegistryForRead(context: context, registryPeerId: registryPeerId)
+        |> mapToSignal { joined -> Signal<[Message], NoError> in
+            if !joined {
+                return search
+            }
+            return search
+            |> map { messages -> [Message] in
+                urgramStartRegistryLeaveAfterRead(context: context, registryPeerId: registryPeerId)
+                return messages
+            }
+        }
+    }
 }
 
 // URGRAM (build 45): the banner render path is REPLACED, not patched
@@ -372,9 +491,12 @@ private func urgramIdentityPresentationSignalSeeded(context: AccountContext, own
             // had instead of clearing the profile.
             return fallback
         }
-        return context.engine.messages.searchMessages(location: .peer(peerId: registryPeerId, fromId: nil, tags: nil, reactions: nil, threadId: nil, minDate: nil, maxDate: nil), query: "\(ownerUserId)", state: nil, limit: 100)
-        |> mapToSignal { searchResult, _ -> Signal<UrgramIdentityPresentation?, NoError> in
-            let candidates = searchResult.messages.filter { message in
+        // URGRAM (build 47, A): the search runs through
+        // urgramRegistryReadMessages — join → search → leave — so it
+        // works from outside membership (see the note there).
+        return urgramRegistryReadMessages(context: context, registryPeerId: registryPeerId, ownerUserId: ownerUserId)
+        |> mapToSignal { registryMessages -> Signal<UrgramIdentityPresentation?, NoError> in
+            let candidates = registryMessages.filter { message in
                 guard let author = message.author, author.id.namespace == Namespaces.Peer.CloudUser else {
                     return false
                 }

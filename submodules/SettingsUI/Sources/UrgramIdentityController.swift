@@ -139,7 +139,7 @@ private func urgramLeaveRegistryCycle(context: AccountContext, registryPeerId: P
     }
 }
 
-private func urgramLeaveRegistry(context: AccountContext, registryPeerId: PeerId) -> Signal<Void, NoError> {
+private func urgramLeaveRegistry(context: AccountContext, registryPeerId: PeerId, scheduleDelayedReRemoval: Bool = true) -> Signal<Void, NoError> {
     // URGRAM (build 46): why the group kept coming back, and what
     // actually fixes it. The stock UI's own "Delete and Leave" uses
     // the SAME engine call we use — removePeerChat (ChatListUI's
@@ -175,9 +175,15 @@ private func urgramLeaveRegistry(context: AccountContext, registryPeerId: PeerId
     // Worst case ≈ 3 × (10s remove bound + ~7.5s of polls) ≈ 52s,
     // inside both chains' whole-operation bounds (publish 240s,
     // delete 120s — build 46).
+    // URGRAM (build 47): the delayed re-removal is PUBLISH-specific
+    // (it catches the publish's own late re-inclusions); registry
+    // READS (urgramSearchValidRecordsForRead below) reuse the
+    // verified cycles with scheduleDelayedReRemoval: false.
     return urgramLeaveRegistryCycle(context: context, registryPeerId: registryPeerId, cyclesLeft: 3)
     |> map { _ -> Void in
-        urgramScheduleRegistryReRemoval(context: context, registryPeerId: registryPeerId)
+        if scheduleDelayedReRemoval {
+            urgramScheduleRegistryReRemoval(context: context, registryPeerId: registryPeerId)
+        }
         return Void()
     }
 }
@@ -200,6 +206,43 @@ private func urgramSearchValidRecords(context: AccountContext, registryPeerId: P
             }
             return lhs.id.id > rhs.id.id
         })
+    }
+}
+
+// URGRAM (build 47, A): a registry READ that works from OUTSIDE
+// membership — join → search → leave. Proven on device (build 50):
+// once the verified leave made the account a true non-member, the
+// bare search in the editor's published-banner lookup returned
+// nothing and the editor fell back to «إضافة بنر» even though the
+// banner record exists in the group (the profile read side has the
+// same fix — PeerInfoScreenUrgramIdentity.swift). Already a member →
+// search directly, membership undisturbed. Not a member → join,
+// search, and leave in the background once the results are in (the
+// verified cycles, WITHOUT the publish-specific delayed re-removal);
+// the lookup result is not held hostage to the leave. Bounds: join
+// 15s (inside urgramJoinRegistry) + search 20s here; the caller's
+// own bound covers the resolve in front of it.
+private let urgramRegistryReadLeaveDisposable = MetaDisposable()
+
+private func urgramSearchValidRecordsForRead(context: AccountContext, registryPeerId: PeerId, ownerUserId: Int64) -> Signal<[Message], NoError> {
+    let search: Signal<[Message], NoError> = urgramSearchValidRecords(context: context, registryPeerId: registryPeerId, ownerUserId: ownerUserId)
+    |> timeout(20.0, queue: Queue.concurrentDefaultQueue(), alternate: .single([]))
+    return urgramRegistryIsMember(context: context, registryPeerId: registryPeerId)
+    |> mapToSignal { isMember -> Signal<[Message], NoError> in
+        if isMember {
+            return search
+        }
+        return urgramJoinRegistry(context: context, registryPeerId: registryPeerId)
+        |> mapToSignal { joined -> Signal<[Message], NoError> in
+            if !joined {
+                return search
+            }
+            return search
+            |> map { records -> [Message] in
+                urgramRegistryReadLeaveDisposable.set(urgramLeaveRegistry(context: context, registryPeerId: registryPeerId, scheduleDelayedReRemoval: false).start())
+                return records
+            }
+        }
     }
 }
 
@@ -1580,13 +1623,20 @@ final class UrgramIdentityInlineState {
             guard let registryPeerId = registryPeerId else {
                 return .single(nil)
             }
-            return urgramSearchValidRecords(context: context, registryPeerId: registryPeerId, ownerUserId: ownerUserId)
+            // URGRAM (build 47, A): the lookup is a READ — it goes
+            // through join → search → leave so it finds the banner
+            // from outside membership (see
+            // urgramSearchValidRecordsForRead).
+            return urgramSearchValidRecordsForRead(context: context, registryPeerId: registryPeerId, ownerUserId: ownerUserId)
             // URGRAM (build 43): bounded like every other registry
             // search — on timeout (or when the record is simply gone)
             // the lookup lands on nil and the editor falls back to the
             // «إضافة بنر» state instead of pointing the preview at a
             // dead message and drawing a gray box forever.
-            |> timeout(15.0, queue: Queue.concurrentDefaultQueue(), alternate: .single([]))
+            // URGRAM (build 47): the bound rises 15s → 40s — the read
+            // now joins first (15s) before its internally-bounded
+            // search (20s).
+            |> timeout(40.0, queue: Queue.concurrentDefaultQueue(), alternate: .single([]))
             |> map { records -> (Message, TelegramMediaImage)? in
                 for message in records {
                     for media in message.media {
