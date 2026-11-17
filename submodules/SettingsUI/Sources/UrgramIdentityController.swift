@@ -416,9 +416,12 @@ private func urgramPublishIdentity(context: AccountContext, card: UrgramIdentity
     // arithmetic omitted two real costs: the enqueue segment (now
     // bounded at 60s — it was the chain's one unbounded segment)
     // and the verified leave (up to ~52s since build 46, not 10s).
-    // The honest segment sum is 15 (resolve) + 15 (join) + 15
-    // (reuse search) + 60 (enqueue) + 60 (fetch) + 10 (cleanup) +
-    // ~52 (leave) ≈ 227s; 240s sits above it.
+    // URGRAM (identity fix wave): the leave no longer runs inside
+    // this cap (FIX 1 — file scope, started when the result lands)
+    // and the cleanup is now split 15 + 15 (FIX 3). The honest
+    // in-chain segment sum is 15 (resolve) + 15 (join) + 15 (reuse
+    // search) + 60 (enqueue) + 60 (fetch) + 30 (cleanup) = 195s;
+    // 240s sits above it.
     |> timeout(240.0, queue: Queue.concurrentDefaultQueue(), alternate: .single(.failure(.post)))
 }
 
@@ -768,10 +771,14 @@ private func urgramDeleteIdentity(context: AccountContext) -> Signal<Bool, NoErr
     // URGRAM (build 43): same termination guarantee as publish.
     // URGRAM (build 46): the cap rises 60s → 120s — build 43's
     // arithmetic priced the leave at 10s, but the verified leave
-    // (builds 44/46) can take ~52s; the honest segment sum is
-    // 15 (resolve) + 15 (join) + 10 (search/delete) + ~52 (leave)
-    // ≈ 92s, and a progressing delete must not be false-failed
-    // below it.
+    // (builds 44/46) can take ~52s.
+    // URGRAM (identity fix wave): the leave no longer runs inside
+    // this cap at all (FIX 1 — it starts at file scope when the
+    // result lands), and the search/delete segment is now split
+    // 15 + 15 (FIX 3). The honest in-chain sum is 15 (resolve) +
+    // 15 (join) + 30 (search + delete) = 60s; the 120s cap stays
+    // above it as the same backstop, and a progressing delete must
+    // not be false-failed below it.
     |> timeout(120.0, queue: Queue.concurrentDefaultQueue(), alternate: .single(false))
 }
 
@@ -796,7 +803,9 @@ private func urgramDeleteIdentitySeeded(context: AccountContext) -> Signal<Bool,
             if !joined {
                 deleteBody = .single(false)
             } else {
-            let deleteSignal = urgramSearchValidRecords(context: context, registryPeerId: registryPeerId, ownerUserId: ownerUserId)
+            let deleteSearch = urgramSearchValidRecords(context: context, registryPeerId: registryPeerId, ownerUserId: ownerUserId)
+            |> timeout(15.0, queue: Queue.concurrentDefaultQueue(), alternate: .single([]))
+            let deleteSignal = deleteSearch
             |> mapToSignal { records -> Signal<Bool, NoError> in
                 if records.isEmpty {
                     return .single(false)
@@ -806,14 +815,19 @@ private func urgramDeleteIdentitySeeded(context: AccountContext) -> Signal<Bool,
                     UrgramIdentityCacheStore.shared.setEntry(UrgramIdentityCacheEntry(card: nil, bannerMessageId: nil, fetchedAt: Date().timeIntervalSince1970), for: ownerUserId)
                     return true
                 }
+                |> timeout(15.0, queue: Queue.concurrentDefaultQueue(), alternate: .single(false))
             }
-            // URGRAM (build 40): the search + delete segment gets the
-            // same bounded life as the publish cleanup (10s) — if it
-            // stalls, the flow reports false (nothing was confirmed
-            // deleted) and STILL leaves the registry group, instead of
-            // leaving the account visibly joined forever.
+            // URGRAM (build 40): the search + delete segment gets a
+            // bounded life — if it stalls, the flow reports false
+            // (nothing was confirmed deleted) and STILL leaves the
+            // registry group, instead of leaving the account visibly
+            // joined forever.
+            // URGRAM (identity fix wave): FIX 3 — the bounds are now
+            // SPLIT inside deleteSignal above (search 15s + delete
+            // 15s) instead of one shared 10s cap here: a slow search
+            // used to starve the delete, the records survived, and
+            // the identity silently stayed published.
             let boundedDeleteSignal = deleteSignal
-            |> timeout(10.0, queue: Queue.concurrentDefaultQueue(), alternate: .single(false))
             deleteBody = boundedDeleteSignal
             }
             return deleteBody
