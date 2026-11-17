@@ -288,6 +288,10 @@ public class ChatListControllerImpl: TelegramBaseController, ChatListController 
     
     private var storyProgressDisposable: Disposable?
     private var storySubscriptionsDisposable: Disposable?
+    // URGRAM (live toggles): re-runs the ordered story subscriptions
+    // recomputation when Urgram settings change, so the stories bar
+    // hides/shows without an app restart.
+    private var urgramStorySettingsDisposable: Disposable?
     private var preloadStorySubscriptionsDisposable: Disposable?
     private var preloadStoryResourceDisposables: [MediaId: Disposable] = [:]
     
@@ -869,6 +873,7 @@ public class ChatListControllerImpl: TelegramBaseController, ChatListController 
         self.actionDisposables.dispose()
         self.powerSavingMonitoringDisposable?.dispose()
         self.storySubscriptionsDisposable?.dispose()
+        self.urgramStorySettingsDisposable?.dispose()
         self.storyArchiveSubscriptionsDisposable?.dispose()
         self.preloadStorySubscriptionsDisposable?.dispose()
         self.storyProgressDisposable?.dispose()
@@ -979,6 +984,41 @@ public class ChatListControllerImpl: TelegramBaseController, ChatListController 
                 )))
             }
         }
+    }
+    
+    // URGRAM (live toggles): the ordered-subscriptions recomputation,
+    // extracted verbatim from the storySubscriptions handler so that a
+    // Urgram settings change can re-run it from the cached raw
+    // subscriptions. No-op until the first server subscriptions arrive.
+    private func updateOrderedStorySubscriptions() {
+        guard let rawStorySubscriptions = self.rawStorySubscriptions else {
+            return
+        }
+        // URGRAM (item 20): hide the stories bar (or disable
+        // stories entirely) by feeding the header an empty
+        // subscription list.
+        let urgramHideStories = UrgramSettingsStore.shared.current.hideStoriesBar || UrgramSettingsStore.shared.current.disableStories
+        var items: [EngineStorySubscriptions.Item] = []
+        if !urgramHideStories, self.shouldFixStorySubscriptionOrder {
+            for peerId in self.fixedStorySubscriptionOrder {
+                if let item = rawStorySubscriptions.items.first(where: { $0.peer.id == peerId }) {
+                    items.append(item)
+                }
+            }
+        }
+        if !urgramHideStories {
+            for item in rawStorySubscriptions.items {
+                if !items.contains(where: { $0.peer.id == item.peer.id }) {
+                    items.append(item)
+                }
+            }
+        }
+        self.orderedStorySubscriptions = EngineStorySubscriptions(
+            accountItem: urgramHideStories ? nil : rawStorySubscriptions.accountItem,
+            items: items,
+            hasMoreToken: rawStorySubscriptions.hasMoreToken
+        )
+        self.fixedStorySubscriptionOrder = items.map(\.peer.id)
     }
     
     private func updateThemeAndStrings() {
@@ -2267,31 +2307,7 @@ public class ChatListControllerImpl: TelegramBaseController, ChatListController 
                     }
                     
                     self.rawStorySubscriptions = rawStorySubscriptions
-                    // URGRAM (item 20): hide the stories bar (or disable
-                    // stories entirely) by feeding the header an empty
-                    // subscription list.
-                    let urgramHideStories = UrgramSettingsStore.shared.current.hideStoriesBar || UrgramSettingsStore.shared.current.disableStories
-                    var items: [EngineStorySubscriptions.Item] = []
-                    if !urgramHideStories, self.shouldFixStorySubscriptionOrder {
-                        for peerId in self.fixedStorySubscriptionOrder {
-                            if let item = rawStorySubscriptions.items.first(where: { $0.peer.id == peerId }) {
-                                items.append(item)
-                            }
-                        }
-                    }
-                    if !urgramHideStories {
-                        for item in rawStorySubscriptions.items {
-                            if !items.contains(where: { $0.peer.id == item.peer.id }) {
-                                items.append(item)
-                            }
-                        }
-                    }
-                    self.orderedStorySubscriptions = EngineStorySubscriptions(
-                        accountItem: urgramHideStories ? nil : rawStorySubscriptions.accountItem,
-                        items: items,
-                        hasMoreToken: rawStorySubscriptions.hasMoreToken
-                    )
-                    self.fixedStorySubscriptionOrder = items.map(\.peer.id)
+                    self.updateOrderedStorySubscriptions()
                     
                     let transition: ContainedViewLayoutTransition
                     if self.didAppear {
@@ -2316,6 +2332,33 @@ public class ChatListControllerImpl: TelegramBaseController, ChatListController 
                         }
                         self.maybeDisplayStoryTooltip()
                     })
+                })
+                // URGRAM (live toggles): the hide-stories gates are only
+                // evaluated when the server pushes new story
+                // subscriptions, so a toggle used to need a force-quit.
+                // Re-run the same recomputation from the cached raw
+                // subscriptions whenever a Urgram setting changes.
+                self.urgramStorySettingsDisposable = (UrgramSettingsStore.shared.settingsSignal
+                |> deliverOnMainQueue).startStrict(next: { [weak self] _ in
+                    guard let self, let rawStorySubscriptions = self.rawStorySubscriptions else {
+                        return
+                    }
+                    self.updateOrderedStorySubscriptions()
+                    
+                    let transition: ContainedViewLayoutTransition
+                    if self.didAppear {
+                        transition = .animated(duration: 0.4, curve: .spring)
+                    } else {
+                        transition = .immediate
+                    }
+                    
+                    self.chatListDisplayNode.temporaryContentOffsetChangeTransition = transition
+                    self.requestLayout(transition: transition)
+                    self.chatListDisplayNode.temporaryContentOffsetChangeTransition = nil
+                    
+                    if !shouldDisplayStoriesInChatListHeader(storySubscriptions: rawStorySubscriptions, isHidden: self.location == .chatList(groupId: .archive)) {
+                        self.chatListDisplayNode.scrollToTopIfStoriesAreExpanded()
+                    }
                 })
                 self.storyProgressDisposable = (self.context.engine.messages.allStoriesUploadProgress()
                 |> deliverOnMainQueue).startStrict(next: { [weak self] progress in
