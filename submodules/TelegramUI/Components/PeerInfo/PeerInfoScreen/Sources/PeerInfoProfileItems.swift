@@ -256,6 +256,12 @@ func infoItems(
             if let about = cachedData.about, !about.isEmpty {
                 hasAbout = true
             }
+            // URGRAM (build 46, F): the Urgram extended bio merges
+            // INTO the stock bio item below — one «النبذة» block, not
+            // two stacked blocks (the user's order). It also counts
+            // as a reason for the bio item to exist at all.
+            let urgramBio = data.urgramIdentity?.card.bio ?? ""
+            let hasUrgramBio = !urgramBio.isEmpty
             var hasNote = false
             if let note = cachedData.note, !note.text.isEmpty {
                 hasNote = true
@@ -281,7 +287,7 @@ func infoItems(
                 items[currentPeerInfoSection]!.append(PeerInfoScreenLabeledValueItem(id: ItemAbout, label: user.botInfo == nil ? presentationData.strings.Profile_About : presentationData.strings.Profile_BotInfo, text: user.botInfo != nil ? presentationData.strings.UserInfo_ScamBotWarning : presentationData.strings.UserInfo_ScamUserWarning, textColor: .primary, textBehavior: .multiLine(maxLines: 100, enabledEntities: user.botInfo != nil ? enabledPrivateBioEntities : []), action: nil, requestLayout: { animated in
                     interaction.requestLayout(animated)
                 }))
-            } else if hasAbout || hasNote || hasWebApp || hasAgentKeyButton {
+            } else if hasAbout || hasNote || hasWebApp || hasAgentKeyButton || hasUrgramBio {
                 var actionButton: PeerInfoScreenLabeledValueItem.Button?
                 if hasAgentKeyButton {
                     actionButton = PeerInfoScreenLabeledValueItem.Button(title: presentationData.strings.Agent_AddKey, action: {
@@ -320,12 +326,21 @@ func infoItems(
                     })
                 }
                 
-                if hasAbout || hasWebApp || hasAgentKeyButton {
+                if hasAbout || hasWebApp || hasAgentKeyButton || hasUrgramBio {
                     var label: String = ""
-                    if let about = cachedData.about, !about.isEmpty {
+                    if hasAbout || hasUrgramBio {
                         label = user.botInfo == nil ? presentationData.strings.Profile_About : presentationData.strings.Profile_BotInfo
                     }
-                    items[currentPeerInfoSection]!.append(PeerInfoScreenLabeledValueItem(id: ItemAbout, label: label, text: cachedData.about ?? "", textColor: .primary, textBehavior: .multiLine(maxLines: 100, enabledEntities: user.isPremium ? enabledPublicBioEntities : enabledPrivateBioEntities), action: isMyProfile ? { node, _ in
+                    // URGRAM (build 46, F): ONE merged bio — the stock
+                    // bio followed by the Urgram long bio inside this
+                    // single labeled item, rendered with the item's
+                    // existing multiLine behaviour (including the
+                    // «المزيد» expansion for long text). Urgram-only
+                    // shows just the long bio under the same «النبذة»
+                    // label; stock-only is byte-identical to before.
+                    let stockAbout = cachedData.about ?? ""
+                    let mergedBioText = stockAbout.isEmpty ? urgramBio : (urgramBio.isEmpty ? stockAbout : stockAbout + "\n\n" + urgramBio)
+                    items[currentPeerInfoSection]!.append(PeerInfoScreenLabeledValueItem(id: ItemAbout, label: label, text: mergedBioText, textColor: .primary, textBehavior: .multiLine(maxLines: 100, enabledEntities: user.isPremium ? enabledPublicBioEntities : enabledPrivateBioEntities), action: isMyProfile ? { node, _ in
                         bioContextAction(node, nil, nil)
                     } : nil, linkItemAction: bioLinkAction, button: actionButton, contextAction: bioContextAction, requestLayout: { animated in
                         interaction.requestLayout(animated)
@@ -1006,22 +1021,17 @@ func infoItems(
         }
     }
 
-    // URGRAM (identity registry): the extended ID card — long bio plus
-    // social link rows — under the standard info. The record was resolved
-    // in the background by PeerInfoScreenUrgramIdentity and arrives via
+    // URGRAM (identity registry): the extended ID card's social link
+    // rows, under the standard info. The record was resolved in the
+    // background by PeerInfoScreenUrgramIdentity and arrives via
     // data.urgramIdentity; no record means no items at all.
+    // URGRAM (build 46, F): the card's long bio is NOT appended here
+    // anymore — it merges into the stock «النبذة» item in the
+    // CachedUserData block above (one bio block, the user's order);
+    // the separate «نبذة أورغرام» item from builds 38–45 is gone.
+    // Only the link rows remain here, unchanged.
     if let peer = data.peer, case let .user(user) = peer, let identity = data.urgramIdentity {
         let isArabic = presentationData.strings.primaryComponent.languageCode.hasPrefix("ar")
-        if !identity.card.bio.isEmpty {
-            // URGRAM (build 38): the extended bio renders as a labeled
-            // value item INSIDE the info card, directly in line with the
-            // stock bio — build 37 used a comment item, which rendered
-            // detached below the card as full-width gray text and looked
-            // broken («منفصل عن رئيسي و مخربط», on-device 2026-11-15).
-            items[.peerInfo]!.append(PeerInfoScreenLabeledValueItem(id: "urgram-identity-bio-\(user.id.toInt64())", label: isArabic ? "نبذة أورغرام" : "Urgram Bio", text: identity.card.bio, textColor: .primary, textBehavior: .multiLine(maxLines: 100, enabledEntities: []), action: nil, requestLayout: { animated in
-                interaction.requestLayout(animated)
-            }))
-        }
         for (index, link) in identity.card.links.enumerated() {
             let url = UrgramIdentityRegistry.linkURL(link)
             items[.peerInfo]!.append(PeerInfoScreenDisclosureItem(id: "urgram-identity-link-\(user.id.toInt64())-\(index)", label: .text(link.value), text: UrgramIdentityRegistry.linkTitle(link.type, isArabic: isArabic), hasArrow: url != nil, action: {
