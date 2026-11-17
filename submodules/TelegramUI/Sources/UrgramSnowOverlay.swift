@@ -261,6 +261,11 @@ final class UrgramSnowView: UIView {
     // URGRAM (build 45): live touch points fed by the passive
     // observer, keyed by touch identity.
     private var activeTouches: [ObjectIdentifier: (point: CGPoint, velocity: CGPoint, updatedAt: CGFloat)] = [:]
+    // URGRAM (build 46, G): flat snapshot of the active touches,
+    // rebuilt by the observer callback whenever the set changes
+    // (touch events are rare), so the per-frame simulation loop
+    // never iterates the dictionary.
+    private var touchSnapshot: [(point: CGPoint, velocity: CGPoint)] = []
     private var touchObserver: UrgramSnowTouchObserver?
 
     private var intensity: Int = 0
@@ -349,6 +354,7 @@ final class UrgramSnowView: UIView {
             } else {
                 self.activeTouches[id] = (point, velocity, self.elapsed)
             }
+            self.touchSnapshot = self.activeTouches.values.map { (point: $0.point, velocity: $0.velocity) }
         }
         superview.addGestureRecognizer(observer)
         self.touchObserver = observer
@@ -519,6 +525,21 @@ final class UrgramSnowView: UIView {
             return
         }
         let link = CADisplayLink(target: self, selector: #selector(self.step(displayLink:)))
+        // URGRAM (build 46, G): ProMotion. The app already opts in —
+        // CADisableMinimumFrameDurationOnPhone is <true/> in the
+        // Info.plist fragment (Telegram/BUILD) and the Display
+        // framework's list links already request up to 120Hz — but
+        // this private link never asked for a rate, so the snow
+        // stepped at the link's default cadence. Request the
+        // device's maximum; the step's dt already comes from the
+        // link's real timestamps, so a 120Hz cadence needs no other
+        // change (no fixed-step judder).
+        if #available(iOS 15.0, *) {
+            let maxRate = Float(UIScreen.main.maximumFramesPerSecond)
+            if maxRate > 60.0 {
+                link.preferredFrameRateRange = CAFrameRateRange(minimum: 30.0, maximum: maxRate, preferred: maxRate)
+            }
+        }
         link.add(to: .main, forMode: .common)
         link.isPaused = self.isSimulationPaused
         self.displayLink = link
@@ -575,7 +596,9 @@ final class UrgramSnowView: UIView {
 
         let wind = self.windAt(time: self.elapsed)
         let tiltBias = self.smoothedGravityX * 60.0
-        let touches = self.activeTouches.values
+        // URGRAM (build 46, G): the touch snapshot maintained by the
+        // observer callback — no per-frame dictionary access.
+        let touches = self.touchSnapshot
         // Touch impulse decay: ~0.22s half-life.
         let velocityDecay = CGFloat(pow(0.5, Double(dt) / 0.22))
 
