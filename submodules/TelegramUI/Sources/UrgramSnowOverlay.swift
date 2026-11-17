@@ -1,6 +1,7 @@
 import Foundation
 import UIKit
 import CoreMotion
+import AsyncDisplayKit
 import TelegramUIPreferences
 
 // URGRAM (ambience — snow): falling snow over the whole app window. The
@@ -45,14 +46,21 @@ import TelegramUIPreferences
 // - Build 45 (the user's correction of build 44 on device): the
 //   navigation-bar shelf is GONE — he never wanted snow piling at
 //   the top («ما اريد» up there); by «شريط تنقل» he meant the BOTTOM
-//   bars. The pile now rests ON TOP of them: its base Y is the top
-//   edge of the chat input bar inside a chat/channel, else the top
-//   edge of the tab bar, derived at runtime by walking the window's
-//   view hierarchy for bottom-anchored chrome (wide, 30–160pt tall,
-//   bottom edge at the window's bottom) and taking the topmost such
-//   edge — refreshed on layout and every 0.25s of simulation. If no
-//   bar is found, the pile falls back to the raw screen bottom,
-//   exactly the pre-45 behaviour.
+//   bars. The pile rests ON TOP of them: its base Y is the top edge
+//   of the chat input bar inside a chat/channel, else the top edge
+//   of the tab bar.
+// - Build 46: the shelf is found by IDENTITY, not geometry. Build
+//   45's heuristic accepted ANY wide view in the window's lower
+//   half, and on device a settings-page content card matched — the
+//   pile formed MID-SCREEN, above the Studio preview (the user's
+//   build-49 verdict). Now only the app's real bars qualify: the
+//   tab bar (TabBarComponent.View, matched by reflected class name)
+//   and the chat input bar (the view whose AsyncDisplayKit node is
+//   a ChatTextInputPanelNode / ChatInputPanelNode, matched by the
+//   node's reflected class name). Found bars are cached weakly and
+//   re-validated cheaply per refresh; if NO real bar is on screen
+//   (a pushed settings page, a profile), the pile anchors at the
+//   raw screen bottom — never on a content view.
 // - Build 45: the snow REACTS TO TOUCH. A passive gesture recognizer
 //   on the container view (cancelsTouchesInView = false, no delays,
 //   simultaneous recognition allowed) feeds touch points into the
@@ -346,21 +354,63 @@ final class UrgramSnowView: UIView {
         self.touchObserver = observer
     }
 
-    // URGRAM (build 45): derive the bottom shelf Y — walk the window
-    // hierarchy for bottom-anchored chrome: views at least half the
-    // window wide, 30–160pt tall, in the window's lower half with
-    // their bottom edge at (or within 170pt of) the window's bottom.
-    // The tab bar and the chat input bar both match; the TOPMOST such
-    // top edge wins (inside a chat that is the input bar). Anything
-    // else that matches (a bottom panel) is a ledge snow can plausibly
-    // rest on too. No match → the raw screen bottom.
+    // URGRAM (build 46): the bottom shelf is found by IDENTITY, not
+    // geometry (see the header note). The two real bars:
+    // - tab bar: TabBarComponent.View — the component view hosted by
+    //   TabBarControllerNode (`self.tabBarView.view as?
+    //   TabBarComponent.View`, TabBarContollerNode.swift). Its
+    //   reflected class name is
+    //   "TabBarComponent.TabBarComponent.View" (module + nesting).
+    // - chat input bar: the view whose AsyncDisplayKit node is a
+    //   ChatTextInputPanelNode (the concrete message input panel) or
+    //   its base class ChatInputPanelNode — matched on the NODE's
+    //   reflected class name, because the node's view is a generic
+    //   _ASDisplayView whose own class name identifies nothing.
+    // TelegramUI's BUILD does not depend on the TabBarComponent
+    // module, so both matches are by name, not by type.
+    private weak var cachedTabBarView: UIView?
+    private weak var cachedInputPanelView: UIView?
+    private var shelfWalkCooldownUntil: CFTimeInterval = 0.0
+
+    // Validity guard for an already-identified bar (identity decided
+    // the match; this only rejects a bar that has left the window,
+    // been hidden, or collapsed): in this window, visible, sanely
+    // sized, bottom edge at the window's bottom band.
+    private func urgramShelfY(forBar view: UIView) -> CGFloat? {
+        guard view.window === self.window, !view.isHidden, view.alpha >= 0.05 else {
+            return nil
+        }
+        let rect = view.convert(view.bounds, to: self)
+        guard rect.width >= self.bounds.width * 0.5, rect.height >= 30.0, rect.height <= 160.0, rect.maxY <= self.bounds.height + 2.0, rect.maxY >= self.bounds.height - 220.0 else {
+            return nil
+        }
+        return rect.minY
+    }
+
     private func deriveBottomShelfY() -> CGFloat {
         let fallback = self.bounds.height
         guard let window = self.window, self.bounds.width > 1.0, self.bounds.height > 1.0 else {
             return fallback
         }
-        var best: CGFloat? = nil
-        let minWidth = self.bounds.width * 0.5
+        // Steady state: re-validate the cached bars in O(1). The
+        // input bar wins when present (inside a chat it is the bar
+        // the user's eye is on; the tab bar is hidden there anyway).
+        if let inputPanel = self.cachedInputPanelView, let y = self.urgramShelfY(forBar: inputPanel) {
+            return y
+        }
+        if let tabBar = self.cachedTabBarView, let y = self.urgramShelfY(forBar: tabBar) {
+            return y
+        }
+        // No valid cached bar: walk the window hierarchy ONCE to
+        // (re)discover the real bars by class identity. A fruitless
+        // walk (a bar-less page) is not retried for a second, so
+        // sitting on such a page costs no repeated full walks.
+        let now = CACurrentMediaTime()
+        guard now >= self.shelfWalkCooldownUntil else {
+            return fallback
+        }
+        var foundTabBar: UIView?
+        var foundInputPanel: UIView?
         func walk(_ view: UIView) {
             if view === self {
                 return
@@ -368,18 +418,33 @@ final class UrgramSnowView: UIView {
             if view.isHidden || view.alpha < 0.05 {
                 return
             }
-            let rect = view.convert(view.bounds, to: self)
-            if rect.width >= minWidth, rect.height >= 30.0, rect.height <= 160.0, rect.minY > self.bounds.height * 0.5, rect.maxY >= self.bounds.height - 170.0, rect.maxY <= self.bounds.height + 2.0 {
-                if best == nil || rect.minY < best! {
-                    best = rect.minY
+            if foundTabBar == nil, String(reflecting: type(of: view)).hasSuffix("TabBarComponent.View") {
+                foundTabBar = view
+            }
+            if foundInputPanel == nil, let node = view.asyncdisplaykit_node {
+                let nodeName = String(reflecting: type(of: node))
+                if nodeName.hasSuffix("ChatTextInputPanelNode") || nodeName.hasSuffix("ChatInputPanelNode") {
+                    foundInputPanel = view
                 }
+            }
+            if foundTabBar != nil && foundInputPanel != nil {
+                return
             }
             for subview in view.subviews {
                 walk(subview)
             }
         }
         walk(window)
-        return best ?? fallback
+        self.cachedTabBarView = foundTabBar
+        self.cachedInputPanelView = foundInputPanel
+        if let inputPanel = foundInputPanel, let y = self.urgramShelfY(forBar: inputPanel) {
+            return y
+        }
+        if let tabBar = foundTabBar, let y = self.urgramShelfY(forBar: tabBar) {
+            return y
+        }
+        self.shelfWalkCooldownUntil = now + 1.0
+        return fallback
     }
 
     private func refreshBottomShelf() {
@@ -500,9 +565,10 @@ final class UrgramSnowView: UIView {
         }
 
         // URGRAM (build 45): keep the bottom shelf glued to the real
-        // bars — re-derived a few times a second (cheap hierarchy
-        // walk) so entering/leaving a chat moves the pile from the
-        // tab bar to the input bar and back.
+        // bars — re-derived a few times a second so entering/leaving
+        // a chat moves the pile from the tab bar to the input bar
+        // and back. (Build 46: the re-derivation is a cached-bar
+        // re-validation in the steady state — see deriveBottomShelfY.)
         if self.lastShelfRefresh < 0.0 || self.elapsed - self.lastShelfRefresh >= 0.25 {
             self.refreshBottomShelf()
         }
