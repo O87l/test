@@ -127,15 +127,30 @@ private func urgramScheduleRegistryReRemoval(context: AccountContext, registryPe
     }).start())
 }
 
-private func urgramLeaveRegistryCycle(context: AccountContext, registryPeerId: PeerId, cyclesLeft: Int) -> Signal<Void, NoError> {
+// URGRAM (identity fix wave): FIX 4 — a SECOND delayed re-removal
+// (+90s), scheduled only when the verified leave cycles ended
+// WITHOUT a verified leave. Its own file-scope disposable, so it
+// never displaces the +20s re-removal above.
+private let urgramRegistrySecondReRemovalDisposable = MetaDisposable()
+
+private func urgramScheduleRegistrySecondReRemoval(context: AccountContext, registryPeerId: PeerId) {
+    urgramRegistrySecondReRemovalDisposable.set((Signal<Void, NoError>.single(Void())
+    |> delay(90.0, queue: Queue.concurrentDefaultQueue())
+    |> mapToSignal { _ -> Signal<Void, NoError> in
+        return context.engine.peers.removePeerChat(peerId: registryPeerId, reportChatSpam: false)
+        |> timeout(10.0, queue: Queue.concurrentDefaultQueue(), alternate: .single(Void()))
+    }).start())
+}
+
+private func urgramLeaveRegistryCycle(context: AccountContext, registryPeerId: PeerId, cyclesLeft: Int) -> Signal<Bool, NoError> {
     return context.engine.peers.removePeerChat(peerId: registryPeerId, reportChatSpam: false)
     |> timeout(10.0, queue: Queue.concurrentDefaultQueue(), alternate: .single(Void()))
     |> mapToSignal { _ -> Signal<Bool, NoError> in
         return urgramWaitForRegistryLeave(context: context, registryPeerId: registryPeerId, attemptsLeft: 5)
     }
-    |> mapToSignal { left -> Signal<Void, NoError> in
+    |> mapToSignal { left -> Signal<Bool, NoError> in
         if left || cyclesLeft <= 1 {
-            return .single(Void())
+            return .single(left)
         }
         return urgramLeaveRegistryCycle(context: context, registryPeerId: registryPeerId, cyclesLeft: cyclesLeft - 1)
     }
@@ -182,9 +197,19 @@ private func urgramLeaveRegistry(context: AccountContext, registryPeerId: PeerId
     // READS (urgramSearchValidRecordsForRead below) reuse the
     // verified cycles with scheduleDelayedReRemoval: false.
     return urgramLeaveRegistryCycle(context: context, registryPeerId: registryPeerId, cyclesLeft: 3)
-    |> map { _ -> Void in
+    |> map { left -> Void in
         if scheduleDelayedReRemoval {
             urgramScheduleRegistryReRemoval(context: context, registryPeerId: registryPeerId)
+            // URGRAM (identity fix wave): FIX 4 — the cycles ended
+            // WITHOUT a verified leave (the stored participation
+            // status never flipped to .left): schedule the second,
+            // later standalone re-removal (+90s) behind the +20s
+            // one, so a leave the server was slow to land still
+            // gets a final retry after the race window has fully
+            // closed.
+            if !left {
+                urgramScheduleRegistrySecondReRemoval(context: context, registryPeerId: registryPeerId)
+            }
         }
         return Void()
     }
