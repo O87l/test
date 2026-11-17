@@ -2580,12 +2580,19 @@ final class PeerInfoScreenNode: ViewControllerTracingNode, PeerInfoScreenNodePro
             reactionSourceMessage = .single(nil)
         }
 
+        // URGRAM (live toggles): the Urgram settings signal is a pipeline
+        // input so an open profile rebuilds its header and items when a
+        // Urgram setting changes — the hide-phone gates in the header
+        // node and the item builders read the store at build time, so a
+        // re-run of updateData applies them without a force-quit. The
+        // emitted settings value itself is not used here.
         self.dataDisposable = combineLatest(
             queue: Queue.mainQueue(),
             screenData,
             self.forceIsContactPromise.get(),
-            reactionSourceMessage
-        ).startStrict(next: { [weak self] data, forceIsContact, reactionSourceMessage in
+            reactionSourceMessage,
+            UrgramSettingsStore.shared.settingsSignal
+        ).startStrict(next: { [weak self] data, forceIsContact, reactionSourceMessage, _ in
             guard let strongSelf = self else {
                 return
             }
