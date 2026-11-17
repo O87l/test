@@ -373,7 +373,7 @@ private func urgramIdentityPresentationSignalSeeded(context: AccountContext, own
             return fallback
         }
         return context.engine.messages.searchMessages(location: .peer(peerId: registryPeerId, fromId: nil, tags: nil, reactions: nil, threadId: nil, minDate: nil, maxDate: nil), query: "\(ownerUserId)", state: nil, limit: 100)
-        |> map { searchResult, _ -> UrgramIdentityPresentation? in
+        |> mapToSignal { searchResult, _ -> Signal<UrgramIdentityPresentation?, NoError> in
             let candidates = searchResult.messages.filter { message in
                 guard let author = message.author, author.id.namespace == Namespaces.Peer.CloudUser else {
                     return false
@@ -429,16 +429,27 @@ private func urgramIdentityPresentationSignalSeeded(context: AccountContext, own
                 if !keepCachedEntry {
                     UrgramIdentityCacheStore.shared.setEntry(UrgramIdentityCacheEntry(card: card, bannerMessageId: bannerMessage?.id.id, fetchedAt: Date().timeIntervalSince1970), for: ownerUserId)
                 }
-                return urgramPresentation(card: card, message: bannerMessage ?? cardMessage, context: context, forceBannerRetry: true)
+                return .single(urgramPresentation(card: card, message: bannerMessage ?? cardMessage, context: context, forceBannerRetry: true))
             }
-            // URGRAM (build 39): same guard for the negative write — a
-            // lagging search that finds nothing must not erase a fresh
-            // cached card.
-            if let existing = cachedEntry, existing.isFresh(now: now), existing.card != nil {
-                return nil
+            // URGRAM (build 47, C): the build-39 guard below suppressed
+            // only the negative CACHE WRITE — this branch still RETURNED
+            // nil, and the composed signal (fallback |> then(network))
+            // applies every emission to the screen, so an empty search
+            // ERASED the cached card the fallback leg had just put on
+            // screen: the merged bio (and the links) vanished from the
+            // profile. It stayed hidden while the account remained a
+            // registry member (builds ≤49 — the flaky leave meant the
+            // search succeeded and this branch never ran); build 46's
+            // verified leave made the account a true non-member, the
+            // search came back empty, and the bio disappeared in
+            // build 50. Now: when ANY cached card exists (fresh or
+            // stale), an empty search emits NOTHING — the presentation
+            // already on screen stands — and the cache is untouched.
+            if cachedEntry?.card != nil {
+                return .never()
             }
             UrgramIdentityCacheStore.shared.setEntry(UrgramIdentityCacheEntry(card: nil, bannerMessageId: nil, fetchedAt: Date().timeIntervalSince1970), for: ownerUserId)
-            return nil
+            return .single(nil)
         }
     }
 
