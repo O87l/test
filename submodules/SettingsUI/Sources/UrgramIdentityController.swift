@@ -111,49 +111,74 @@ private func urgramWaitForRegistryLeave(context: AccountContext, registryPeerId:
     }
 }
 
-private func urgramLeaveRegistry(context: AccountContext, registryPeerId: PeerId) -> Signal<Void, NoError> {
-    // URGRAM (build 44): VERIFY the leave, don't just fire it. The old
-    // chain called removePeerChat once and moved on — but that call is
-    // a local postbox transaction: it removes the dialog locally and
-    // QUEUES channels.leaveChannel for the managed operation, whose
-    // request errors are swallowed (catch → nil in
-    // ManagedCloudChatRemoveMessagesOperations). When the queued leave
-    // failed or raced a dialogs resync, the account stayed a member
-    // and the group kept reappearing in the publisher's chat list
-    // (the user's build-43 verdict — he is the group's creator).
-    // Now: remove + poll the stored participationStatus until it
-    // flips to .left; retry the remove once if it doesn't; and if the
-    // account is STILL a member (server refuses the leave, e.g. a
-    // creator leave), run removePeerChat one final time for its local
-    // effect alone — the dialog leaves the chat list and stays out
-    // until a new message lands in the group — while the published
-    // posts stay intact server-side either way. Total added budget
-    // ≈ 25s worst case, inside both chains' whole-operation timeouts
-    // (publish 150s, delete 60s).
-    let remove = context.engine.peers.removePeerChat(peerId: registryPeerId, reportChatSpam: false)
+// URGRAM (build 46): delayed registry re-removal, held at file
+// scope (process lifetime, like the operation keepers below) so it
+// outlives the settings page and the chain that scheduled it.
+private let urgramRegistryReRemovalDisposable = MetaDisposable()
+
+private func urgramScheduleRegistryReRemoval(context: AccountContext, registryPeerId: PeerId) {
+    urgramRegistryReRemovalDisposable.set((Signal<Void, NoError>.single(Void())
+    |> delay(20.0, queue: Queue.concurrentDefaultQueue())
+    |> mapToSignal { _ -> Signal<Void, NoError> in
+        return context.engine.peers.removePeerChat(peerId: registryPeerId, reportChatSpam: false)
+        |> timeout(10.0, queue: Queue.concurrentDefaultQueue(), alternate: .single(Void()))
+    }).start())
+}
+
+private func urgramLeaveRegistryCycle(context: AccountContext, registryPeerId: PeerId, cyclesLeft: Int) -> Signal<Void, NoError> {
+    return context.engine.peers.removePeerChat(peerId: registryPeerId, reportChatSpam: false)
     |> timeout(10.0, queue: Queue.concurrentDefaultQueue(), alternate: .single(Void()))
-    return remove
     |> mapToSignal { _ -> Signal<Bool, NoError> in
         return urgramWaitForRegistryLeave(context: context, registryPeerId: registryPeerId, attemptsLeft: 5)
     }
     |> mapToSignal { left -> Signal<Void, NoError> in
-        if left {
+        if left || cyclesLeft <= 1 {
             return .single(Void())
         }
-        return context.engine.peers.removePeerChat(peerId: registryPeerId, reportChatSpam: false)
-        |> timeout(10.0, queue: Queue.concurrentDefaultQueue(), alternate: .single(Void()))
-        |> mapToSignal { _ -> Signal<Bool, NoError> in
-            return urgramWaitForRegistryLeave(context: context, registryPeerId: registryPeerId, attemptsLeft: 3)
-        }
-        |> mapToSignal { leftAfterRetry -> Signal<Void, NoError> in
-            if leftAfterRetry {
-                return .single(Void())
-            }
-            // Still a member: re-assert the local dialog removal so
-            // the group is not in the chat list when the chain ends.
-            return context.engine.peers.removePeerChat(peerId: registryPeerId, reportChatSpam: false)
-            |> timeout(10.0, queue: Queue.concurrentDefaultQueue(), alternate: .single(Void()))
-        }
+        return urgramLeaveRegistryCycle(context: context, registryPeerId: registryPeerId, cyclesLeft: cyclesLeft - 1)
+    }
+}
+
+private func urgramLeaveRegistry(context: AccountContext, registryPeerId: PeerId) -> Signal<Void, NoError> {
+    // URGRAM (build 46): why the group kept coming back, and what
+    // actually fixes it. The stock UI's own "Delete and Leave" uses
+    // the SAME engine call we use — removePeerChat (ChatListUI's
+    // committed undo action in deleteChats; the peer-info
+    // deletePeerChat for non-owners) — with ONE difference: it
+    // passes deleteGloballyIfPossible: true, which for a channel
+    // switches the managed operation from channels.leaveChannel to
+    // channels.deleteChannel (ManagedCloudChatRemoveMessagesOperations'
+    // removeChat). That flag is FORBIDDEN here: it would delete the
+    // registry group for everyone and destroy every record in it.
+    // The strongest SAFE operation is exactly a normal member's
+    // leave — this call with the flag off — so the call was never
+    // the problem; its RELIABILITY was. removePeerChat only QUEUES
+    // the leave in a managed operation whose request errors are
+    // swallowed whole (catch → .single(nil)) and whose operation-log
+    // entry is consumed either way; when the request failed or the
+    // operation was lost, the account stayed a member server-side
+    // and the next dialogs sync (getDialogs returns joined groups)
+    // re-included the dialog the local removal had hidden. (The
+    // publisher being the group's CREATOR changes nothing in this
+    // path: _internal_removePeerChat has no creator check for
+    // channels — the creator check lives only in the UI's delete
+    // confirmation.)
+    // Build 44 verified the leave with one retry and it still came
+    // back on device. Now: up to THREE full remove + verify cycles
+    // (the stored participationStatus flipping to .left is the
+    // ground truth the leave response updates), and — new — a
+    // DELAYED standalone re-removal ~20s after the chain ends,
+    // catching any late join-update or dialogs sync that re-includes
+    // the group inside the race window; by then the server leave
+    // has landed, and getDialogs does not return groups the account
+    // is not a member of. The group's posts are never touched.
+    // Worst case ≈ 3 × (10s remove bound + ~7.5s of polls) ≈ 52s,
+    // inside both chains' whole-operation bounds (publish 240s,
+    // delete 120s — build 46).
+    return urgramLeaveRegistryCycle(context: context, registryPeerId: registryPeerId, cyclesLeft: 3)
+    |> map { _ -> Void in
+        urgramScheduleRegistryReRemoval(context: context, registryPeerId: registryPeerId)
+        return Void()
     }
 }
 
