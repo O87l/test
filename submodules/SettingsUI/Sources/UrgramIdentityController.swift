@@ -18,11 +18,13 @@ import PhotoResources
 // The editor («هويتي في أورغرام») writes the user's card draft (long bio +
 // social links) into UrgramSettings; the banner image is held in memory
 // until publishing. Publishing is fully background and invisible: resolve
-// the registry supergroup (@majqkq), join it, post ONE record (photo
-// message with the URG1 caption, kept-banner by reference, or text-only),
-// confirm the record is findable via the same search readers use, then
-// leave (posts persist after leaving). Deleting joins, deletes every
-// valid own record for everyone, and leaves.
+// the registry supergroup (@majqkq), join it, post the record — since
+// build 47, TWO messages when a banner is included (the photo with only
+// the URG1 header line as caption + the card as a separate text message;
+// a single text message when there is no banner) — verify the post, clean
+// up older own records, then leave (posts persist after leaving).
+// Deleting joins, deletes every valid own record for everyone, and
+// leaves.
 //
 // Funnels used (all engine-level, all used elsewhere in the app):
 // - resolve: TelegramEnginePeers.resolvePeerByName (TelegramEnginePeers.swift)
@@ -191,6 +193,13 @@ private func urgramLeaveRegistry(context: AccountContext, registryPeerId: PeerId
 /// All valid records in the registry authored by `ownerUserId` (author ==
 /// owner and the URG1 marker + JSON parse — the anti-forgery filter),
 /// newest first.
+/// URGRAM (build 47): "valid" now means isOwnRecord — a parseable card
+/// record OR a header-only banner photo record (the split format).
+/// The reuse search must find split photo records to keep them, and
+/// cleanup / delete must find them to remove them (a Delete Banner
+/// that left the split photo record behind would keep the banner
+/// alive forever — readers take it from the newest photo-bearing own
+/// record).
 private func urgramSearchValidRecords(context: AccountContext, registryPeerId: PeerId, ownerUserId: Int64) -> Signal<[Message], NoError> {
     return context.engine.messages.searchMessages(location: .peer(peerId: registryPeerId, fromId: nil, tags: nil, reactions: nil, threadId: nil, minDate: nil, maxDate: nil), query: "\(ownerUserId)", state: nil, limit: 100)
     |> map { searchResult, _ -> [Message] in
@@ -198,7 +207,7 @@ private func urgramSearchValidRecords(context: AccountContext, registryPeerId: P
             guard let author = message.author, author.id.namespace == Namespaces.Peer.CloudUser else {
                 return false
             }
-            return UrgramIdentityRegistry.parseRecord(text: message.text, authorUserId: author.id.id._internalGetInt64Value(), ownerUserId: ownerUserId) != nil
+            return UrgramIdentityRegistry.isOwnRecord(text: message.text, authorUserId: author.id.id._internalGetInt64Value(), ownerUserId: ownerUserId)
         }
         return messages.sorted(by: { lhs, rhs in
             if lhs.timestamp != rhs.timestamp {
@@ -268,7 +277,10 @@ private enum UrgramPublishResult {
     // and builds 39–42 wrote it into the identity cache, where the
     // profile read reconstructs it as a CLOUD id — a poisoned entry
     // that hid the banner for the cache's whole 24h life.
-    case success(postedHasPhoto: Bool, postedId: MessageId)
+    // URGRAM (build 47): the second value is now postedIds — ALL the
+    // just-posted messages' ids (the split publish posts two), so
+    // the cleanup excludes every one of them, not just one.
+    case success(postedHasPhoto: Bool, postedIds: [MessageId])
     case failure(UrgramPublishFailure)
 }
 
@@ -391,7 +403,18 @@ private func urgramPublishIdentitySeeded(context: AccountContext, card: UrgramId
             }
             let publishSignal: Signal<UrgramPublishResult, NoError> = existingBannerSignal
             |> mapToSignal { existingBanner -> Signal<UrgramPublishResult, NoError> in
-                let message: EnqueueMessage
+                // URGRAM (build 47): the SPLIT record. A publish with
+                // a banner posts TWO messages: the photo with ONLY
+                // the URG1 header line as its caption (permanently
+                // safe from the 1024-char photo-caption limit that
+                // silently ate the banner in the old single-post
+                // format — build 50's newest record landed
+                // text-only), then the card record as a separate
+                // text message (4096-char limit). No banner → the
+                // single text record, as before. The card message is
+                // always the batch's LAST message.
+                let markerText = UrgramIdentityRegistry.marker(for: ownerUserId)
+                let batch: [EnqueueMessage]
                 if let newBanner = newBanner {
                     let randomId = Int64.random(in: Int64.min ... Int64.max)
                     let tempFile = EngineTempBox.shared.tempFile(fileName: "urgram-banner-\(randomId).jpg")
@@ -401,14 +424,22 @@ private func urgramPublishIdentitySeeded(context: AccountContext, card: UrgramId
                     let resource = LocalFileReferenceMediaResource(localFilePath: tempFile.path, randomId: randomId)
                     let representation = TelegramMediaImageRepresentation(dimensions: newBanner.dimensions, resource: resource, progressiveSizes: [], immediateThumbnailData: nil, hasVideo: false, isPersonal: false)
                     let image = TelegramMediaImage(imageId: MediaId(namespace: Namespaces.Media.LocalImage, id: randomId), representations: [representation], immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])
-                    message = .message(text: recordText, attributes: [], inlineStickers: [:], mediaReference: .standalone(media: image), threadId: nil, replyToMessageId: nil, replyToStoryId: nil, localGroupingKey: nil, correlationId: nil, bubbleUpEmojiOrStickersets: [])
+                    batch = [
+                        .message(text: markerText, attributes: [], inlineStickers: [:], mediaReference: .standalone(media: image), threadId: nil, replyToMessageId: nil, replyToStoryId: nil, localGroupingKey: nil, correlationId: nil, bubbleUpEmojiOrStickersets: []),
+                        .message(text: recordText, attributes: [], inlineStickers: [:], mediaReference: nil, threadId: nil, replyToMessageId: nil, replyToStoryId: nil, localGroupingKey: nil, correlationId: nil, bubbleUpEmojiOrStickersets: [])
+                    ]
                 } else if let existingBanner = existingBanner {
-                    message = .message(text: recordText, attributes: [], inlineStickers: [:], mediaReference: .message(message: MessageReference(existingBanner.0), media: existingBanner.1), threadId: nil, replyToMessageId: nil, replyToStoryId: nil, localGroupingKey: nil, correlationId: nil, bubbleUpEmojiOrStickersets: [])
+                    batch = [
+                        .message(text: markerText, attributes: [], inlineStickers: [:], mediaReference: .message(message: MessageReference(existingBanner.0), media: existingBanner.1), threadId: nil, replyToMessageId: nil, replyToStoryId: nil, localGroupingKey: nil, correlationId: nil, bubbleUpEmojiOrStickersets: []),
+                        .message(text: recordText, attributes: [], inlineStickers: [:], mediaReference: nil, threadId: nil, replyToMessageId: nil, replyToStoryId: nil, localGroupingKey: nil, correlationId: nil, bubbleUpEmojiOrStickersets: [])
+                    ]
                 } else {
-                    message = .message(text: recordText, attributes: [], inlineStickers: [:], mediaReference: nil, threadId: nil, replyToMessageId: nil, replyToStoryId: nil, localGroupingKey: nil, correlationId: nil, bubbleUpEmojiOrStickersets: [])
+                    batch = [
+                        .message(text: recordText, attributes: [], inlineStickers: [:], mediaReference: nil, threadId: nil, replyToMessageId: nil, replyToStoryId: nil, localGroupingKey: nil, correlationId: nil, bubbleUpEmojiOrStickersets: [])
+                    ]
                 }
                 let expectsBanner = newBanner != nil || existingBanner != nil
-                return enqueueMessages(account: context.account, peerId: registryPeerId, messages: [message])
+                return enqueueMessages(account: context.account, peerId: registryPeerId, messages: batch)
                 |> take(1)
                 // URGRAM (build 46): bounded — this was the one
                 // segment of the publish chain with NO deadline.
@@ -422,9 +453,23 @@ private func urgramPublishIdentitySeeded(context: AccountContext, card: UrgramId
                 // state — instead of an eternal «جارٍ العمل».
                 |> timeout(60.0, queue: Queue.concurrentDefaultQueue(), alternate: .single([]))
                 |> mapToSignal { ids -> Signal<UrgramPublishResult, NoError> in
-                    guard let postedId = ids.compactMap({ $0 }).first else {
+                    // URGRAM (build 47): the ids are parallel to the
+                    // batch — the card message is its LAST message,
+                    // the photo (when a banner is expected) its FIRST.
+                    // A missing id for either half is a post failure:
+                    // the publish must not claim a banner the registry
+                    // never received.
+                    guard ids.count == batch.count, let cardPostedId = ids[batch.count - 1] else {
                         return .single(.failure(.post))
                     }
+                    var photoPostedId: MessageId?
+                    if expectsBanner {
+                        guard let firstId = ids[0] else {
+                            return .single(.failure(.post))
+                        }
+                        photoPostedId = firstId
+                    }
+                    let postedIds = ids.compactMap({ $0 })
                     // URGRAM (build 40): write the cache entry NOW, at
                     // post time — not inside the fetch's map below. In
                     // build 39 the only cache write sat at the end of
@@ -448,7 +493,7 @@ private func urgramPublishIdentitySeeded(context: AccountContext, card: UrgramId
                     // the banner from the search result, whose ids are
                     // genuine cloud ids, and caches THAT.
                     UrgramIdentityCacheStore.shared.setEntry(UrgramIdentityCacheEntry(card: card, bannerMessageId: nil, fetchedAt: Date().timeIntervalSince1970), for: ownerUserId)
-                    // The post landed (a real id came back). Fetch the
+                    // The post landed (real ids came back). Fetch the
                     // message by id only to VERIFY whether it carries
                     // the banner image — the cleanup's photo-guard keys
                     // off that verdict. If the fetch lags behind the
@@ -456,20 +501,56 @@ private func urgramPublishIdentitySeeded(context: AccountContext, card: UrgramId
                     // evidence: a new banner was attached, or an
                     // existing one re-sent by reference, exactly when
                     // expectsBanner is true.
-                    let fetchSignal: Signal<EngineMessage?, NoError> = expectsBanner ? urgramFetchPostedMessageExpectingMedia(context: context, messageId: postedId, attemptsLeft: 6) : urgramFetchPostedMessage(context: context, messageId: postedId, attemptsLeft: 6)
+                    // URGRAM (build 47): the fetch targets the PHOTO
+                    // message when a banner is expected (the split
+                    // publish's first message), else the card message,
+                    // as before.
+                    let fetchTargetId = photoPostedId ?? cardPostedId
+                    let fetchSignal: Signal<EngineMessage?, NoError> = expectsBanner ? urgramFetchPostedMessageExpectingMedia(context: context, messageId: fetchTargetId, attemptsLeft: 6) : urgramFetchPostedMessage(context: context, messageId: fetchTargetId, attemptsLeft: 6)
                     return fetchSignal
                     // URGRAM (build 43): the fetch's retry ladder is
                     // finite (≈52s worst case) but gets an explicit cap
                     // like every other segment.
                     |> timeout(60.0, queue: Queue.concurrentDefaultQueue(), alternate: .single(nil))
-                    |> map { fetched -> UrgramPublishResult in
-                        let postedHasPhoto: Bool
-                        if let fetched = fetched {
-                            postedHasPhoto = fetched.media.contains(where: { $0 is TelegramMediaImage })
-                        } else {
-                            postedHasPhoto = expectsBanner
+                    |> mapToSignal { fetched -> Signal<UrgramPublishResult, NoError> in
+                        guard let fetched = fetched else {
+                            // Nothing could be verified (the message
+                            // is not readable yet): the enqueue
+                            // construction remains the evidence, as in
+                            // builds 38+.
+                            return .single(.success(postedHasPhoto: expectsBanner, postedIds: postedIds))
                         }
-                        return .success(postedHasPhoto: postedHasPhoto, postedId: postedId)
+                        let fetchedHasPhoto = fetched.media.contains(where: { $0 is TelegramMediaImage })
+                        // URGRAM (build 47, B): HONEST banner failure.
+                        // A banner was attached (new photo, or an
+                        // existing one kept by reference) and the
+                        // fetched posted message VERIFIABLY carries
+                        // no photo — the photo half of the post failed
+                        // (this is how the caption-limit rejections of
+                        // the old format were silently swallowed: the
+                        // text landed, the status said success, the
+                        // banner was gone). The card text may still
+                        // land, but the status must not claim it:
+                        // report the post-step failure. The cleanup
+                        // below runs only on success, so the previous
+                        // photo record survives untouched.
+                        if expectsBanner && !fetchedHasPhoto {
+                            return .single(.failure(.post))
+                        }
+                        if expectsBanner && fetched.id.namespace == Namespaces.Message.Cloud {
+                            // URGRAM (build 47, B): the fetched
+                            // message carries its GENUINE CLOUD id —
+                            // store it in the identity cache (the
+                            // enqueue ids above are local pending ids
+                            // and are never cached; builds 39–42
+                            // poisoned the cache with exactly those).
+                            // Later profile opens fetch the banner
+                            // photo directly by this id, no search
+                            // needed; the join→search→leave read
+                            // remains the self-heal if it ever fails.
+                            UrgramIdentityCacheStore.shared.setEntry(UrgramIdentityCacheEntry(card: card, bannerMessageId: fetched.id.id, fetchedAt: Date().timeIntervalSince1970), for: ownerUserId)
+                        }
+                        return .single(.success(postedHasPhoto: fetchedHasPhoto, postedIds: postedIds))
                     }
                 }
             }
@@ -494,7 +575,7 @@ private func urgramPublishIdentitySeeded(context: AccountContext, card: UrgramId
             return publishSignal
             |> mapToSignal { result -> Signal<UrgramPublishResult, NoError> in
                 let cleanupSignal: Signal<Void, NoError>
-                if case let .success(postedHasPhoto, postedId) = result {
+                if case let .success(postedHasPhoto, postedIds) = result {
                     cleanupSignal = urgramSearchValidRecords(context: context, registryPeerId: registryPeerId, ownerUserId: ownerUserId)
                     |> mapToSignal { records -> Signal<Void, NoError> in
                         // URGRAM (build 43): the photo-guard. Builds
@@ -512,7 +593,9 @@ private func urgramPublishIdentitySeeded(context: AccountContext, card: UrgramId
                         // and the banner from the newest record WITH a
                         // photo, so card + one photo record is exactly
                         // the registry state the read contract wants.
-                        let stale = records.filter { $0.id != postedId }
+                        // URGRAM (build 47): exclude BOTH halves of
+                        // the split publish (photo + card), not one id.
+                        let stale = records.filter { !postedIds.contains($0.id) }
                         var staleIds: [MessageId]
                         if removeBanner || postedHasPhoto {
                             staleIds = stale.map { $0.id }

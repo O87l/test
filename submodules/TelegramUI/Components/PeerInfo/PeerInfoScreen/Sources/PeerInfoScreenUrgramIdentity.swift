@@ -430,7 +430,12 @@ private func urgramPresentationFromCache(context: AccountContext, entry: UrgramI
         // profile's identity presentation open indefinitely.
         |> timeout(20.0, queue: Queue.concurrentDefaultQueue(), alternate: .single(nil))
         |> map { engineMessage -> UrgramIdentityPresentation? in
-            guard let message = engineMessage?._asMessage(), let author = message.author, UrgramIdentityRegistry.parseRecord(text: message.text, authorUserId: author.id.id._internalGetInt64Value(), ownerUserId: ownerUserId) != nil else {
+            // URGRAM (build 47): validation accepts isOwnRecord, not
+            // just parseRecord — with the split format the cached
+            // banner message IS the header-only photo message, whose
+            // caption carries no card; parseRecord alone would
+            // declare it dead and clear the id on every open.
+            guard let message = engineMessage?._asMessage(), let author = message.author, UrgramIdentityRegistry.isOwnRecord(text: message.text, authorUserId: author.id.id._internalGetInt64Value(), ownerUserId: ownerUserId) else {
                 // The cached banner message no longer validates (edited,
                 // deleted or replaced): show the card without a banner
                 // AND clear the dead id from the cache entry (build 43).
@@ -520,14 +525,20 @@ private func urgramIdentityPresentationSignalSeeded(context: AccountContext, own
                 guard let author = message.author else {
                     continue
                 }
-                guard let card = UrgramIdentityRegistry.parseRecord(text: message.text, authorUserId: author.id.id._internalGetInt64Value(), ownerUserId: ownerUserId) else {
-                    continue
-                }
-                if newestCard == nil {
+                let authorUserId = author.id.id._internalGetInt64Value()
+                if newestCard == nil, let card = UrgramIdentityRegistry.parseRecord(text: message.text, authorUserId: authorUserId, ownerUserId: ownerUserId) {
                     newestCard = card
                     cardMessage = message
                 }
-                if bannerMessage == nil, message.media.contains(where: { $0 is TelegramMediaImage }) {
+                // URGRAM (build 47): the banner scan accepts any
+                // photo-bearing OWN record — a parseable card record
+                // (the old single-post format) or a header-only photo
+                // record (the split format, whose caption is only the
+                // URG1 line and which parseRecord rightly rejects as
+                // a card source). Until now the loop skipped every
+                // message that did not parse, so a split banner could
+                // never be found.
+                if bannerMessage == nil, message.media.contains(where: { $0 is TelegramMediaImage }), UrgramIdentityRegistry.isOwnRecord(text: message.text, authorUserId: authorUserId, ownerUserId: ownerUserId) {
                     bannerMessage = message
                 }
                 if newestCard != nil && bannerMessage != nil {

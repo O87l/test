@@ -5,13 +5,24 @@ import SwiftSignalKit
 // URGRAM: profile identity registry (banner + extended ID card).
 //
 // Settled design: a public Telegram supergroup acts as the registry
-// "server". A user's identity record is ONE post in that group: a photo
-// message (the banner) — or a text-only message when there is no banner —
-// whose caption/text first line is exactly `URG1|<ownerUserId>`, followed
-// by a JSON object {"bio": ..., "links": [...]}. The newest valid record
+// "server". A user's identity record is a post in that group whose
+// text first line is exactly `URG1|<ownerUserId>`, followed by a JSON
+// object {"bio": ..., "links": [...]}. The newest valid record
 // wins. A record counts only when the message author IS the profile owner
 // (anti-forgery). End users never see the group; publishing joins, posts
 // and leaves in the background.
+//
+// URGRAM (build 47): a publish WITH a banner is TWO posts — the
+// photo carrying ONLY the `URG1|<ownerUserId>` header line as its
+// caption, and the card record as a separate text message. The old
+// single-post format put the whole record text in the photo's
+// caption, where a long bio + JSON escaping reaches Telegram's
+// 1024-char caption limit and the photo post is rejected (the text
+// still landed — build 50's newest record was text-only while a
+// photo record existed further up). Single-post records (photo with
+// the full record as caption, or text-only) remain valid: readers
+// take the card from the newest parseable record and the banner
+// from the newest photo-bearing own record, in either format.
 //
 // This file holds everything that is pure data: the card model, the
 // record text make/parse pair, link URL building, and the per-user cache
@@ -84,6 +95,29 @@ public enum UrgramIdentityRegistry {
             return nil
         }
         return card
+    }
+
+    /// URGRAM (build 47): the banner half of a split record — a photo
+    /// message whose caption is ONLY the owner's marker line (the
+    /// card payload lives in the companion text record). Recognised
+    /// so banner scans, the reuse search and cleanup can see split
+    /// photo records, which parseRecord rightly rejects (they carry
+    /// no card).
+    public static func isHeaderOnlyRecord(text: String, authorUserId: Int64, ownerUserId: Int64) -> Bool {
+        guard authorUserId == ownerUserId else {
+            return false
+        }
+        return text.trimmingCharacters(in: .whitespacesAndNewlines) == self.marker(for: ownerUserId)
+    }
+
+    /// True when the message is one of the owner's registry records
+    /// in either format: a parseable card record, or a header-only
+    /// banner photo record (build 47 split format).
+    public static func isOwnRecord(text: String, authorUserId: Int64, ownerUserId: Int64) -> Bool {
+        if self.parseRecord(text: text, authorUserId: authorUserId, ownerUserId: ownerUserId) != nil {
+            return true
+        }
+        return self.isHeaderOnlyRecord(text: text, authorUserId: authorUserId, ownerUserId: ownerUserId)
     }
 
     /// Builds the tappable URL for a link row. Values are user-entered:
