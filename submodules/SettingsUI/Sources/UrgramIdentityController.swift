@@ -189,9 +189,10 @@ private func urgramLeaveRegistry(context: AccountContext, registryPeerId: PeerId
     // the group inside the race window; by then the server leave
     // has landed, and getDialogs does not return groups the account
     // is not a member of. The group's posts are never touched.
-    // Worst case ≈ 3 × (10s remove bound + ~7.5s of polls) ≈ 52s,
-    // inside both chains' whole-operation bounds (publish 240s,
-    // delete 120s — build 46).
+    // Worst case ≈ 3 × (10s remove bound + ~7.5s of polls) ≈ 52s.
+    // (Build 46 ran this inside both chains' whole-operation
+    // bounds; the identity fix wave's FIX 1 starts it at file
+    // scope instead — see urgramStartOperationLeave below.)
     // URGRAM (build 47): the delayed re-removal is PUBLISH-specific
     // (it catches the publish's own late re-inclusions); registry
     // READS (urgramSearchValidRecordsForRead below) reuse the
@@ -212,6 +213,46 @@ private func urgramLeaveRegistry(context: AccountContext, registryPeerId: PeerId
             }
         }
         return Void()
+    }
+}
+
+// URGRAM (identity fix wave): FIX 1 — the publish/delete LEAVE,
+// started at file scope. The chained leave it replaces had two
+// proven holes. (1) The join-failure branches returned BEFORE the
+// leave wrapper existed (the publish chain's wrapper sat at the
+// very end of the chain), so a join that had actually taken effect
+// server-side — the join signal reports failure when its 15s bound
+// fires even if the request landed — never got a leave at all,
+// and the registry group stayed in the chat list. (2) The
+// whole-operation timeout (240s publish / 120s delete) disposes
+// the chain it caps, so a leave still queued behind a slow
+// cleanup could be disposed mid-flight. Now BOTH operations
+// funnel every post-join outcome through urgramStartOperationLeave,
+// which starts the verified leave into a file-scope disposable
+// (process lifetime — the read path's
+// urgramRegistryReadLeaveDisposable pattern): the operation's
+// result/status is produced WITHOUT waiting for the leave, and no
+// operation disposable or timeout can kill it. Separate
+// disposables for publish and delete, so one operation's leave
+// never displaces the other's. When the join positively failed, a
+// membership read decides whether a leave is needed at all (the
+// join may have taken effect despite the failure); when it
+// succeeded, the leave starts unconditionally. The delayed +20s
+// re-removal scheduling inside urgramLeaveRegistry is untouched.
+private let urgramPublishLeaveDisposable = MetaDisposable()
+private let urgramDeleteLeaveDisposable = MetaDisposable()
+
+private func urgramStartOperationLeave(context: AccountContext, registryPeerId: PeerId, joined: Bool, disposable: MetaDisposable) {
+    if joined {
+        disposable.set(urgramLeaveRegistry(context: context, registryPeerId: registryPeerId).start())
+    } else {
+        disposable.set((urgramRegistryIsMember(context: context, registryPeerId: registryPeerId)
+        |> mapToSignal { isMember -> Signal<Void, NoError> in
+            if isMember {
+                return urgramLeaveRegistry(context: context, registryPeerId: registryPeerId)
+            }
+            return .single(Void())
+        }).start())
     }
 }
 
@@ -393,9 +434,19 @@ private func urgramPublishIdentitySeeded(context: AccountContext, card: UrgramId
         }
         return urgramJoinRegistry(context: context, registryPeerId: registryPeerId)
         |> mapToSignal { joined -> Signal<UrgramPublishResult, NoError> in
-            guard joined else {
-                return .single(.failure(.join))
-            }
+            // URGRAM (identity fix wave): FIX 1 — from this point on,
+            // EVERY outcome of this operation, including the
+            // .failure(.join) case directly below (which used to
+            // return before any leave existed), ends with the
+            // verified leave started at file scope — see
+            // urgramStartOperationLeave. The publish work runs in
+            // publishBody; the leave starts exactly once when its
+            // result lands, is never waited on, and cannot be
+            // disposed by this chain's whole-operation timeout.
+            let publishBody: Signal<UrgramPublishResult, NoError>
+            if !joined {
+                publishBody = .single(.failure(.join))
+            } else {
             let existingBannerSignal: Signal<(Message, TelegramMediaImage)?, NoError>
             if newBanner == nil && !removeBanner {
                 existingBannerSignal = urgramSearchValidRecords(context: context, registryPeerId: registryPeerId, ownerUserId: ownerUserId)
@@ -588,8 +639,10 @@ private func urgramPublishIdentitySeeded(context: AccountContext, card: UrgramId
             // the new one, or none ("يتأخر ومرات يخربط"). The cleanup is
             // best-effort: its failure never fails the publish, and it
             // runs BEFORE leaving the group (deleting needs membership).
-            // Whatever happened above, the account leaves the registry
-            // group again — its posts persist after leaving.
+            // The leave itself no longer chains here (identity fix
+            // wave, FIX 1): it starts at file scope when the result
+            // below lands — see urgramStartOperationLeave. Its posts
+            // persist after leaving.
             // URGRAM (build 40): the cleanup gets a bounded life (10s).
             // Its server-side search can lag arbitrarily, and in build
             // 39 an unbounded cleanup meant the leave chained after it
@@ -597,7 +650,7 @@ private func urgramPublishIdentitySeeded(context: AccountContext, card: UrgramId
             // the chat list. On timeout the cleanup subscription is
             // disposed and the chain proceeds to the leave with the
             // publish result unchanged.
-            return publishSignal
+            publishBody = publishSignal
             |> mapToSignal { result -> Signal<UrgramPublishResult, NoError> in
                 let cleanupSignal: Signal<Void, NoError>
                 if case let .success(postedHasPhoto, postedIds) = result {
@@ -650,12 +703,15 @@ private func urgramPublishIdentitySeeded(context: AccountContext, card: UrgramId
                     cleanupSignal = .single(Void())
                 }
                 return cleanupSignal
-                |> mapToSignal { _ -> Signal<UrgramPublishResult, NoError> in
-                    return urgramLeaveRegistry(context: context, registryPeerId: registryPeerId)
-                    |> map { _ -> UrgramPublishResult in
-                        return result
-                    }
+                |> map { _ -> UrgramPublishResult in
+                    return result
                 }
+            }
+            }
+            return publishBody
+            |> map { result -> UrgramPublishResult in
+                urgramStartOperationLeave(context: context, registryPeerId: registryPeerId, joined: joined, disposable: urgramPublishLeaveDisposable)
+                return result
             }
         }
     }
@@ -690,9 +746,17 @@ private func urgramDeleteIdentitySeeded(context: AccountContext) -> Signal<Bool,
         }
         return urgramJoinRegistry(context: context, registryPeerId: registryPeerId)
         |> mapToSignal { joined -> Signal<Bool, NoError> in
-            guard joined else {
-                return .single(false)
-            }
+            // URGRAM (identity fix wave): FIX 1 — as in publish,
+            // EVERY outcome from here, including the join-failure
+            // false directly below (which used to return before any
+            // leave existed), ends with the verified leave started
+            // at file scope — see urgramStartOperationLeave. The
+            // delete work runs in deleteBody and never waits on
+            // the leave.
+            let deleteBody: Signal<Bool, NoError>
+            if !joined {
+                deleteBody = .single(false)
+            } else {
             let deleteSignal = urgramSearchValidRecords(context: context, registryPeerId: registryPeerId, ownerUserId: ownerUserId)
             |> mapToSignal { records -> Signal<Bool, NoError> in
                 if records.isEmpty {
@@ -711,12 +775,12 @@ private func urgramDeleteIdentitySeeded(context: AccountContext) -> Signal<Bool,
             // leaving the account visibly joined forever.
             let boundedDeleteSignal = deleteSignal
             |> timeout(10.0, queue: Queue.concurrentDefaultQueue(), alternate: .single(false))
-            return boundedDeleteSignal
-            |> mapToSignal { success -> Signal<Bool, NoError> in
-                return urgramLeaveRegistry(context: context, registryPeerId: registryPeerId)
-                |> map { _ -> Bool in
-                    return success
-                }
+            deleteBody = boundedDeleteSignal
+            }
+            return deleteBody
+            |> map { success -> Bool in
+                urgramStartOperationLeave(context: context, registryPeerId: registryPeerId, joined: joined, disposable: urgramDeleteLeaveDisposable)
+                return success
             }
         }
     }
