@@ -306,6 +306,62 @@ private func urgramArmRegistryLeaveWatchdog(context: AccountContext, registryPee
     }).start())
 }
 
+// URGRAM (publish-termination fix wave): FIX A — the
+// OPERATION-LEVEL termination guarantee. Every segment of the
+// publish/delete chains is bounded and the whole-operation caps
+// (240s publish / 120s delete) sit above their sums, so by
+// construction the keeper in urgramPublishIdentityShared /
+// urgramDeleteIdentityShared receives exactly one value and
+// writes the terminal state in next. But that guarantee is only
+// as strong as the delivery: if a chain's single value ever
+// misses its keeper (a Multicast delivery edge, a subscription
+// disposed at the wrong moment), isInFlight stays true for the
+// process lifetime — the status sits on «جارٍ العمل» forever,
+// and because starting an in-flight operation returns the same
+// shared signal without creating a new keeper, every later tap
+// is a silent no-op. This watchdog is the backstop that does
+// not depend on the chain at all: it is armed in the SAME
+// !isInFlight branch that creates the keeper, and wakes at file
+// scope after a delay set ABOVE the operation's own cap (270s
+// > the 240s publish cap; 150s > the 120s delete cap), so it
+// can only fire when the chain's own guarantee already failed.
+// If the operation is still in flight it writes the failed
+// terminal state itself — the same state value the keeper
+// writes for .failure(.post) (publish) / a failed delete — and
+// releases the key, unwedging the operation for the next tap.
+// One disposable per operation; re-arming replaces the
+// previous arm, exactly like the leave watchdog above.
+private let urgramPublishTerminationWatchdogDisposable = MetaDisposable()
+private let urgramDeleteTerminationWatchdogDisposable = MetaDisposable()
+
+private func urgramArmPublishTerminationWatchdog(context: AccountContext) {
+    urgramPublishTerminationWatchdogDisposable.set((Signal<Void, NoError>.single(Void())
+    |> delay(270.0, queue: Queue.concurrentDefaultQueue())
+    |> map { _ -> Void in
+        if UrgramIdentityOperations.shared.isInFlight("publish") {
+            let presentationData = context.sharedContext.currentPresentationData.with { $0 }
+            let isArabic = presentationData.strings.primaryComponent.languageCode.hasPrefix("ar")
+            UrgramIdentityOperations.shared.setState(.failed(urgramPublishFailureText(.post, isArabic: isArabic)), for: "publish")
+            UrgramIdentityOperations.shared.release(key: "publish")
+        }
+        return Void()
+    }).start())
+}
+
+private func urgramArmDeleteTerminationWatchdog(context: AccountContext) {
+    urgramDeleteTerminationWatchdogDisposable.set((Signal<Void, NoError>.single(Void())
+    |> delay(150.0, queue: Queue.concurrentDefaultQueue())
+    |> map { _ -> Void in
+        if UrgramIdentityOperations.shared.isInFlight("delete") {
+            let presentationData = context.sharedContext.currentPresentationData.with { $0 }
+            let isArabic = presentationData.strings.primaryComponent.languageCode.hasPrefix("ar")
+            UrgramIdentityOperations.shared.setState(.failed(urgramDeleteFailureText(isArabic: isArabic)), for: "delete")
+            UrgramIdentityOperations.shared.release(key: "delete")
+        }
+        return Void()
+    }).start())
+}
+
 /// All valid records in the registry authored by `ownerUserId` (author ==
 /// owner and the URG1 marker + JSON parse — the anti-forgery filter),
 /// newest first.
@@ -955,6 +1011,12 @@ private func urgramPublishIdentityShared(context: AccountContext, card: UrgramId
         UrgramIdentityOperations.shared.setState(.working, for: "publish")
         let keeper = MetaDisposable()
         UrgramIdentityOperations.shared.own(keeper, key: "publish")
+        // URGRAM (publish-termination fix wave): FIX A — arm the
+        // operation-level termination watchdog alongside the
+        // keeper (see urgramArmPublishTerminationWatchdog): if
+        // this chain's value ever misses the keeper, the watchdog
+        // writes the failed state and releases at +270s.
+        urgramArmPublishTerminationWatchdog(context: context)
         keeper.set(signal.start(next: { result in
             let presentationData = context.sharedContext.currentPresentationData.with { $0 }
             let isArabic = presentationData.strings.primaryComponent.languageCode.hasPrefix("ar")
@@ -992,6 +1054,11 @@ private func urgramDeleteIdentityShared(context: AccountContext) -> Signal<Bool,
         UrgramIdentityOperations.shared.setState(.working, for: "delete")
         let keeper = MetaDisposable()
         UrgramIdentityOperations.shared.own(keeper, key: "delete")
+        // URGRAM (publish-termination fix wave): FIX A — the
+        // delete twin of the publish termination watchdog
+        // (+150s > the 120s cap; see
+        // urgramArmDeleteTerminationWatchdog).
+        urgramArmDeleteTerminationWatchdog(context: context)
         keeper.set(signal.start(next: { success in
             if success {
                 UrgramIdentityOperations.shared.setState(.succeeded, for: "delete")
