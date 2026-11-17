@@ -61,6 +61,17 @@ import TelegramUIPreferences
 //   re-validated cheaply per refresh; if NO real bar is on screen
 //   (a pushed settings page, a profile), the pile anchors at the
 //   raw screen bottom — never on a content view.
+// - Build 47: the shelf is PER-COLUMN. The tab bar is a floating
+//   Liquid Glass PILL — narrower than the screen, inset from both
+//   edges — and build 46 rested the pile on the pill's top Y across
+//   the FULL width, so the pile hung in mid-air left and right of
+//   the pill (the user's build-50 screenshot). Now a column rests
+//   on the bar's top edge only while its x-range intersects the
+//   bar's horizontal span [minX, maxX]; every other column rests
+//   on the raw screen bottom, and the pile's drawn base follows
+//   that profile (up the step at the pill's right edge, along its
+//   top, down the step at its left edge). The chat input bar spans
+//   the full width, so behaviour inside chats is unchanged.
 // - Build 45: the snow REACTS TO TOUCH. A passive gesture recognizer
 //   on the container view (cancelsTouchesInView = false, no delays,
 //   simultaneous recognition allowed) feeds touch points into the
@@ -251,13 +262,24 @@ final class UrgramSnowView: UIView {
     // input bar inside a chat/channel, else the tab bar), derived
     // from the window hierarchy; falls back to the view's bottom
     // edge. The build-44 navigation-bar shelf is removed entirely.
+    // URGRAM (build 47): the shelf also carries the bar's horizontal
+    // span — the floating tab-bar pill is inset from the screen
+    // edges, and only columns intersecting [minX, maxX] rest on the
+    // bar; the rest fall to the screen bottom (see shelfBaseY).
+    // With no bar, the span is the full width and the Y is the
+    // view's bottom edge, which reduces to the old behaviour.
     private var bottomShelfY: CGFloat = 0.0
+    private var bottomShelfMinX: CGFloat = 0.0
+    private var bottomShelfMaxX: CGFloat = 0.0
     private var lastShelfRefresh: CGFloat = -1.0
     // URGRAM (build 45): pile-path cache — the path is rebuilt only
     // when a column moved ≥0.5pt since the last drawn snapshot or
     // the shelf Y moved with it.
+    // URGRAM (build 47): the snapshot also covers the shelf span.
     private var drawnPileHeights: [CGFloat] = []
     private var drawnShelfY: CGFloat = -1.0
+    private var drawnShelfMinX: CGFloat = -1.0
+    private var drawnShelfMaxX: CGFloat = -1.0
     // URGRAM (build 45): live touch points fed by the passive
     // observer, keyed by touch identity.
     private var activeTouches: [ObjectIdentifier: (point: CGPoint, velocity: CGPoint, updatedAt: CGFloat)] = [:]
@@ -382,7 +404,10 @@ final class UrgramSnowView: UIView {
     // the match; this only rejects a bar that has left the window,
     // been hidden, or collapsed): in this window, visible, sanely
     // sized, bottom edge at the window's bottom band.
-    private func urgramShelfY(forBar view: UIView) -> CGFloat? {
+    // URGRAM (build 47): returns the bar's full rect, not just its
+    // top Y — the pile needs the horizontal span too (per-column
+    // shelf).
+    private func urgramShelfRect(forBar view: UIView) -> CGRect? {
         guard view.window === self.window, !view.isHidden, view.alpha >= 0.05 else {
             return nil
         }
@@ -390,22 +415,50 @@ final class UrgramSnowView: UIView {
         guard rect.width >= self.bounds.width * 0.5, rect.height >= 30.0, rect.height <= 160.0, rect.maxY <= self.bounds.height + 2.0, rect.maxY >= self.bounds.height - 220.0 else {
             return nil
         }
-        return rect.minY
+        return rect
     }
 
-    private func deriveBottomShelfY() -> CGFloat {
-        let fallback = self.bounds.height
+    private func setShelf(rect: CGRect) {
+        self.bottomShelfY = rect.minY
+        self.bottomShelfMinX = rect.minX
+        self.bottomShelfMaxX = rect.maxX
+    }
+
+    private func setShelfFallback() {
+        self.bottomShelfY = self.bounds.height
+        self.bottomShelfMinX = 0.0
+        self.bottomShelfMaxX = self.bounds.width
+    }
+
+    // URGRAM (build 47): the pile base for a column at x — the bar's
+    // top edge while x intersects the bar's span, the raw screen
+    // bottom everywhere else. O(1): two comparisons against the
+    // span cached at the last shelf re-validation.
+    private func shelfBaseY(forX x: CGFloat, height: CGFloat) -> CGFloat {
+        guard self.bottomShelfY > 0.0 else {
+            return height
+        }
+        if self.bottomShelfMaxX > self.bottomShelfMinX, x >= self.bottomShelfMinX, x <= self.bottomShelfMaxX {
+            return min(self.bottomShelfY, height)
+        }
+        return height
+    }
+
+    private func deriveBottomShelf() {
         guard let window = self.window, self.bounds.width > 1.0, self.bounds.height > 1.0 else {
-            return fallback
+            self.setShelfFallback()
+            return
         }
         // Steady state: re-validate the cached bars in O(1). The
         // input bar wins when present (inside a chat it is the bar
         // the user's eye is on; the tab bar is hidden there anyway).
-        if let inputPanel = self.cachedInputPanelView, let y = self.urgramShelfY(forBar: inputPanel) {
-            return y
+        if let inputPanel = self.cachedInputPanelView, let rect = self.urgramShelfRect(forBar: inputPanel) {
+            self.setShelf(rect: rect)
+            return
         }
-        if let tabBar = self.cachedTabBarView, let y = self.urgramShelfY(forBar: tabBar) {
-            return y
+        if let tabBar = self.cachedTabBarView, let rect = self.urgramShelfRect(forBar: tabBar) {
+            self.setShelf(rect: rect)
+            return
         }
         // No valid cached bar: walk the window hierarchy ONCE to
         // (re)discover the real bars by class identity. A fruitless
@@ -413,7 +466,8 @@ final class UrgramSnowView: UIView {
         // sitting on such a page costs no repeated full walks.
         let now = CACurrentMediaTime()
         guard now >= self.shelfWalkCooldownUntil else {
-            return fallback
+            self.setShelfFallback()
+            return
         }
         var foundTabBar: UIView?
         var foundInputPanel: UIView?
@@ -443,18 +497,20 @@ final class UrgramSnowView: UIView {
         walk(window)
         self.cachedTabBarView = foundTabBar
         self.cachedInputPanelView = foundInputPanel
-        if let inputPanel = foundInputPanel, let y = self.urgramShelfY(forBar: inputPanel) {
-            return y
+        if let inputPanel = foundInputPanel, let rect = self.urgramShelfRect(forBar: inputPanel) {
+            self.setShelf(rect: rect)
+            return
         }
-        if let tabBar = foundTabBar, let y = self.urgramShelfY(forBar: tabBar) {
-            return y
+        if let tabBar = foundTabBar, let rect = self.urgramShelfRect(forBar: tabBar) {
+            self.setShelf(rect: rect)
+            return
         }
         self.shelfWalkCooldownUntil = now + 1.0
-        return fallback
+        self.setShelfFallback()
     }
 
     private func refreshBottomShelf() {
-        self.bottomShelfY = self.deriveBottomShelfY()
+        self.deriveBottomShelf()
         self.lastShelfRefresh = self.elapsed
     }
 
@@ -518,6 +574,8 @@ final class UrgramSnowView: UIView {
         // redrawn on the next pass.
         self.drawnPileHeights = []
         self.drawnShelfY = -1.0
+        self.drawnShelfMinX = -1.0
+        self.drawnShelfMaxX = -1.0
     }
 
     private func startDisplayLinkIfNeeded() {
@@ -589,7 +647,7 @@ final class UrgramSnowView: UIView {
         // bars — re-derived a few times a second so entering/leaving
         // a chat moves the pile from the tab bar to the input bar
         // and back. (Build 46: the re-derivation is a cached-bar
-        // re-validation in the steady state — see deriveBottomShelfY.)
+        // re-validation in the steady state — see deriveBottomShelf.)
         if self.lastShelfRefresh < 0.0 || self.elapsed - self.lastShelfRefresh >= 0.25 {
             self.refreshBottomShelf()
         }
@@ -646,7 +704,13 @@ final class UrgramSnowView: UIView {
             // column — the pile rests on the bottom shelf (the top
             // edge of the input bar / tab bar), or on the screen's
             // bottom edge where no bar was found.
-            let surfaceY = self.bottomShelfY - self.pileHeights[column]
+            // URGRAM (build 47): the shelf is per-column — over the
+            // floating tab-bar pill's span the surface is the pill's
+            // top; outside the span it is the screen bottom, so
+            // flakes beside the pill fall all the way down instead
+            // of landing on air.
+            let columnCenterX = CGFloat(column) * UrgramSnowView.columnWidth + UrgramSnowView.columnWidth * 0.5
+            let surfaceY = self.shelfBaseY(forX: columnCenterX, height: size.height) - self.pileHeights[column]
             if flake.y + flake.radius >= surfaceY {
                 self.pileHeights[column] = min(UrgramSnowView.pileCap, self.pileHeights[column] + flake.radius * 0.22)
                 continue
@@ -716,6 +780,8 @@ final class UrgramSnowView: UIView {
             self.pileLayer.path = nil
             self.drawnPileHeights = []
             self.drawnShelfY = -1.0
+            self.drawnShelfMinX = -1.0
+            self.drawnShelfMaxX = -1.0
             return
         }
         // URGRAM (build 45): rebuilding the smoothed path every frame
@@ -724,7 +790,10 @@ final class UrgramSnowView: UIView {
         // snapshot or the shelf Y moved with it; deposits accumulate
         // against the snapshot, so the redraw fires exactly when the
         // change becomes visible.
-        if self.drawnPileHeights.count == self.pileHeights.count, abs(self.drawnShelfY - self.bottomShelfY) < 0.5 {
+        // URGRAM (build 47): the snapshot comparison also covers the
+        // shelf span — the pill appearing/disappearing redraws the
+        // pile's base profile even when no column moved.
+        if self.drawnPileHeights.count == self.pileHeights.count, abs(self.drawnShelfY - self.bottomShelfY) < 0.5, abs(self.drawnShelfMinX - self.bottomShelfMinX) < 0.5, abs(self.drawnShelfMaxX - self.bottomShelfMaxX) < 0.5 {
             var moved = false
             for index in 0 ..< self.pileHeights.count {
                 if abs(self.pileHeights[index] - self.drawnPileHeights[index]) >= 0.5 {
@@ -740,23 +809,61 @@ final class UrgramSnowView: UIView {
         // URGRAM (build 45): the pile's base is the bottom shelf — it
         // sits ON the bar's top edge and grows up from it; with the
         // screen-bottom fallback baseY == size.height, as before.
+        // URGRAM (build 47): every column's surface point now stands
+        // on ITS OWN base (shelfBaseY): the bar's top over the bar's
+        // span, the screen bottom outside it — and the path's bottom
+        // boundary traces that same profile instead of one straight
+        // line (see the trace below).
+        let height = size.height
+        let shelfY = self.bottomShelfY > 0.0 ? min(self.bottomShelfY, height) : height
+        func surfacePoint(_ index: Int) -> CGPoint {
+            let centerX = CGFloat(index) * UrgramSnowView.columnWidth + UrgramSnowView.columnWidth * 0.5
+            return CGPoint(x: centerX, y: self.shelfBaseY(forX: centerX, height: height) - self.pileHeights[index])
+        }
         let path = UIBezierPath()
-        let baseY = self.bottomShelfY > 0.0 ? min(self.bottomShelfY, size.height) : size.height
-        path.move(to: CGPoint(x: 0.0, y: baseY))
-        path.addLine(to: CGPoint(x: 0.0, y: baseY - self.pileHeights[0]))
-        var previous = CGPoint(x: UrgramSnowView.columnWidth * 0.5, y: baseY - self.pileHeights[0])
+        let leftBaseY = self.shelfBaseY(forX: 0.0, height: height)
+        path.move(to: CGPoint(x: 0.0, y: leftBaseY))
+        path.addLine(to: CGPoint(x: 0.0, y: leftBaseY - self.pileHeights[0]))
+        var previous = surfacePoint(0)
         for index in 1 ..< self.pileHeights.count {
-            let point = CGPoint(x: CGFloat(index) * UrgramSnowView.columnWidth + UrgramSnowView.columnWidth * 0.5, y: baseY - self.pileHeights[index])
+            let point = surfacePoint(index)
             let midpoint = CGPoint(x: (previous.x + point.x) / 2.0, y: (previous.y + point.y) / 2.0)
             path.addQuadCurve(to: midpoint, controlPoint: previous)
             previous = point
         }
-        path.addLine(to: CGPoint(x: size.width, y: baseY - self.pileHeights[self.pileHeights.count - 1]))
-        path.addLine(to: CGPoint(x: size.width, y: baseY))
+        let rightBaseY = self.shelfBaseY(forX: size.width, height: height)
+        path.addLine(to: CGPoint(x: size.width, y: rightBaseY - self.pileHeights[self.pileHeights.count - 1]))
+        // Bottom boundary, traced right-to-left along the shelf
+        // profile: from the right edge along its base, UP the step
+        // at the bar's right edge, along the bar's top, DOWN the
+        // step at its left edge, and back along the screen bottom.
+        // The profile points are built left-to-right (with both
+        // points of each vertical step) and then walked in reverse.
+        // No bar — or a full-width bar — yields a single straight
+        // base line, exactly the pre-47 path.
+        var bottomPoints: [CGPoint] = [CGPoint(x: 0.0, y: leftBaseY)]
+        let spanMinX = min(max(self.bottomShelfMinX, 0.0), size.width)
+        let spanMaxX = min(max(self.bottomShelfMaxX, 0.0), size.width)
+        if spanMaxX > spanMinX, shelfY < height {
+            if spanMinX > 0.0 {
+                bottomPoints.append(CGPoint(x: spanMinX, y: height))
+                bottomPoints.append(CGPoint(x: spanMinX, y: shelfY))
+            }
+            if spanMaxX < size.width {
+                bottomPoints.append(CGPoint(x: spanMaxX, y: shelfY))
+                bottomPoints.append(CGPoint(x: spanMaxX, y: height))
+            }
+        }
+        bottomPoints.append(CGPoint(x: size.width, y: rightBaseY))
+        for point in bottomPoints.reversed() {
+            path.addLine(to: point)
+        }
         path.close()
         self.pileLayer.path = path.cgPath
         self.drawnPileHeights = self.pileHeights
         self.drawnShelfY = self.bottomShelfY
+        self.drawnShelfMinX = self.bottomShelfMinX
+        self.drawnShelfMaxX = self.bottomShelfMaxX
     }
 
     private func layoutFlakeLayers() {
