@@ -54,6 +54,8 @@ private final class UrgramSettingsControllerArguments {
     // URGRAM (build 46, D): export a chat to a file — moved here from
     // the profile info card at the user's order.
     let exportChat: () -> Void
+    // URGRAM (XGram design): one-tap apply of the XGram look.
+    let applyXGramDesign: () -> Void
 
     // URGRAM (build 39): the unified page renders the Studio and the
     // identity editor inline; wrapped entries delegate to these
@@ -79,7 +81,8 @@ private final class UrgramSettingsControllerArguments {
         pickStartupFolder: @escaping () -> Void,
         cycleRecentStickerLimit: @escaping () -> Void,
         cycleTranslationProvider: @escaping () -> Void,
-        exportChat: @escaping () -> Void
+        exportChat: @escaping () -> Void,
+        applyXGramDesign: @escaping () -> Void
     ) {
         self.update = update
         self.openFonts = openFonts
@@ -99,6 +102,7 @@ private final class UrgramSettingsControllerArguments {
         self.cycleRecentStickerLimit = cycleRecentStickerLimit
         self.cycleTranslationProvider = cycleTranslationProvider
         self.exportChat = exportChat
+        self.applyXGramDesign = applyXGramDesign
     }
 }
 
@@ -153,6 +157,8 @@ private enum UrgramSettingsControllerEntry: ItemListNodeEntry {
     case quickSnow(Bool)
     case quickCompactChatList(Bool)
     case quickHideStoriesBar(Bool)
+    case quickXGramDesign(Bool)
+    case applyXGramDesign
 
     case identity(UrgramIdentityControllerEntry)
 
@@ -267,7 +273,7 @@ private enum UrgramSettingsControllerEntry: ItemListNodeEntry {
         switch self {
         case .signature, .signatureChannel:
             return UrgramSettingsSection.signature.rawValue
-        case .quickHeader, .quickGhost, .quickSnow, .quickCompactChatList, .quickHideStoriesBar:
+        case .quickHeader, .quickGhost, .quickSnow, .quickCompactChatList, .quickHideStoriesBar, .quickXGramDesign, .applyXGramDesign:
             return UrgramSettingsSection.quick.rawValue
         case let .identity(wrapped):
             // The wrapped enums return unified-page section ids
@@ -316,6 +322,8 @@ private enum UrgramSettingsControllerEntry: ItemListNodeEntry {
         case .quickSnow: return -489998
         case .quickCompactChatList: return -489997
         case .quickHideStoriesBar: return -489996
+        case .quickXGramDesign: return -489995
+        case .applyXGramDesign: return -489994
         case let .identity(wrapped): return -400000 + wrapped.stableId
         case let .studio(wrapped): return -300000 + wrapped.stableId
         case .homeHeader: return -200000
@@ -471,6 +479,12 @@ private enum UrgramSettingsControllerEntry: ItemListNodeEntry {
             return self.switchItem(presentationData: presentationData, arguments: arguments, title: urgramText(presentationData, "Compact Chat List", "قائمة محادثات مدمجة"), value: value, keyPath: \.compactChatListLayout)
         case let .quickHideStoriesBar(value):
             return self.switchItem(presentationData: presentationData, arguments: arguments, title: urgramText(presentationData, "Hide Stories Bar", "إخفاء شريط القصص"), value: value, keyPath: \.hideStoriesBar)
+        case let .quickXGramDesign(value):
+            return self.switchItem(presentationData: presentationData, arguments: arguments, title: urgramText(presentationData, "XGram Design", "تصميم XGram"), value: value, keyPath: \.xgramDesignEnabled)
+        case .applyXGramDesign:
+            return ItemListDisclosureItem(presentationData: presentationData, title: urgramText(presentationData, "Apply XGram Look (colors & bubbles)", "تطبيق مظهر XGram (الألوان والفقاعات)"), label: "", sectionId: self.section, style: .blocks, action: {
+                arguments.applyXGramDesign()
+            })
         case .homeHeader:
             return ItemListSectionHeaderItem(presentationData: presentationData, text: urgramText(presentationData, "Main Interface", "الواجهة الرئيسية"), sectionId: self.section)
         case let .homeHideStoriesBar(value):
@@ -1037,6 +1051,8 @@ private func urgramSettingsControllerEntries(settings: UrgramSettings, isArabic:
     entries.append(.quickSnow(settings.snowEnabled))
     entries.append(.quickCompactChatList(settings.compactChatListLayout))
     entries.append(.quickHideStoriesBar(settings.hideStoriesBar))
+    entries.append(.quickXGramDesign(settings.xgramDesignEnabled))
+    entries.append(.applyXGramDesign)
 
     // (b) banner + identity — the full editor, inline (clean-legal,
     // shown in both editions).
@@ -1474,6 +1490,13 @@ public func urgramSettingsController(context: AccountContext) -> ViewController 
                 })
             }
             pushImpl?(picker)
+        },
+        applyXGramDesign: {
+            UrgramSettingsStore.shared.update { settings in
+                settings.xgramDesignEnabled = true
+                settings.hideStoriesBar = false
+            }
+            urgramStudioApplyDesign(context: context, design: urgramXGramDesign)
         }
     )
 

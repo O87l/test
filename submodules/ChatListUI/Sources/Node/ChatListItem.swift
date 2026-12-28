@@ -4318,7 +4318,12 @@ public class ChatListItemNode: ItemListRevealOptionsItemNode {
             if item.hiddenOffset {
                 heightOffset = -itemHeight
             }
-            let layout = ListViewItemNodeLayout(contentSize: CGSize(width: params.width, height: max(0.0, itemHeight + heightOffset)), insets: insets)
+            // URGRAM (XGram design): chat rows render as inset rounded
+            // cards with an 8pt gap under each card (side/inline lists
+            // keep the stock plate layout).
+            let xgramCard = UrgramFeatureHooks.xgramDesignEnabled && !item.interaction.isSideListMode && !item.interaction.isInlineMode && !item.hiddenOffset
+            let xgramCardGap: CGFloat = xgramCard ? 8.0 : 0.0
+            let layout = ListViewItemNodeLayout(contentSize: CGSize(width: params.width, height: max(0.0, itemHeight + xgramCardGap + heightOffset)), insets: insets)
             
             // The swipe options VoiceOver offers as custom actions; the action objects are made in apply, only when
             // these change.
@@ -5678,7 +5683,14 @@ public class ChatListItemNode: ItemListRevealOptionsItemNode {
                     strongSelf.separatorBaseIsHidden = strongSelf.separatorNode.isHidden
                     strongSelf.updateSideListSeparatorVisibility()
                     
-                    transition.updateFrame(node: strongSelf.backgroundNode, frame: CGRect(origin: CGPoint(x: 0.0, y: 0.0), size: CGSize(width: layout.contentSize.width, height: itemHeight)))
+                    let xgramCardFrame = xgramCard ? CGRect(x: params.leftInset + 12.0, y: layoutOffset, width: max(0.0, layout.contentSize.width - params.leftInset - params.rightInset - 24.0), height: itemHeight) : CGRect(origin: CGPoint(x: 0.0, y: 0.0), size: CGSize(width: layout.contentSize.width, height: itemHeight))
+                    transition.updateFrame(node: strongSelf.backgroundNode, frame: xgramCardFrame)
+                    strongSelf.backgroundNode.layer.cornerRadius = xgramCard ? 20.0 : 0.0
+                    strongSelf.backgroundNode.clipsToBounds = xgramCard
+                    if xgramCard {
+                        strongSelf.separatorNode.isHidden = true
+                        strongSelf.separatorBaseIsHidden = true
+                    }
                     let backgroundColor: UIColor
                     let highlightedBackgroundColor: UIColor
                     if item.selected {
@@ -5689,11 +5701,13 @@ public class ChatListItemNode: ItemListRevealOptionsItemNode {
                             backgroundColor = groupReferenceData.appearsPinned ? theme.pinnedItemBackgroundColor : theme.itemBackgroundColor
                             highlightedBackgroundColor = groupReferenceData.appearsPinned ? theme.pinnedItemHighlightedBackgroundColor : theme.itemHighlightedBackgroundColor
                         } else {
-                            backgroundColor = theme.pinnedItemBackgroundColor
+                            backgroundColor = xgramCard ? (theme.overallDarkAppearance ? UIColor(rgb: 0x2a1a1c) : UIColor(rgb: 0xffe9e8)) : theme.pinnedItemBackgroundColor
                             highlightedBackgroundColor = theme.pinnedItemHighlightedBackgroundColor
                         }
                     } else {
-                        if case let .peer(peerData) = item.content, peerData.customMessageListData != nil {
+                        if xgramCard {
+                            backgroundColor = theme.overallDarkAppearance ? UIColor(rgb: 0x1c1c1e) : UIColor(rgb: 0xf2f2f7)
+                        } else if case let .peer(peerData) = item.content, peerData.customMessageListData != nil {
                             backgroundColor = .clear
                         } else {
                             backgroundColor = .clear
@@ -5718,7 +5732,10 @@ public class ChatListItemNode: ItemListRevealOptionsItemNode {
                     strongSelf.highlightedBackgroundNode.backgroundColor = item.interaction.isSideListMode ? item.presentationData.theme.rootController.navigationSearchBar.inputFillColor : highlightedBackgroundColor
                     let topNegativeInset: CGFloat = 0.0
                     var highlightedBackgroundFrame = CGRect(origin: CGPoint(x: params.leftInset, y: layoutOffset - separatorHeight - topNegativeInset), size: CGSize(width: layout.contentSize.width - params.leftInset - params.rightInset, height: layout.contentSize.height + separatorHeight + topNegativeInset))
-                    if item.interaction.isSideListMode {
+                    if xgramCard {
+                        highlightedBackgroundFrame = xgramCardFrame
+                        strongSelf.revealOptionsHighlightedBackgroundRestingCornerRadius = 20.0
+                    } else if item.interaction.isSideListMode {
                         // The side list highlights a row as an inset rounded plate. Its search's list is inset itself.
                         if !item.interaction.isSearchMode {
                             highlightedBackgroundFrame = highlightedBackgroundFrame.insetBy(dx: 8.0, dy: 0.0)

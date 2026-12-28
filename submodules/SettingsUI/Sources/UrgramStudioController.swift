@@ -89,7 +89,12 @@ func urgramStudioApplyDesign(context: AccountContext, design: UrgramThemeDesign)
         }
 
         let generalThemeReference: PresentationThemeReference
-        if case let .cloud(theme) = currentTheme, let settings = theme.theme.settings?.first {
+        if design.id == "preset-xgram" {
+            // URGRAM (XGram design): the look is a dark design — apply
+            // it on the Night base so chat list, tab glass and headers
+            // go dark with the crimson accent.
+            generalThemeReference = .builtin(.night)
+        } else if case let .cloud(theme) = currentTheme, let settings = theme.theme.settings?.first {
             generalThemeReference = .builtin(PresentationBuiltinThemeReference(baseTheme: settings.baseTheme))
         } else {
             generalThemeReference = currentTheme
@@ -228,7 +233,14 @@ private struct UrgramStudioPreset {
     let ar: String
 }
 
+// URGRAM (XGram design, 2026-12-29): the XGram v0.30.0 look as a
+// one-tap design — crimson accent, deep-navy gradient chat wallpaper,
+// generous 20pt bubble radius with merged corners. Applied through
+// the same verified theme path as every Studio design.
+let urgramXGramDesign = UrgramThemeDesign(id: "preset-xgram", name: "XGram", accentColor: Int32(bitPattern: 0xffff3b30), bubbleColors: [Int32(bitPattern: 0xffff5a4e), Int32(bitPattern: 0xffe02b20)], wallpaperMode: 2, wallpaperColorA: Int32(bitPattern: 0xff0b0e1a), wallpaperColorB: Int32(bitPattern: 0xff1b1b21), bubbleRadius: 20, largeEmoji: true, mergeBubbleCorners: true)
+
 private let urgramStudioPresets: [UrgramStudioPreset] = [
+    UrgramStudioPreset(design: urgramXGramDesign, en: "XGram", ar: "XGram"),
     UrgramStudioPreset(design: UrgramThemeDesign(id: "preset-ocean", name: "Ocean", accentColor: Int32(bitPattern: 0xff0077b6), bubbleColors: [Int32(bitPattern: 0xff00b4d8), Int32(bitPattern: 0xff0077b6)], wallpaperMode: 2, wallpaperColorA: Int32(bitPattern: 0xff03045e), wallpaperColorB: Int32(bitPattern: 0xff0077b6), bubbleRadius: 18), en: "Ocean", ar: "المحيط"),
     UrgramStudioPreset(design: UrgramThemeDesign(id: "preset-sunset", name: "Sunset", accentColor: Int32(bitPattern: 0xffff7b54), bubbleColors: [Int32(bitPattern: 0xffffb26b), Int32(bitPattern: 0xffff7b54)], wallpaperMode: 2, wallpaperColorA: Int32(bitPattern: 0xff2d4059), wallpaperColorB: Int32(bitPattern: 0xffff7b54), bubbleRadius: 16), en: "Sunset", ar: "الغروب"),
     UrgramStudioPreset(design: UrgramThemeDesign(id: "preset-forest", name: "Forest", accentColor: Int32(bitPattern: 0xff2e933c), bubbleColors: [Int32(bitPattern: 0xff6bcb77), Int32(bitPattern: 0xff2e933c)], wallpaperMode: 2, wallpaperColorA: Int32(bitPattern: 0xff0b3d2e), wallpaperColorB: Int32(bitPattern: 0xff2e933c), bubbleRadius: 14), en: "Forest", ar: "الغابة"),

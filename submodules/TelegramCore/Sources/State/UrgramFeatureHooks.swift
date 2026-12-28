@@ -80,4 +80,8 @@ public enum UrgramFeatureHooks {
     public static var showDataCenterOnProfiles: Bool = false
     public static var showMediaMetadata: Bool = false
     public static var showGroupIdOnProfiles: Bool = false
+    // XGram design (2026-12-29): expressive dark design language.
+    // Display-only; default ON at the user's order, mirrored from
+    // UrgramSettings.xgramDesignEnabled.
+    public static var xgramDesignEnabled: Bool = true
 }

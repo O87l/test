@@ -334,6 +334,10 @@ public struct UrgramSettings: Codable, Equatable {
     // honest form of "customize group profile items": one concrete
     // info row, toggleable).
     public var showGroupIdOnProfiles: Bool
+    // XGram design (2026-12-29): expressive dark design language —
+    // red accent compose/send, card chat list, glass bars. Default ON
+    // at the user's order (design itself, judged inside the app).
+    public var xgramDesignEnabled: Bool
 
     public init(
         ghostHideRead: Bool,
@@ -407,7 +411,8 @@ public struct UrgramSettings: Codable, Equatable {
         showUserIdOnProfiles: Bool,
         showDataCenterOnProfiles: Bool,
         showMediaMetadata: Bool,
-        showGroupIdOnProfiles: Bool
+        showGroupIdOnProfiles: Bool,
+        xgramDesignEnabled: Bool
     ) {
         self.ghostHideRead = ghostHideRead
         self.ghostHideTyping = ghostHideTyping
@@ -481,6 +486,7 @@ public struct UrgramSettings: Codable, Equatable {
         self.showDataCenterOnProfiles = showDataCenterOnProfiles
         self.showMediaMetadata = showMediaMetadata
         self.showGroupIdOnProfiles = showGroupIdOnProfiles
+        self.xgramDesignEnabled = xgramDesignEnabled
     }
 
     public static var defaultSettings: UrgramSettings {
@@ -556,7 +562,8 @@ public struct UrgramSettings: Codable, Equatable {
             showUserIdOnProfiles: false,
             showDataCenterOnProfiles: false,
             showMediaMetadata: false,
-            showGroupIdOnProfiles: false
+            showGroupIdOnProfiles: false,
+            xgramDesignEnabled: true
         )
     }
 
@@ -640,6 +647,7 @@ public struct UrgramSettings: Codable, Equatable {
         self.showDataCenterOnProfiles = urgramDecodeField({ try container.decodeIfPresent(Bool.self, forKey: "showDataCenterOnProfiles") }, fallback: false)
         self.showMediaMetadata = urgramDecodeField({ try container.decodeIfPresent(Bool.self, forKey: "showMediaMetadata") }, fallback: false)
         self.showGroupIdOnProfiles = urgramDecodeField({ try container.decodeIfPresent(Bool.self, forKey: "showGroupIdOnProfiles") }, fallback: false)
+        self.xgramDesignEnabled = urgramDecodeField({ try container.decodeIfPresent(Bool.self, forKey: "xgramDesignEnabled") }, fallback: true)
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -717,6 +725,7 @@ public struct UrgramSettings: Codable, Equatable {
         try container.encode(self.showDataCenterOnProfiles, forKey: "showDataCenterOnProfiles")
         try container.encode(self.showMediaMetadata, forKey: "showMediaMetadata")
         try container.encode(self.showGroupIdOnProfiles, forKey: "showGroupIdOnProfiles")
+        try container.encode(self.xgramDesignEnabled, forKey: "xgramDesignEnabled")
     }
 }
 
@@ -827,5 +836,6 @@ public final class UrgramSettingsStore {
         UrgramFeatureHooks.showDataCenterOnProfiles = settings.showDataCenterOnProfiles
         UrgramFeatureHooks.showMediaMetadata = settings.showMediaMetadata
         UrgramFeatureHooks.showGroupIdOnProfiles = settings.showGroupIdOnProfiles
+        UrgramFeatureHooks.xgramDesignEnabled = settings.xgramDesignEnabled
     }
 }
