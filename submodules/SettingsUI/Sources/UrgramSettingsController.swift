@@ -122,6 +122,8 @@ private enum UrgramSettingsSection: Int32 {
     case signature
     case home
     case ambience
+    // URGRAM (XGram-style design): quick-toggle card section at top.
+    case quick
 }
 
 private enum UrgramSettingsControllerEntry: ItemListNodeEntry {
@@ -141,6 +143,16 @@ private enum UrgramSettingsControllerEntry: ItemListNodeEntry {
     // to guarantee one card.
     case signature
     case signatureChannel
+
+    // URGRAM (XGram-style design): quick toggles card right under the
+    // signature — the most-used switches without scrolling. These write
+    // through the same UrgramSettings keyPaths as their full sections
+    // below, so both rows always agree.
+    case quickHeader
+    case quickGhost(Bool)
+    case quickSnow(Bool)
+    case quickCompactChatList(Bool)
+    case quickHideStoriesBar(Bool)
 
     case identity(UrgramIdentityControllerEntry)
 
@@ -255,6 +267,8 @@ private enum UrgramSettingsControllerEntry: ItemListNodeEntry {
         switch self {
         case .signature, .signatureChannel:
             return UrgramSettingsSection.signature.rawValue
+        case .quickHeader, .quickGhost, .quickSnow, .quickCompactChatList, .quickHideStoriesBar:
+            return UrgramSettingsSection.quick.rawValue
         case let .identity(wrapped):
             // The wrapped enums return unified-page section ids
             // themselves (identity 30...32, studio 40...49).
@@ -297,6 +311,11 @@ private enum UrgramSettingsControllerEntry: ItemListNodeEntry {
         // ranges build 40 re-blocked — see the chats block below).
         case .signature: return -499999
         case .signatureChannel: return -499998
+        case .quickHeader: return -490000
+        case .quickGhost: return -489999
+        case .quickSnow: return -489998
+        case .quickCompactChatList: return -489997
+        case .quickHideStoriesBar: return -489996
         case let .identity(wrapped): return -400000 + wrapped.stableId
         case let .studio(wrapped): return -300000 + wrapped.stableId
         case .homeHeader: return -200000
@@ -442,6 +461,16 @@ private enum UrgramSettingsControllerEntry: ItemListNodeEntry {
                 return ItemListTextItem(presentationData: presentationData, text: .plain(""), sectionId: self.section)
             }
             return wrapped.item(presentationData: presentationData, arguments: studioArguments)
+        case .quickHeader:
+            return ItemListSectionHeaderItem(presentationData: presentationData, text: urgramText(presentationData, "Quick Toggles", "مفاتيح سريعة"), sectionId: self.section)
+        case let .quickGhost(value):
+            return self.switchItem(presentationData: presentationData, arguments: arguments, title: urgramText(presentationData, "Ghost Mode 👻", "وضع الشبح 👻"), value: value, keyPath: \.ghostHideRead)
+        case let .quickSnow(value):
+            return self.switchItem(presentationData: presentationData, arguments: arguments, title: urgramText(presentationData, "Snowfall ❄️", "تساقط الثلج ❄️"), value: value, keyPath: \.snowEnabled)
+        case let .quickCompactChatList(value):
+            return self.switchItem(presentationData: presentationData, arguments: arguments, title: urgramText(presentationData, "Compact Chat List", "قائمة محادثات مدمجة"), value: value, keyPath: \.compactChatListLayout)
+        case let .quickHideStoriesBar(value):
+            return self.switchItem(presentationData: presentationData, arguments: arguments, title: urgramText(presentationData, "Hide Stories Bar", "إخفاء شريط القصص"), value: value, keyPath: \.hideStoriesBar)
         case .homeHeader:
             return ItemListSectionHeaderItem(presentationData: presentationData, text: urgramText(presentationData, "Main Interface", "الواجهة الرئيسية"), sectionId: self.section)
         case let .homeHideStoriesBar(value):
@@ -998,6 +1027,16 @@ private func urgramSettingsControllerEntries(settings: UrgramSettings, isArabic:
     // entry — see the enum note.)
     entries.append(.signature)
     entries.append(.signatureChannel)
+
+    // URGRAM (XGram-style design): quick-toggle card under the
+    // signature. Ghost is full-edition only, like its section below.
+    entries.append(.quickHeader)
+    if !isClean {
+        entries.append(.quickGhost(settings.ghostHideRead))
+    }
+    entries.append(.quickSnow(settings.snowEnabled))
+    entries.append(.quickCompactChatList(settings.compactChatListLayout))
+    entries.append(.quickHideStoriesBar(settings.hideStoriesBar))
 
     // (b) banner + identity — the full editor, inline (clean-legal,
     // shown in both editions).
