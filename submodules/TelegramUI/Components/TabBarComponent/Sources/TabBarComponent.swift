@@ -16,38 +16,125 @@ import TabSelectionRecognizer
 import TabBarLayout
 import TelegramCore
 
-// URGRAM: the user's chosen settings icon — fmicon:setting (Iconify),
-// a rounded hexagon with a center circle, stroke 1.5 on a 24 grid,
-// drawn as a template image so the tab tint applies.
-func urgramSettingsIconImage() -> UIImage? {
+// URGRAM: the user's chosen navigation icons (Iconify set, unified:
+// viewBox 24, stroke 1.5, round caps/joins, outline style). Activity
+// was redrawn from its 16-grid filled original to the same spec.
+// Rendered as template images so the tab tint applies. A minimal SVG
+// path parser (M/L/H/V/C/Z, absolute) covers these five icons.
+func urgramNavIconImage(animationName: String) -> UIImage? {
+    let paths: [String]
+    switch animationName {
+    case "TabChats":
+        paths = ["M10.065 20.617C15.19 21.741 20.208 18.715 21.272 13.86C22.337 9.005 19.045 4.158 13.92 3.035C8.795 1.911 3.778 4.936 2.713 9.791C2.075 12.704 3.004 15.614 4.956 17.718L4 22.5L8.356 20.08C8.898 20.305 9.469 20.486 10.065 20.617Z"]
+    case "TabCalls":
+        paths = ["M4.58 3.71L5.18 3.12C6.04 2.29 7.45 2.45 8.09 3.46L9.13 5.09C9.83 6.19 9.67 7.62 8.75 8.54L8.55 8.74C8.27 9.02 8.19 9.44 8.35 9.8C9.46 12.38 11.48 14.47 14.02 15.67L14.16 15.74C14.54 15.92 15 15.84 15.3 15.54L15.48 15.36C16.39 14.45 17.8 14.29 18.89 14.98L20.49 16C21.52 16.66 21.67 18.1 20.8 18.95L20.27 19.46C18.39 21.3 15.58 21.81 13.17 20.75L13.02 20.69C8.58 18.74 5.05 15.16 3.17 10.68C2.16 8.29 2.72 5.53 4.58 3.71Z"]
+    case "TabNews":
+        // Activity (unified redraw): dashboard cards.
+        paths = []
+    case "TabSettings":
+        paths = ["M3 9.10V14.88C3 17 3 17 5 18.35L10.5 21.53C11.33 22.01 12.68 22.01 13.5 21.53L19 18.35C21 17 21 17 21 14.89V9.10C21 6.99 21 6.99 19 5.64L13.5 2.46C12.68 1.98 11.33 1.98 10.5 2.46L5 5.64C3 6.99 3 6.99 3 9.10Z", "M15 12C15 13.65 13.65 15 12 15C10.34 15 9 13.65 9 12C9 10.34 10.34 9 12 9C13.65 9 15 10.34 15 12Z"]
+    default:
+        return nil
+    }
     let size = CGSize(width: 26.0, height: 26.0)
     let scale = size.width / 24.0
     let renderer = UIGraphicsImageRenderer(size: size)
-    let image = renderer.image { context in
-        let cg = context.cgContext
-        cg.setStrokeColor(UIColor.black.cgColor)
-        cg.setLineWidth(1.5 * scale)
-        cg.setLineCap(.round)
-        cg.setLineJoin(.round)
-        let points: [(CGFloat, CGFloat)] = [(3, 9.1), (3, 14.88), (5, 18.35), (10.5, 21.53), (13.5, 21.53), (19, 18.35), (21, 14.89), (21, 9.1), (19, 5.64), (13.5, 2.46), (10.5, 2.46), (5, 5.64)]
-        let path = UIBezierPath()
-        for (index, point) in points.enumerated() {
-            let scaled = CGPoint(x: point.0 * scale, y: point.1 * scale)
-            if index == 0 {
-                path.move(to: scaled)
-            } else {
-                path.addLine(to: scaled)
-            }
+    let image = renderer.image { _ in
+        func stroke(_ path: UIBezierPath) {
+            path.lineWidth = 1.5 * scale
+            path.lineCapStyle = .round
+            path.lineJoinStyle = .round
+            UIColor.black.setStroke()
+            path.stroke()
         }
-        path.close()
-        path.lineWidth = 1.5 * scale
-        path.lineJoinStyle = .round
-        path.stroke()
-        let circle = UIBezierPath(ovalIn: CGRect(x: 9 * scale, y: 9 * scale, width: 6 * scale, height: 6 * scale))
-        circle.lineWidth = 1.5 * scale
-        circle.stroke()
+        if animationName == "TabNews" {
+            for rect in [CGRect(x: 3, y: 4, width: 18, height: 7), CGRect(x: 3, y: 14, width: 8, height: 6), CGRect(x: 13, y: 14, width: 8, height: 6)] {
+                let scaled = CGRect(x: rect.origin.x * scale, y: rect.origin.y * scale, width: rect.width * scale, height: rect.height * scale)
+                stroke(UIBezierPath(roundedRect: scaled, cornerRadius: 2 * scale))
+            }
+            return
+        }
+        for pathString in paths {
+            stroke(urgramSVGPath(pathString, scale: scale))
+        }
     }
     return image.withRenderingMode(.alwaysTemplate)
+}
+
+func urgramSVGPath(_ string: String, scale: CGFloat) -> UIBezierPath {
+    let path = UIBezierPath()
+    var command: Character = "M"
+    var numbers: [CGFloat] = []
+    var current = CGPoint.zero
+    func point(_ x: CGFloat, _ y: CGFloat) -> CGPoint {
+        return CGPoint(x: x * scale, y: y * scale)
+    }
+    func flush() {
+        switch command {
+        case "M":
+            if numbers.count >= 2 {
+                current = point(numbers[0], numbers[1])
+                path.move(to: current)
+            }
+        case "L":
+            var index = 0
+            while index + 1 < numbers.count {
+                current = point(numbers[index], numbers[index + 1])
+                path.addLine(to: current)
+                index += 2
+            }
+        case "H":
+            if let value = numbers.first {
+                current = CGPoint(x: value * scale, y: current.y)
+                path.addLine(to: current)
+            }
+        case "V":
+            if let value = numbers.first {
+                current = CGPoint(x: current.x, y: value * scale)
+                path.addLine(to: current)
+            }
+        case "C":
+            var index = 0
+            while index + 5 < numbers.count {
+                let end = point(numbers[index + 4], numbers[index + 5])
+                path.addCurve(to: end, controlPoint1: point(numbers[index], numbers[index + 1]), controlPoint2: point(numbers[index + 2], numbers[index + 3]))
+                current = end
+                index += 6
+            }
+        case "Z":
+            path.close()
+        default:
+            break
+        }
+        numbers = []
+    }
+    var token = ""
+    func flushToken() {
+        if !token.isEmpty, let value = Double(token) {
+            numbers.append(CGFloat(value))
+        }
+        token = ""
+    }
+    for character in string {
+        if character.isLetter {
+            flushToken()
+            flush()
+            command = character
+            if character == "Z" {
+                flush()
+            }
+        } else if character == "-" {
+            flushToken()
+            token = "-"
+        } else if character == " " || character == "," {
+            flushToken()
+        } else {
+            token.append(character)
+        }
+    }
+    flushToken()
+    flush()
+    return path
 }
 
 /// The items VoiceOver may reach: while search is active every item but the selected one is faded out.
@@ -1471,8 +1558,8 @@ private final class ItemComponent: Component {
                     }
 
                     let iconImage: UIImage?
-                    if tabBarItem.animationName == "TabSettings" && UrgramFeatureHooks.xgramDesignEnabled && UrgramFeatureHooks.xgramNavIconStyle != 2 {
-                        iconImage = urgramSettingsIconImage()
+                    if let animationName = tabBarItem.animationName, UrgramFeatureHooks.xgramDesignEnabled && UrgramFeatureHooks.xgramNavIconStyle != 2, let customIcon = urgramNavIconImage(animationName: animationName) {
+                        iconImage = customIcon
                     } else {
                         iconImage = urgramNavSymbol.flatMap { UIImage(systemName: $0, withConfiguration: UIImage.SymbolConfiguration(pointSize: 24.0, weight: .semibold))?.withRenderingMode(.alwaysTemplate) } ?? (component.isSelected ? tabBarItem.selectedImage : tabBarItem.image)
                     }
