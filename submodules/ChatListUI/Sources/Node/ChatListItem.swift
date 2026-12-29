@@ -2412,6 +2412,26 @@ public class ChatListItemNode: ItemListRevealOptionsItemNode {
         }
     }
 
+    // URGRAM (XGram design): card geometry/colors live in small typed
+    // helpers so the huge asyncLayout closure does not blow up Swift
+    // type inference ("failed to produce diagnostic" at the closure).
+    private static func xgramCardFrame(card: Bool, leftInset: CGFloat, rightInset: CGFloat, layoutOffset: CGFloat, contentWidth: CGFloat, itemHeight: CGFloat) -> CGRect {
+        if card {
+            let width: CGFloat = max(0.0, contentWidth - leftInset - rightInset - 24.0)
+            return CGRect(x: leftInset + 12.0, y: layoutOffset, width: width, height: itemHeight)
+        } else {
+            return CGRect(origin: CGPoint(x: 0.0, y: 0.0), size: CGSize(width: contentWidth, height: itemHeight))
+        }
+    }
+
+    private static func xgramCardBackgroundColor(dark: Bool, pinned: Bool) -> UIColor {
+        if pinned {
+            return dark ? UIColor(rgb: 0x2a1a1c) : UIColor(rgb: 0xffe9e8)
+        } else {
+            return dark ? UIColor(rgb: 0x1c1c1e) : UIColor(rgb: 0xf2f2f7)
+        }
+    }
+
     private func updateSeparatorAlpha(transition: ContainedViewLayoutTransition, inlineNavigationProgress: CGFloat? = nil) {
         let nextSeparatorAlpha: CGFloat = self.isNextRevealOptionsActive ? self.nextRevealOptionsSeparatorAlpha : (self.nextHasActiveRevealControls ? 0.0 : 1.0)
         let revealSeparatorAlpha = min(self.revealOptionsSeparatorAlpha, nextSeparatorAlpha)
@@ -4321,8 +4341,11 @@ public class ChatListItemNode: ItemListRevealOptionsItemNode {
             // URGRAM (XGram design): chat rows render as inset rounded
             // cards with an 8pt gap under each card (side/inline lists
             // keep the stock plate layout).
-            let xgramCard = UrgramFeatureHooks.xgramDesignEnabled && !item.interaction.isSideListMode && !item.interaction.isInlineMode && !item.hiddenOffset
-            let xgramCardGap: CGFloat = xgramCard ? 8.0 : 0.0
+            let xgramCard: Bool = UrgramFeatureHooks.xgramDesignEnabled && !item.interaction.isSideListMode && !item.interaction.isInlineMode && !item.hiddenOffset
+            var xgramCardGap: CGFloat = 0.0
+            if xgramCard {
+                xgramCardGap = 8.0
+            }
             let layout = ListViewItemNodeLayout(contentSize: CGSize(width: params.width, height: max(0.0, itemHeight + xgramCardGap + heightOffset)), insets: insets)
             
             // The swipe options VoiceOver offers as custom actions; the action objects are made in apply, only when
@@ -5683,9 +5706,13 @@ public class ChatListItemNode: ItemListRevealOptionsItemNode {
                     strongSelf.separatorBaseIsHidden = strongSelf.separatorNode.isHidden
                     strongSelf.updateSideListSeparatorVisibility()
                     
-                    let xgramCardFrame = xgramCard ? CGRect(x: params.leftInset + 12.0, y: layoutOffset, width: max(0.0, layout.contentSize.width - params.leftInset - params.rightInset - 24.0), height: itemHeight) : CGRect(origin: CGPoint(x: 0.0, y: 0.0), size: CGSize(width: layout.contentSize.width, height: itemHeight))
+                    let xgramCardFrame: CGRect = ChatListItemNode.xgramCardFrame(card: xgramCard, leftInset: params.leftInset, rightInset: params.rightInset, layoutOffset: layoutOffset, contentWidth: layout.contentSize.width, itemHeight: itemHeight)
                     transition.updateFrame(node: strongSelf.backgroundNode, frame: xgramCardFrame)
-                    strongSelf.backgroundNode.layer.cornerRadius = xgramCard ? 20.0 : 0.0
+                    if xgramCard {
+                        strongSelf.backgroundNode.layer.cornerRadius = 20.0
+                    } else {
+                        strongSelf.backgroundNode.layer.cornerRadius = 0.0
+                    }
                     strongSelf.backgroundNode.clipsToBounds = xgramCard
                     if xgramCard {
                         strongSelf.separatorNode.isHidden = true
@@ -5701,12 +5728,16 @@ public class ChatListItemNode: ItemListRevealOptionsItemNode {
                             backgroundColor = groupReferenceData.appearsPinned ? theme.pinnedItemBackgroundColor : theme.itemBackgroundColor
                             highlightedBackgroundColor = groupReferenceData.appearsPinned ? theme.pinnedItemHighlightedBackgroundColor : theme.itemHighlightedBackgroundColor
                         } else {
-                            backgroundColor = xgramCard ? (theme.overallDarkAppearance ? UIColor(rgb: 0x2a1a1c) : UIColor(rgb: 0xffe9e8)) : theme.pinnedItemBackgroundColor
+                            if xgramCard {
+                                backgroundColor = ChatListItemNode.xgramCardBackgroundColor(dark: theme.overallDarkAppearance, pinned: true)
+                            } else {
+                                backgroundColor = theme.pinnedItemBackgroundColor
+                            }
                             highlightedBackgroundColor = theme.pinnedItemHighlightedBackgroundColor
                         }
                     } else {
                         if xgramCard {
-                            backgroundColor = theme.overallDarkAppearance ? UIColor(rgb: 0x1c1c1e) : UIColor(rgb: 0xf2f2f7)
+                            backgroundColor = ChatListItemNode.xgramCardBackgroundColor(dark: theme.overallDarkAppearance, pinned: false)
                         } else if case let .peer(peerData) = item.content, peerData.customMessageListData != nil {
                             backgroundColor = .clear
                         } else {
