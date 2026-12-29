@@ -157,6 +157,7 @@ private enum UrgramSettingsControllerEntry: ItemListNodeEntry {
     case quickSnow(Bool)
     case quickCompactChatList(Bool)
     case quickHideStoriesBar(Bool)
+    case designHeader
     case quickXGramDesign(Bool)
     case applyXGramDesign
     case xgramAccent(Int32)
@@ -280,7 +281,7 @@ private enum UrgramSettingsControllerEntry: ItemListNodeEntry {
         switch self {
         case .signature, .signatureChannel:
             return UrgramSettingsSection.signature.rawValue
-        case .quickHeader, .quickGhost, .quickSnow, .quickCompactChatList, .quickHideStoriesBar, .quickXGramDesign, .applyXGramDesign, .xgramAccent, .xgramBubbleRadius, .xgramFrostedBars, .xgramHolidayLook, .xgramNavIconStyle, .xgramSettingsCards:
+        case .quickHeader, .quickGhost, .quickSnow, .quickCompactChatList, .quickHideStoriesBar, .designHeader, .quickXGramDesign, .applyXGramDesign, .xgramAccent, .xgramBubbleRadius, .xgramFrostedBars, .xgramHolidayLook, .xgramNavIconStyle, .xgramSettingsCards:
             return UrgramSettingsSection.quick.rawValue
         case let .identity(wrapped):
             // The wrapped enums return unified-page section ids
@@ -329,14 +330,15 @@ private enum UrgramSettingsControllerEntry: ItemListNodeEntry {
         case .quickSnow: return -489998
         case .quickCompactChatList: return -489997
         case .quickHideStoriesBar: return -489996
-        case .quickXGramDesign: return -489995
-        case .applyXGramDesign: return -489994
-        case .xgramAccent: return -489993
-        case .xgramBubbleRadius: return -489992
-        case .xgramFrostedBars: return -489991
-        case .xgramHolidayLook: return -489990
-        case .xgramNavIconStyle: return -489989
-        case .xgramSettingsCards: return -489988
+        case .designHeader: return -489995
+        case .quickXGramDesign: return -489994
+        case .applyXGramDesign: return -489993
+        case .xgramAccent: return -489992
+        case .xgramBubbleRadius: return -489991
+        case .xgramFrostedBars: return -489990
+        case .xgramHolidayLook: return -489989
+        case .xgramNavIconStyle: return -489988
+        case .xgramSettingsCards: return -489987
         case let .identity(wrapped): return -400000 + wrapped.stableId
         case let .studio(wrapped): return -300000 + wrapped.stableId
         case .homeHeader: return -200000
@@ -493,10 +495,12 @@ private enum UrgramSettingsControllerEntry: ItemListNodeEntry {
             return self.switchItem(presentationData: presentationData, arguments: arguments, title: urgramText(presentationData, "Compact Chat List", "قائمة محادثات مدمجة"), value: value, keyPath: \.compactChatListLayout)
         case let .quickHideStoriesBar(value):
             return self.switchItem(presentationData: presentationData, arguments: arguments, title: urgramText(presentationData, "Hide Stories Bar", "إخفاء شريط القصص"), value: value, keyPath: \.hideStoriesBar)
+        case .designHeader:
+            return ItemListSectionHeaderItem(presentationData: presentationData, text: urgramText(presentationData, "Design", "تصميم"), sectionId: self.section)
         case let .quickXGramDesign(value):
-            return self.switchItem(presentationData: presentationData, arguments: arguments, title: urgramText(presentationData, "XGram Design", "تصميم XGram"), value: value, keyPath: \.xgramDesignEnabled)
+            return self.switchItem(presentationData: presentationData, arguments: arguments, title: urgramText(presentationData, "Urgram Design", "تصميم Urgram"), value: value, keyPath: \.xgramDesignEnabled)
         case .applyXGramDesign:
-            return ItemListDisclosureItem(presentationData: presentationData, title: urgramText(presentationData, "Apply XGram Look (colors & bubbles)", "تطبيق مظهر XGram (الألوان والفقاعات)"), label: "", sectionId: self.section, style: .blocks, action: {
+            return ItemListDisclosureItem(presentationData: presentationData, title: urgramText(presentationData, "Apply Urgram Look (colors & bubbles)", "تطبيق مظهر Urgram (الألوان والفقاعات)"), label: "", sectionId: self.section, style: .blocks, action: {
                 arguments.applyXGramDesign()
             })
         case let .xgramAccent(value):
@@ -1099,6 +1103,7 @@ private func urgramSettingsControllerEntries(settings: UrgramSettings, isArabic:
     entries.append(.quickSnow(settings.snowEnabled))
     entries.append(.quickCompactChatList(settings.compactChatListLayout))
     entries.append(.quickHideStoriesBar(settings.hideStoriesBar))
+    entries.append(.designHeader)
     entries.append(.quickXGramDesign(settings.xgramDesignEnabled))
     entries.append(.applyXGramDesign)
     entries.append(.xgramAccent(settings.xgramAccent))
