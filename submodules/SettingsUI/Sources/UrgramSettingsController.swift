@@ -287,8 +287,6 @@ private enum UrgramSettingsControllerEntry: ItemListNodeEntry {
             return UrgramSettingsSection.signature.rawValue
         case .quickHeader, .quickGhost, .quickSnow, .quickCompactChatList, .quickHideStoriesBar, .designHeader, .quickXGramDesign, .applyXGramDesign, .xgramAccent, .xgramBubbleRadius, .xgramFrostedBars, .xgramHolidayLook, .xgramNavIconStyle, .xgramSettingsCards:
             return UrgramSettingsSection.quick.rawValue
-        case .aboutDeveloper:
-            return ItemListTextItem(presentationData: presentationData, text: .plain(urgramText(presentationData, "About — Urgram is designed and developed by Abdulbasit Khudair. All rights reserved © 2026. The design, features and identity of this app are his work; please do not copy or redistribute them without permission.", "حولي — Urgram من تصميم وتطوير عبدالباسط خضير. جميع الحقوق محفوظة © 2026. تصميم هذا التطبيق وميزاته وهويته من عمله؛ يُرجى عدم نسخها أو إعادة نشرها دون إذن.")), sectionId: self.section)
         case let .identity(wrapped):
             // The wrapped enums return unified-page section ids
             // themselves (identity 30...32, studio 40...49).
@@ -482,6 +480,8 @@ private enum UrgramSettingsControllerEntry: ItemListNodeEntry {
             return ItemListDisclosureItem(presentationData: presentationData, title: urgramText(presentationData, "The app's official channel", "القناة رسمية للتطبيق"), label: "", sectionId: self.section, style: .blocks, action: {
                 arguments.openChannel()
             })
+        case .aboutDeveloper:
+            return ItemListTextItem(presentationData: presentationData, text: .plain(urgramText(presentationData, "About — Urgram is designed and developed by Abdulbasit Khudair. All rights reserved © 2026. The design, features and identity of this app are his work; please do not copy or redistribute them without permission.", "حولي — Urgram من تصميم وتطوير عبدالباسط خضير. جميع الحقوق محفوظة © 2026. تصميم هذا التطبيق وميزاته وهويته من عمله؛ يُرجى عدم نسخها أو إعادة نشرها دون إذن.")), sectionId: self.section)
         case let .identity(wrapped):
             guard let identityArguments = arguments.identityArguments else {
                 return ItemListTextItem(presentationData: presentationData, text: .plain(""), sectionId: self.section)
