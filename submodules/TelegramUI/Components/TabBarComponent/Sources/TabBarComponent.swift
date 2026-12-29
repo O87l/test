@@ -16,6 +16,40 @@ import TabSelectionRecognizer
 import TabBarLayout
 import TelegramCore
 
+// URGRAM: the user's chosen settings icon — fmicon:setting (Iconify),
+// a rounded hexagon with a center circle, stroke 1.5 on a 24 grid,
+// drawn as a template image so the tab tint applies.
+func urgramSettingsIconImage() -> UIImage? {
+    let size = CGSize(width: 26.0, height: 26.0)
+    let scale = size.width / 24.0
+    let renderer = UIGraphicsImageRenderer(size: size)
+    let image = renderer.image { context in
+        let cg = context.cgContext
+        cg.setStrokeColor(UIColor.black.cgColor)
+        cg.setLineWidth(1.5 * scale)
+        cg.setLineCap(.round)
+        cg.setLineJoin(.round)
+        let points: [(CGFloat, CGFloat)] = [(3, 9.1), (3, 14.88), (5, 18.35), (10.5, 21.53), (13.5, 21.53), (19, 18.35), (21, 14.89), (21, 9.1), (19, 5.64), (13.5, 2.46), (10.5, 2.46), (5, 5.64)]
+        let path = UIBezierPath()
+        for (index, point) in points.enumerated() {
+            let scaled = CGPoint(x: point.0 * scale, y: point.1 * scale)
+            if index == 0 {
+                path.move(to: scaled)
+            } else {
+                path.addLine(to: scaled)
+            }
+        }
+        path.close()
+        path.lineWidth = 1.5 * scale
+        path.lineJoinStyle = .round
+        path.stroke()
+        let circle = UIBezierPath(ovalIn: CGRect(x: 9 * scale, y: 9 * scale, width: 6 * scale, height: 6 * scale))
+        circle.lineWidth = 1.5 * scale
+        circle.stroke()
+    }
+    return image.withRenderingMode(.alwaysTemplate)
+}
+
 /// The items VoiceOver may reach: while search is active every item but the selected one is faded out.
 func tabBarAccessibleItemIds<Id: Hashable>(ids: [Id], selectedId: Id?, isSearchActive: Bool) -> [Id] {
     if !isSearchActive {
@@ -1436,7 +1470,12 @@ private final class ItemComponent: Component {
                         self.imageIcon = imageIcon
                     }
 
-                    let iconImage = urgramNavSymbol.flatMap { UIImage(systemName: $0, withConfiguration: UIImage.SymbolConfiguration(pointSize: 24.0, weight: .semibold))?.withRenderingMode(.alwaysTemplate) } ?? (component.isSelected ? tabBarItem.selectedImage : tabBarItem.image)
+                    let iconImage: UIImage?
+                    if tabBarItem.animationName == "TabSettings" && UrgramFeatureHooks.xgramDesignEnabled && UrgramFeatureHooks.xgramNavIconStyle != 2 {
+                        iconImage = urgramSettingsIconImage()
+                    } else {
+                        iconImage = urgramNavSymbol.flatMap { UIImage(systemName: $0, withConfiguration: UIImage.SymbolConfiguration(pointSize: 24.0, weight: .semibold))?.withRenderingMode(.alwaysTemplate) } ?? (component.isSelected ? tabBarItem.selectedImage : tabBarItem.image)
+                    }
                     let iconSize = imageIcon.update(
                         transition: iconTransition,
                         component: AnyComponent(Image(
