@@ -1275,6 +1275,11 @@ public func urgramSettingsController(context: AccountContext) -> ViewController 
             // URGRAM (item 21): the media picker's HD-photo default is kept
             // in this legacy defaults key (TGMediaAssetsController); writing
             // it makes new photo sends start in HD.
+            // URGRAM (XGram design): turning the design off restores the
+            // stock appearance so flag and theme never desync.
+            if keyPath == \UrgramSettings.xgramDesignEnabled && !value {
+                urgramStudioResetAppearance(context: context)
+            }
             if keyPath == \UrgramSettings.defaultHDPhotos {
                 UserDefaults.standard.set(value, forKey: "TG_photoHighQuality_v0")
             }

@@ -51,17 +51,36 @@ public func makeDefaultPresentationTheme(reference: PresentationBuiltinThemeRefe
     return theme
 }
 
+// URGRAM (XGram design): chat-interior post-process — incoming bubbles
+// and service/date pills take the XGram dark-card color. One place, so
+// preview, chat and context menus agree.
+func urgramXGramChatTheme(_ theme: PresentationTheme) -> PresentationTheme {
+    guard UrgramFeatureHooks.xgramDesignEnabled, theme.overallDarkAppearance else {
+        return theme
+    }
+    let card = UIColor(rgb: 0x23232b)
+    let chat = theme.chat
+    let incoming = chat.message.incoming.withUpdated(bubble: chat.message.incoming.bubble.withUpdated(
+        withWallpaper: chat.message.incoming.bubble.withWallpaper.withUpdated(fill: [card], highlightedFill: UIColor(rgb: 0x2c2c36), stroke: .clear),
+        withoutWallpaper: chat.message.incoming.bubble.withoutWallpaper.withUpdated(fill: [card], highlightedFill: UIColor(rgb: 0x2c2c36), stroke: .clear)))
+    let pill = UIColor(rgb: 0x23232b, alpha: 0.85)
+    let service = chat.serviceMessage.withUpdated(components: chat.serviceMessage.components.withUpdated(
+        withDefaultWallpaper: chat.serviceMessage.components.withDefaultWallpaper.withUpdated(fill: pill, dateFillStatic: pill, dateFillFloating: UIColor(rgb: 0x23232b, alpha: 0.65)),
+        withCustomWallpaper: chat.serviceMessage.components.withCustomWallpaper.withUpdated(fill: pill, dateFillStatic: pill, dateFillFloating: UIColor(rgb: 0x23232b, alpha: 0.65))))
+    return theme.withUpdated(chat: chat.withUpdated(message: chat.message.withUpdated(incoming: incoming), serviceMessage: service))
+}
+
 public func customizePresentationTheme(_ theme: PresentationTheme, editing: Bool, title: String? = nil, accentColor: UIColor?, outgoingAccentColor: UIColor?, backgroundColors: [UInt32], bubbleColors: [UInt32], animateBubbleColors: Bool?, wallpaper: TelegramWallpaper? = nil, baseColor: PresentationThemeBaseColor? = nil) -> PresentationTheme {
     if accentColor == nil && bubbleColors.isEmpty && backgroundColors.isEmpty && wallpaper == nil {
-        return theme
+        return urgramXGramChatTheme(theme)
     }
     switch theme.referenceTheme {
         case .day, .dayClassic, .neutral:
-            return customizeDefaultDayTheme(theme: theme, editing: editing, title: title, accentColor: accentColor, outgoingAccentColor: outgoingAccentColor, backgroundColors: backgroundColors, bubbleColors: bubbleColors, animateBubbleColors: animateBubbleColors ?? false, wallpaper: wallpaper, serviceBackgroundColor: nil)
+            return urgramXGramChatTheme(customizeDefaultDayTheme(theme: theme, editing: editing, title: title, accentColor: accentColor, outgoingAccentColor: outgoingAccentColor, backgroundColors: backgroundColors, bubbleColors: bubbleColors, animateBubbleColors: animateBubbleColors ?? false, wallpaper: wallpaper, serviceBackgroundColor: nil))
         case .night, .neutralNight:
-            return customizeDefaultDarkPresentationTheme(theme: theme, editing: editing, title: title, accentColor: accentColor, backgroundColors: backgroundColors, bubbleColors: bubbleColors, animateBubbleColors: animateBubbleColors ?? false, wallpaper: wallpaper, baseColor: baseColor)
+            return urgramXGramChatTheme(customizeDefaultDarkPresentationTheme(theme: theme, editing: editing, title: title, accentColor: accentColor, backgroundColors: backgroundColors, bubbleColors: bubbleColors, animateBubbleColors: animateBubbleColors ?? false, wallpaper: wallpaper, baseColor: baseColor))
         case .nightAccent:
-            return customizeDefaultDarkTintedPresentationTheme(theme: theme, editing: editing, title: title, accentColor: accentColor, backgroundColors: backgroundColors, bubbleColors: bubbleColors, animateBubbleColors: animateBubbleColors ?? false, wallpaper: wallpaper, baseColor: baseColor)
+            return urgramXGramChatTheme(customizeDefaultDarkTintedPresentationTheme(theme: theme, editing: editing, title: title, accentColor: accentColor, backgroundColors: backgroundColors, bubbleColors: bubbleColors, animateBubbleColors: animateBubbleColors ?? false, wallpaper: wallpaper, baseColor: baseColor))
     }
 }
 
