@@ -149,7 +149,7 @@ private final class UrgramDesignPreviewItem: ListViewItem, ItemListItem {
 private final class UrgramDesignPreviewItemNode: ListViewItemNode {
     private let imageNode: ASImageNode
 
-    override init() {
+    init() {
         self.imageNode = ASImageNode()
         self.imageNode.contentMode = .scaleToFill
         self.imageNode.cornerRadius = 18.0
