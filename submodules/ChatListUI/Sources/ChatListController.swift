@@ -4977,6 +4977,49 @@ public class ChatListControllerImpl: TelegramBaseController, ChatListController 
             self.push(controller)
             return
         }
+
+        // URGRAM (XGram design): vertical create menu — New Story on
+        // top, then message/group/channel (the compose screen carries
+        // the group/channel/secret options at its top).
+        if UrgramSettingsStore.shared.current.xgramDesignEnabled {
+            let strings = self.presentationData.strings
+            let actionSheet = ActionSheetController(presentationData: self.presentationData)
+            let openCompose: () -> Void = { [weak self] in
+                guard let self, let navigationController = self.navigationController as? NavigationController else {
+                    return
+                }
+                if !navigationController.viewControllers.contains(where: { $0 is ComposeController }) {
+                    navigationController.pushViewController(self.context.sharedContext.makeComposeController(context: self.context))
+                }
+            }
+            actionSheet.setItemGroups([
+                ActionSheetItemGroup(items: [
+                    ActionSheetButtonItem(title: strings.StoryFeed_AddStory, color: .accent, action: { [weak self, weak actionSheet] in
+                        actionSheet?.dismissAnimated()
+                        self?.openStoryCamera(fromList: false)
+                    }),
+                    ActionSheetButtonItem(title: strings.Compose_NewMessage, color: .accent, action: { [weak actionSheet] in
+                        actionSheet?.dismissAnimated()
+                        openCompose()
+                    }),
+                    ActionSheetButtonItem(title: strings.Compose_NewGroup, color: .accent, action: { [weak actionSheet] in
+                        actionSheet?.dismissAnimated()
+                        openCompose()
+                    }),
+                    ActionSheetButtonItem(title: strings.Compose_NewChannel, color: .accent, action: { [weak actionSheet] in
+                        actionSheet?.dismissAnimated()
+                        openCompose()
+                    })
+                ]),
+                ActionSheetItemGroup(items: [
+                    ActionSheetButtonItem(title: strings.Common_Cancel, color: .accent, font: .bold, action: { [weak actionSheet] in
+                        actionSheet?.dismissAnimated()
+                    })
+                ])
+            ])
+            self.present(actionSheet, in: .window(.root))
+            return
+        }
         
         guard let navigationController = self.navigationController as? NavigationController else {
             return
