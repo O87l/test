@@ -312,7 +312,7 @@ private enum UrgramDesignControllerEntry: ItemListNodeEntry {
                 }
             })
         case let .snow(value):
-            return ItemListSwitchItem(presentationData: presentationData, systemStyle: .glass, title: urgramText(presentationData, "Snowfall ❄️", "تساقط الثلج ❄️"), value: value, sectionId: self.section, style: .blocks, updated: { value in
+            return ItemListSwitchItem(presentationData: presentationData, systemStyle: .glass, title: urgramText(presentationData, "Snowfall", "تساقط الثلج"), value: value, sectionId: self.section, style: .blocks, updated: { value in
                 UrgramSettingsStore.shared.update { settings in
                     settings.snowEnabled = value
                 }

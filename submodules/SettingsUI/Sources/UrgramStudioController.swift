@@ -1394,7 +1394,7 @@ enum UrgramStudioControllerEntry: ItemListNodeEntry {
         case .ambienceHeader:
             return ItemListSectionHeaderItem(presentationData: presentationData, text: urgramText(presentationData, "Ambience", "أجواء"), sectionId: self.section)
         case let .snowEnabled(value):
-            return ItemListSwitchItem(presentationData: presentationData, systemStyle: .glass, title: urgramText(presentationData, "Snowfall ❄️", "تساقط الثلج ❄️"), value: value, sectionId: self.section, style: .blocks, updated: { value in
+            return ItemListSwitchItem(presentationData: presentationData, systemStyle: .glass, title: urgramText(presentationData, "Snowfall", "تساقط الثلج"), value: value, sectionId: self.section, style: .blocks, updated: { value in
                 arguments.updateHomeFlag(\.snowEnabled, value)
             })
         case let .snowIntensity(value):

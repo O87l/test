@@ -150,6 +150,7 @@ private enum UrgramSettingsControllerEntry: ItemListNodeEntry {
     // to guarantee one card.
     case signature
     case signatureChannel
+    case aboutDeveloper
 
     // URGRAM (XGram-style design): quick toggles card right under the
     // signature — the most-used switches without scrolling. These write
@@ -282,10 +283,12 @@ private enum UrgramSettingsControllerEntry: ItemListNodeEntry {
 
     var section: ItemListSectionId {
         switch self {
-        case .signature, .signatureChannel:
+        case .signature, .signatureChannel, .aboutDeveloper:
             return UrgramSettingsSection.signature.rawValue
         case .quickHeader, .quickGhost, .quickSnow, .quickCompactChatList, .quickHideStoriesBar, .designHeader, .quickXGramDesign, .applyXGramDesign, .xgramAccent, .xgramBubbleRadius, .xgramFrostedBars, .xgramHolidayLook, .xgramNavIconStyle, .xgramSettingsCards:
             return UrgramSettingsSection.quick.rawValue
+        case .aboutDeveloper:
+            return ItemListTextItem(presentationData: presentationData, text: .plain(urgramText(presentationData, "About — Urgram is designed and developed by Abdulbasit Khudair. All rights reserved © 2026. The design, features and identity of this app are his work; please do not copy or redistribute them without permission.", "حولي — Urgram من تصميم وتطوير عبدالباسط خضير. جميع الحقوق محفوظة © 2026. تصميم هذا التطبيق وميزاته وهويته من عمله؛ يُرجى عدم نسخها أو إعادة نشرها دون إذن.")), sectionId: self.section)
         case let .identity(wrapped):
             // The wrapped enums return unified-page section ids
             // themselves (identity 30...32, studio 40...49).
@@ -328,6 +331,7 @@ private enum UrgramSettingsControllerEntry: ItemListNodeEntry {
         // ranges build 40 re-blocked — see the chats block below).
         case .signature: return -499999
         case .signatureChannel: return -499998
+        case .aboutDeveloper: return -499997
         case .quickHeader: return -490000
         case .quickGhost: return -489999
         case .quickSnow: return -489998
@@ -493,7 +497,7 @@ private enum UrgramSettingsControllerEntry: ItemListNodeEntry {
         case let .quickGhost(value):
             return self.switchItem(presentationData: presentationData, arguments: arguments, title: urgramText(presentationData, "Ghost Mode 👻", "وضع الشبح 👻"), value: value, keyPath: \.ghostHideRead)
         case let .quickSnow(value):
-            return self.switchItem(presentationData: presentationData, arguments: arguments, title: urgramText(presentationData, "Snowfall ❄️", "تساقط الثلج ❄️"), value: value, keyPath: \.snowEnabled)
+            return self.switchItem(presentationData: presentationData, arguments: arguments, title: urgramText(presentationData, "Snowfall", "تساقط الثلج"), value: value, keyPath: \.snowEnabled)
         case let .quickCompactChatList(value):
             return self.switchItem(presentationData: presentationData, arguments: arguments, title: urgramText(presentationData, "Compact Chat List", "قائمة محادثات مدمجة"), value: value, keyPath: \.compactChatListLayout)
         case let .quickHideStoriesBar(value):
@@ -573,7 +577,7 @@ private enum UrgramSettingsControllerEntry: ItemListNodeEntry {
         case .ambienceHeader:
             return ItemListSectionHeaderItem(presentationData: presentationData, text: urgramText(presentationData, "Ambience", "أجواء"), sectionId: self.section)
         case let .snowEnabled(value):
-            return self.switchItem(presentationData: presentationData, arguments: arguments, title: urgramText(presentationData, "Snowfall ❄️", "تساقط الثلج ❄️"), value: value, keyPath: \.snowEnabled)
+            return self.switchItem(presentationData: presentationData, arguments: arguments, title: urgramText(presentationData, "Snowfall", "تساقط الثلج"), value: value, keyPath: \.snowEnabled)
         case let .snowIntensity(value):
             return ItemListDisclosureItem(presentationData: presentationData, title: urgramText(presentationData, "Snow Intensity", "كثافة الثلج"), label: urgramStudioSnowIntensityName(value, isArabic: urgramIsArabicLanguage(presentationData)), sectionId: self.section, style: .blocks, action: {
                 arguments.cycleSnowIntensity()
@@ -1098,25 +1102,12 @@ private func urgramSettingsControllerEntries(settings: UrgramSettings, isArabic:
     // entry — see the enum note.)
     entries.append(.signature)
     entries.append(.signatureChannel)
+    entries.append(.aboutDeveloper)
 
-    // URGRAM (XGram-style design): quick-toggle card under the
-    // signature. Ghost is full-edition only, like its section below.
-    entries.append(.quickHeader)
-    if !isClean {
-        entries.append(.quickGhost(settings.ghostHideRead))
-    }
-    entries.append(.quickSnow(settings.snowEnabled))
-    entries.append(.quickCompactChatList(settings.compactChatListLayout))
-    entries.append(.quickHideStoriesBar(settings.hideStoriesBar))
+    // URGRAM: one tidy row into the dedicated Design page (preview +
+    // all design controls live there). Quick toggles were removed at
+    // the user's order; each feature lives in its own section below.
     entries.append(.designHeader)
-    entries.append(.quickXGramDesign(settings.xgramDesignEnabled))
-    entries.append(.applyXGramDesign)
-    entries.append(.xgramAccent(settings.xgramAccent))
-    entries.append(.xgramBubbleRadius(settings.xgramBubbleRadius))
-    entries.append(.xgramFrostedBars(settings.xgramFrostedBars))
-    entries.append(.xgramHolidayLook(settings.xgramHolidayLook))
-    entries.append(.xgramNavIconStyle(settings.xgramNavIconStyle))
-    entries.append(.xgramSettingsCards(settings.xgramSettingsCards))
 
     // (b) banner + identity — the full editor, inline (clean-legal,
     // shown in both editions).
@@ -1128,14 +1119,10 @@ private func urgramSettingsControllerEntries(settings: UrgramSettings, isArabic:
     // are NOT taken from the studio builder: those features live in
     // the native (d)/(e) sections below, so hideStoriesBar and the
     // snow controls each appear exactly once on this page.
-    for entry in studioEntries {
-        switch entry {
-        case .homeHeader, .homeHideStories(_), .homeArchiveHidden(_), .homeHideEdit(_), .homeHideCompose(_), .homeHideStory(_), .ambienceHeader, .snowEnabled(_), .snowIntensity(_):
-            continue
-        default:
-            entries.append(.studio(entry))
-        }
-    }
+    // URGRAM: the old Studio design sections (preview, ready designs,
+    // texts, links, bubbles, background, my designs) were removed at
+    // the user's order — the Design page replaces them.
+    _ = studioEntries
 
     // (d) main interface — hideStoriesBar's single home is here now.
     entries.append(.homeHeader)
