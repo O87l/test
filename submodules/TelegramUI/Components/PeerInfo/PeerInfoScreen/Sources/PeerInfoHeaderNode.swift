@@ -2608,6 +2608,8 @@ final class PeerInfoHeaderNode: ASDisplayNode {
         // the page with an accent hairline at its foot.
         if UrgramFeatureHooks.xgramDesignEnabled && !state.isEditing {
             self.urgramLuxuryOverlayView.isHidden = false
+            // Keep the fade under the avatar/title content, never over it.
+            self.view.insertSubview(self.urgramLuxuryOverlayView, belowSubview: self.regularContentNode.view)
             let overlayFrame = CGRect(origin: CGPoint(x: 0.0, y: 0.0), size: CGSize(width: width, height: apparentBackgroundHeight))
             if additive {
                 transition.updateFrameAdditive(view: self.urgramLuxuryOverlayView, frame: overlayFrame)

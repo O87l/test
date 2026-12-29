@@ -1573,7 +1573,10 @@ private final class ItemComponent: Component {
                         environment: {},
                         containerSize: CGSize(width: 100.0, height: 100.0)
                     )
-                    let iconFrame = CGRect(origin: CGPoint(x: floor((availableSize.width - iconSize.width) * 0.5), y: imageIconY(regular: 3.0, height: iconSize.height)), size: iconSize)
+                    // URGRAM: custom 26pt icons (and the settings avatar)
+                    // sat ~4pt higher than the animated glyphs and looked
+                    // deformed against the bar; align their optical center.
+                    let iconFrame = CGRect(origin: CGPoint(x: floor((availableSize.width - iconSize.width) * 0.5), y: imageIconY(regular: 7.0, height: iconSize.height)), size: iconSize)
                     iconMaxX = iconFrame.maxX
                     if let imageIconView = imageIcon.view {
                         if imageIconView.superview == nil {
