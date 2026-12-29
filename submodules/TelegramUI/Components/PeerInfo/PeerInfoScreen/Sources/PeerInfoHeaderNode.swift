@@ -134,6 +134,11 @@ final class PeerInfoHeaderNode: ASDisplayNode {
     var urgramBannerLayoutSize: CGSize?
     var urgramBannerRenderedSize: CGSize?
     let urgramBannerDisposable = MetaDisposable()
+    // URGRAM (XGram luxury profile): gradient fade + accent hairline
+    // over the banner/cover, blending it into the dark page.
+    let urgramLuxuryOverlayView: UIView
+    let urgramLuxuryGradientLayer: CAGradientLayer
+    let urgramLuxuryAccentLine: UIView
     let backgroundCover = ComponentView<Empty>()
     let giftsCover = ComponentView<Empty>()
     var didSetupBackgroundCover = false
@@ -367,6 +372,16 @@ final class PeerInfoHeaderNode: ASDisplayNode {
         self.urgramBannerNode.contentMode = .scaleToFill
         self.urgramBannerNode.isUserInteractionEnabled = false
         self.urgramBannerNode.isHidden = true
+
+        self.urgramLuxuryOverlayView = UIView()
+        self.urgramLuxuryOverlayView.isUserInteractionEnabled = false
+        self.urgramLuxuryGradientLayer = CAGradientLayer()
+        self.urgramLuxuryGradientLayer.colors = [UIColor.clear.cgColor, UIColor(rgb: 0x0b0e1a, alpha: 0.55).cgColor, UIColor(rgb: 0x0b0e1a).cgColor]
+        self.urgramLuxuryGradientLayer.locations = [0.0, 0.62, 1.0]
+        self.urgramLuxuryOverlayView.layer.addSublayer(self.urgramLuxuryGradientLayer)
+        self.urgramLuxuryAccentLine = UIView()
+        self.urgramLuxuryAccentLine.isUserInteractionEnabled = false
+        self.urgramLuxuryOverlayView.addSubview(self.urgramLuxuryAccentLine)
         
         self.buttonsContainerNode = SparseNode()
         self.buttonsContainerNode.clipsToBounds = true
@@ -415,6 +430,7 @@ final class PeerInfoHeaderNode: ASDisplayNode {
         self.usernameNodeContainer.addSubnode(self.usernameNode)
 
         self.addSubnode(self.urgramBannerNode)
+        self.view.addSubview(self.urgramLuxuryOverlayView)
 
         self.regularContentNode.addSubnode(self.avatarClippingNode)
         self.avatarClippingNode.addSubnode(self.avatarListNode)
@@ -2586,6 +2602,26 @@ final class PeerInfoHeaderNode: ASDisplayNode {
             self.urgramBannerRenderedSize = nil
             self.urgramBannerNode.image = nil
             self.urgramBannerDisposable.set(nil)
+        }
+
+        // URGRAM (XGram luxury profile): fade the banner/cover into
+        // the page with an accent hairline at its foot.
+        if UrgramFeatureHooks.xgramDesignEnabled && !state.isEditing {
+            self.urgramLuxuryOverlayView.isHidden = false
+            let overlayFrame = CGRect(origin: CGPoint(x: 0.0, y: 0.0), size: CGSize(width: width, height: apparentBackgroundHeight))
+            if additive {
+                transition.updateFrameAdditive(view: self.urgramLuxuryOverlayView, frame: overlayFrame)
+            } else {
+                transition.updateFrame(view: self.urgramLuxuryOverlayView, frame: overlayFrame)
+            }
+            self.urgramLuxuryGradientLayer.frame = CGRect(origin: .zero, size: overlayFrame.size)
+            let accentPalette: [UInt32] = [0xff3b30, 0x30d158, 0x0a84ff, 0xbf5af2, 0xff9f0a]
+            self.urgramLuxuryAccentLine.backgroundColor = UIColor(rgb: accentPalette[min(max(Int(UrgramFeatureHooks.xgramAccent), 0), accentPalette.count - 1)])
+            self.urgramLuxuryAccentLine.frame = CGRect(x: 16.0, y: overlayFrame.height - 2.0, width: max(0.0, width - 32.0), height: 2.0)
+            self.urgramLuxuryAccentLine.layer.cornerRadius = 1.0
+            navigationTransition.updateAlpha(layer: self.urgramLuxuryOverlayView.layer, alpha: backgroundBannerAlpha)
+        } else {
+            self.urgramLuxuryOverlayView.isHidden = true
         }
 
         if let profileGiftsContext, let peer {
