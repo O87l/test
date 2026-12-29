@@ -1,0 +1,366 @@
+import Foundation
+import UIKit
+import Display
+import AsyncDisplayKit
+import SwiftSignalKit
+import TelegramCore
+import TelegramPresentationData
+import TelegramUIPreferences
+import ItemListUI
+import PresentationDataUtils
+import AccountContext
+
+// URGRAM (تصميم): the dedicated Design page. First thing the user sees
+// is a live preview of the design (chat-list card, chat bubbles, input
+// bar, navigation bar) rendered from the current settings; below it,
+// every design control: accent color, message corners, frosted bars,
+// holiday look, navigation icons, settings cards, snowfall, compact
+// list, stories bar. Changing any control re-renders the preview.
+
+private func urgramDesignAccentColors(_ accent: Int32) -> (UIColor, UIColor) {
+    let palette: [(UInt32, UInt32)] = [(0xff3b30, 0xe02b20), (0x30d158, 0x1f9d4d), (0x0a84ff, 0x0060df), (0xbf5af2, 0x8e2de2), (0xff9f0a, 0xe07b00)]
+    let pair = palette[min(max(Int(accent), 0), palette.count - 1)]
+    return (UIColor(rgb: pair.0), UIColor(rgb: pair.1))
+}
+
+private func urgramDesignPreviewImage(settings: UrgramSettings, isArabic: Bool, width: CGFloat) -> UIImage {
+    let height: CGFloat = 340.0
+    let (accent, accentDeep) = urgramDesignAccentColors(settings.xgramAccent)
+    let page = UIColor(rgb: 0x0b0e1a)
+    let card = UIColor(rgb: 0x23232b)
+    let radius = CGFloat(min(max(settings.xgramBubbleRadius, 8), 28))
+    let renderer = UIGraphicsImageRenderer(size: CGSize(width: width, height: height))
+    return renderer.image { context in
+        let cg = context.cgContext
+        page.setFill()
+        cg.fill(CGRect(x: 0, y: 0, width: width, height: height))
+        // Chat-list card row.
+        card.setFill()
+        UIBezierPath(roundedRect: CGRect(x: 12, y: 12, width: width - 24, height: 64), cornerRadius: 18).fill()
+        accent.setFill()
+        cg.fillEllipse(in: CGRect(x: 24, y: 24, width: 40, height: 40))
+        UIColor.white.setFill()
+        UIBezierPath(roundedRect: CGRect(x: 76, y: 26, width: 110, height: 12), cornerRadius: 6).fill()
+        UIColor(rgb: 0xffffff, alpha: 0.45).setFill()
+        UIBezierPath(roundedRect: CGRect(x: 76, y: 46, width: 150, height: 10), cornerRadius: 5).fill()
+        accent.setFill()
+        UIBezierPath(roundedRect: CGRect(x: width - 64, y: 44, width: 40, height: 20), cornerRadius: 10).fill()
+        // Incoming bubble (dark card).
+        card.setFill()
+        UIBezierPath(roundedRect: CGRect(x: 12, y: 96, width: width * 0.58, height: 52), cornerRadius: radius).fill()
+        UIColor(rgb: 0xffffff, alpha: 0.85).setFill()
+        UIBezierPath(roundedRect: CGRect(x: 26, y: 110, width: width * 0.42, height: 10), cornerRadius: 5).fill()
+        UIColor(rgb: 0xffffff, alpha: 0.4).setFill()
+        UIBezierPath(roundedRect: CGRect(x: 26, y: 128, width: width * 0.3, height: 10), cornerRadius: 5).fill()
+        // Outgoing bubble (accent gradient).
+        let outgoingRect = CGRect(x: width * 0.34, y: 160, width: width * 0.58, height: 52)
+        let gradient = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(), colors: [accent.cgColor, accentDeep.cgColor] as CFArray, locations: [0, 1])!
+        cg.saveGState()
+        UIBezierPath(roundedRect: outgoingRect, cornerRadius: radius).addClip()
+        cg.drawLinearGradient(gradient, start: CGPoint(x: outgoingRect.minX, y: outgoingRect.minY), end: CGPoint(x: outgoingRect.maxX, y: outgoingRect.maxY), options: [])
+        cg.restoreGState()
+        UIColor(rgb: 0xffffff, alpha: 0.9).setFill()
+        UIBezierPath(roundedRect: CGRect(x: outgoingRect.minX + 14, y: 174, width: width * 0.36, height: 10), cornerRadius: 5).fill()
+        UIColor(rgb: 0xffffff, alpha: 0.55).setFill()
+        UIBezierPath(roundedRect: CGRect(x: outgoingRect.minX + 14, y: 192, width: width * 0.24, height: 10), cornerRadius: 5).fill()
+        // Input bar.
+        let barAlpha: CGFloat = settings.xgramFrostedBars ? 0.82 : 1.0
+        UIColor(rgb: 0x14141c, alpha: barAlpha).setFill()
+        UIBezierPath(roundedRect: CGRect(x: 12, y: 228, width: width - 24, height: 48), cornerRadius: 24).fill()
+        card.setFill()
+        UIBezierPath(roundedRect: CGRect(x: 52, y: 236, width: width - 128, height: 32), cornerRadius: 16).fill()
+        accent.setStroke()
+        let inputStroke = UIBezierPath(roundedRect: CGRect(x: 52, y: 236, width: width - 128, height: 32), cornerRadius: 16)
+        inputStroke.lineWidth = 1.0
+        inputStroke.stroke()
+        accent.setFill()
+        cg.fillEllipse(in: CGRect(x: width - 64, y: 236, width: 32, height: 32))
+        // Navigation bar: five icon slots, selected in accent.
+        UIColor(rgb: 0x101018, alpha: barAlpha).setFill()
+        UIBezierPath(roundedRect: CGRect(x: 12, y: 288, width: width - 24, height: 44), cornerRadius: 22).fill()
+        for index in 0 ..< 5 {
+            let centerX = 12 + (width - 24) * (CGFloat(index) + 0.5) / 5.0
+            if index == 1 {
+                accent.setFill()
+            } else {
+                UIColor(rgb: 0xffffff, alpha: 0.5).setFill()
+            }
+            cg.fillEllipse(in: CGRect(x: centerX - 9, y: 301, width: 18, height: 18))
+        }
+        if settings.xgramHolidayLook {
+            UIColor(rgb: 0xffffff, alpha: 0.8).setFill()
+            for index in 0 ..< 40 {
+                let x = CGFloat((index * 73) % Int(max(width, 1)))
+                let y = CGFloat((index * 41) % 330)
+                cg.fillEllipse(in: CGRect(x: x, y: y, width: 3, height: 3))
+            }
+        }
+    }
+}
+
+private final class UrgramDesignPreviewItem: ListViewItem, ItemListItem {
+    let presentationData: ItemListPresentationData
+    let settings: UrgramSettings
+    let sectionId: ItemListSectionId
+
+    init(presentationData: ItemListPresentationData, settings: UrgramSettings, sectionId: ItemListSectionId) {
+        self.presentationData = presentationData
+        self.settings = settings
+        self.sectionId = sectionId
+    }
+
+    func nodeConfiguredForParams(async: @escaping (@escaping () -> Void) -> Void, params: ListViewItemLayoutParams, synchronousLoads: Bool, neighbors: ListViewItemNeighbors, completion: @escaping (ListViewItemNode, @escaping () -> (Signal<Void, NoError>?, (ListViewItemApply) -> Void)) -> Void) {
+        async {
+            let node = UrgramDesignPreviewItemNode()
+            let (layout, apply) = node.asyncLayout()(self, params, itemListNeighbors(item: self, topFacet: neighbors.previous?.base(ItemListNeighborFacet.self), bottomFacet: neighbors.next?.base(ItemListNeighborFacet.self)))
+            node.contentSize = layout.contentSize
+            node.insets = layout.insets
+            Queue.mainQueue().async {
+                completion(node, {
+                    return (nil, { _ in apply() })
+                })
+            }
+        }
+    }
+
+    func updateNode(async: @escaping (@escaping () -> Void) -> Void, node: @escaping () -> ListViewItemNode, params: ListViewItemLayoutParams, neighbors: ListViewItemNeighbors, animation: ListViewItemUpdateAnimation, completion: @escaping (ListViewItemNodeLayout, @escaping (ListViewItemApply) -> Void) -> Void) {
+        Queue.mainQueue().async {
+            if let nodeValue = node() as? UrgramDesignPreviewItemNode {
+                let makeLayout = nodeValue.asyncLayout()
+                async {
+                    let (layout, apply) = makeLayout(self, params, itemListNeighbors(item: self, topFacet: neighbors.previous?.base(ItemListNeighborFacet.self), bottomFacet: neighbors.next?.base(ItemListNeighborFacet.self)))
+                    Queue.mainQueue().async {
+                        completion(layout, { _ in
+                            apply()
+                        })
+                    }
+                }
+            }
+        }
+    }
+
+    var selectable: Bool = false
+
+    func selected(listView: ListView) {
+        listView.clearHighlightAnimated(true)
+    }
+}
+
+private final class UrgramDesignPreviewItemNode: ListViewItemNode {
+    private let imageNode: ASImageNode
+
+    override init() {
+        self.imageNode = ASImageNode()
+        self.imageNode.contentMode = .scaleToFill
+        self.imageNode.cornerRadius = 18.0
+        self.imageNode.clipsToBounds = true
+        super.init(layerBacked: false)
+        self.addSubnode(self.imageNode)
+    }
+
+    func asyncLayout() -> (_ item: UrgramDesignPreviewItem, _ params: ListViewItemLayoutParams, _ neighbors: ItemListNeighbors) -> (ListViewItemNodeLayout, () -> Void) {
+        return { [weak self] item, params, neighbors in
+            let insets = itemListNeighborsGroupedInsets(neighbors, params)
+            let contentWidth = params.width - params.leftInset - params.rightInset
+            let height: CGFloat = 340.0
+            let isArabic = urgramIsArabicLanguage(item.presentationData)
+            let image = urgramDesignPreviewImage(settings: item.settings, isArabic: isArabic, width: contentWidth)
+            let layout = ListViewItemNodeLayout(contentSize: CGSize(width: params.width, height: height), insets: insets)
+            return (layout, { [weak self] in
+                guard let self else {
+                    return
+                }
+                self.imageNode.image = image
+                self.imageNode.frame = CGRect(x: params.leftInset, y: 0.0, width: contentWidth, height: height)
+            })
+        }
+    }
+}
+
+private enum UrgramDesignSection: Int32 {
+    case preview
+    case controls
+}
+
+private enum UrgramDesignControllerEntry: ItemListNodeEntry {
+    case preview(UrgramSettings)
+    case header
+    case designEnabled(Bool)
+    case accent(Int32)
+    case bubbleRadius(Int32)
+    case frostedBars(Bool)
+    case holidayLook(Bool)
+    case navIconStyle(Int32)
+    case settingsCards(Bool)
+    case snow(Bool)
+    case compactChatList(Bool)
+    case hideStoriesBar(Bool)
+
+    var section: ItemListSectionId {
+        switch self {
+        case .preview:
+            return UrgramDesignSection.preview.rawValue
+        default:
+            return UrgramDesignSection.controls.rawValue
+        }
+    }
+
+    var stableId: Int32 {
+        switch self {
+        case .preview: return 0
+        case .header: return 10
+        case .designEnabled: return 11
+        case .accent: return 12
+        case .bubbleRadius: return 13
+        case .frostedBars: return 14
+        case .holidayLook: return 15
+        case .navIconStyle: return 16
+        case .settingsCards: return 17
+        case .snow: return 18
+        case .compactChatList: return 19
+        case .hideStoriesBar: return 20
+        }
+    }
+
+    static func <(lhs: UrgramDesignControllerEntry, rhs: UrgramDesignControllerEntry) -> Bool {
+        if lhs.section != rhs.section {
+            return lhs.section < rhs.section
+        }
+        return lhs.stableId < rhs.stableId
+    }
+
+    static func ==(lhs: UrgramDesignControllerEntry, rhs: UrgramDesignControllerEntry) -> Bool {
+        switch (lhs, rhs) {
+        case let (.preview(lhsSettings), .preview(rhsSettings)):
+            return lhsSettings.xgramAccent == rhsSettings.xgramAccent && lhsSettings.xgramBubbleRadius == rhsSettings.xgramBubbleRadius && lhsSettings.xgramFrostedBars == rhsSettings.xgramFrostedBars && lhsSettings.xgramHolidayLook == rhsSettings.xgramHolidayLook && lhsSettings.xgramNavIconStyle == rhsSettings.xgramNavIconStyle
+        case (.header, .header):
+            return true
+        case let (.designEnabled(lhsValue), .designEnabled(rhsValue)):
+            return lhsValue == rhsValue
+        case let (.accent(lhsValue), .accent(rhsValue)):
+            return lhsValue == rhsValue
+        case let (.bubbleRadius(lhsValue), .bubbleRadius(rhsValue)):
+            return lhsValue == rhsValue
+        case let (.frostedBars(lhsValue), .frostedBars(rhsValue)):
+            return lhsValue == rhsValue
+        case let (.holidayLook(lhsValue), .holidayLook(rhsValue)):
+            return lhsValue == rhsValue
+        case let (.navIconStyle(lhsValue), .navIconStyle(rhsValue)):
+            return lhsValue == rhsValue
+        case let (.settingsCards(lhsValue), .settingsCards(rhsValue)):
+            return lhsValue == rhsValue
+        case let (.snow(lhsValue), .snow(rhsValue)):
+            return lhsValue == rhsValue
+        case let (.compactChatList(lhsValue), .compactChatList(rhsValue)):
+            return lhsValue == rhsValue
+        case let (.hideStoriesBar(lhsValue), .hideStoriesBar(rhsValue)):
+            return lhsValue == rhsValue
+        default:
+            return false
+        }
+    }
+
+    func item(presentationData: ItemListPresentationData, arguments: Any) -> ListViewItem {
+        switch self {
+        case let .preview(settings):
+            return UrgramDesignPreviewItem(presentationData: presentationData, settings: settings, sectionId: self.section)
+        case .header:
+            return ItemListSectionHeaderItem(presentationData: presentationData, text: urgramText(presentationData, "Colors & Controls", "الألوان والتحكم"), sectionId: self.section)
+        case let .designEnabled(value):
+            return ItemListSwitchItem(presentationData: presentationData, systemStyle: .glass, title: urgramText(presentationData, "Urgram Design", "تصميم Urgram"), value: value, sectionId: self.section, style: .blocks, updated: { value in
+                UrgramSettingsStore.shared.update { settings in
+                    settings.xgramDesignEnabled = value
+                }
+            })
+        case let .accent(value):
+            let names = [urgramText(presentationData, "Crimson", "قرمزي"), urgramText(presentationData, "Green", "أخضر"), urgramText(presentationData, "Blue", "أزرق"), urgramText(presentationData, "Purple", "بنفسجي"), urgramText(presentationData, "Orange", "برتقالي")]
+            return ItemListDisclosureItem(presentationData: presentationData, title: urgramText(presentationData, "Accent Color", "لون التمييز"), label: names[min(max(Int(value), 0), names.count - 1)], sectionId: self.section, style: .blocks, action: {
+                UrgramSettingsStore.shared.update { settings in
+                    settings.xgramAccent = (settings.xgramAccent + 1) % 5
+                }
+            })
+        case let .bubbleRadius(value):
+            return UrgramStudioSliderItem(systemStyle: .glass, theme: presentationData.theme, title: urgramText(presentationData, "Message Corners", "زوايا الرسائل") + " — \(value)", value: CGFloat(value - 8) / 20.0, sectionId: self.section, updated: { newValue in
+                let radius = Int32(8 + (newValue * 20.0).rounded())
+                UrgramSettingsStore.shared.update { settings in
+                    settings.xgramBubbleRadius = min(28, max(8, radius))
+                }
+            })
+        case let .frostedBars(value):
+            return ItemListSwitchItem(presentationData: presentationData, systemStyle: .glass, title: urgramText(presentationData, "Frosted Bars", "أشرطة زجاجية"), value: value, sectionId: self.section, style: .blocks, updated: { value in
+                UrgramSettingsStore.shared.update { settings in
+                    settings.xgramFrostedBars = value
+                }
+            })
+        case let .holidayLook(value):
+            return ItemListSwitchItem(presentationData: presentationData, systemStyle: .glass, title: urgramText(presentationData, "Holiday Look", "مظهر العطلة"), value: value, sectionId: self.section, style: .blocks, updated: { value in
+                UrgramSettingsStore.shared.update { settings in
+                    settings.xgramHolidayLook = value
+                }
+            })
+        case let .navIconStyle(value):
+            let names = [urgramText(presentationData, "Lube", "Lube"), urgramText(presentationData, "Outline", "خطية"), urgramText(presentationData, "Telegram", "تيليجرام")]
+            return ItemListDisclosureItem(presentationData: presentationData, title: urgramText(presentationData, "Navigation Icons", "أيقونات شريط التنقل"), label: names[min(max(Int(value), 0), names.count - 1)], sectionId: self.section, style: .blocks, action: {
+                UrgramSettingsStore.shared.update { settings in
+                    settings.xgramNavIconStyle = (settings.xgramNavIconStyle + 1) % 3
+                }
+            })
+        case let .settingsCards(value):
+            return ItemListSwitchItem(presentationData: presentationData, systemStyle: .glass, title: urgramText(presentationData, "Settings Page: Cards", "صفحة الإعدادات: كروت"), value: value, sectionId: self.section, style: .blocks, updated: { value in
+                UrgramSettingsStore.shared.update { settings in
+                    settings.xgramSettingsCards = value
+                }
+            })
+        case let .snow(value):
+            return ItemListSwitchItem(presentationData: presentationData, systemStyle: .glass, title: urgramText(presentationData, "Snowfall ❄️", "تساقط الثلج ❄️"), value: value, sectionId: self.section, style: .blocks, updated: { value in
+                UrgramSettingsStore.shared.update { settings in
+                    settings.snowEnabled = value
+                }
+            })
+        case let .compactChatList(value):
+            return ItemListSwitchItem(presentationData: presentationData, systemStyle: .glass, title: urgramText(presentationData, "Compact Chat List", "قائمة محادثات مدمجة"), value: value, sectionId: self.section, style: .blocks, updated: { value in
+                UrgramSettingsStore.shared.update { settings in
+                    settings.compactChatListLayout = value
+                }
+            })
+        case let .hideStoriesBar(value):
+            return ItemListSwitchItem(presentationData: presentationData, systemStyle: .glass, title: urgramText(presentationData, "Hide Stories Bar", "إخفاء شريط القصص"), value: value, sectionId: self.section, style: .blocks, updated: { value in
+                UrgramSettingsStore.shared.update { settings in
+                    settings.hideStoriesBar = value
+                }
+            })
+        }
+    }
+}
+
+public func urgramDesignController(context: AccountContext) -> ViewController {
+    let signal = combineLatest(queue: .mainQueue(),
+        context.sharedContext.presentationData,
+        UrgramSettingsStore.shared.settingsSignal
+    )
+    |> deliverOnMainQueue
+    |> map { presentationData, settings -> (ItemListControllerState, (ItemListNodeState, Any)) in
+        var presentationData = presentationData
+        let updatedTheme = presentationData.theme.withModalBlocksBackground()
+        presentationData = presentationData.withUpdated(theme: updatedTheme)
+        let isArabic = presentationData.strings.primaryComponent.languageCode.hasPrefix("ar")
+        let controllerState = ItemListControllerState(presentationData: ItemListPresentationData(presentationData), title: .text(isArabic ? "تصميم" : "Design"), leftNavigationButton: nil, rightNavigationButton: nil, backNavigationButton: ItemListBackButton(title: presentationData.strings.Common_Back))
+        let entries: [UrgramDesignControllerEntry] = [
+            .preview(settings),
+            .header,
+            .designEnabled(settings.xgramDesignEnabled),
+            .accent(settings.xgramAccent),
+            .bubbleRadius(settings.xgramBubbleRadius),
+            .frostedBars(settings.xgramFrostedBars),
+            .holidayLook(settings.xgramHolidayLook),
+            .navIconStyle(settings.xgramNavIconStyle),
+            .settingsCards(settings.xgramSettingsCards),
+            .snow(settings.snowEnabled),
+            .compactChatList(settings.compactChatListLayout),
+            .hideStoriesBar(settings.hideStoriesBar)
+        ]
+        let listState = ItemListNodeState(presentationData: ItemListPresentationData(presentationData), entries: entries, style: .blocks, animateChanges: true)
+        return (controllerState, (listState, ()))
+    }
+    return ItemListController(context: context, state: signal)
+}

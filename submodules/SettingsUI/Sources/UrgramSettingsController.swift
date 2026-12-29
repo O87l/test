@@ -56,6 +56,7 @@ private final class UrgramSettingsControllerArguments {
     let exportChat: () -> Void
     // URGRAM (XGram design): one-tap apply of the XGram look.
     let applyXGramDesign: () -> Void
+    let openDesign: () -> Void
 
     // URGRAM (build 39): the unified page renders the Studio and the
     // identity editor inline; wrapped entries delegate to these
@@ -82,7 +83,8 @@ private final class UrgramSettingsControllerArguments {
         cycleRecentStickerLimit: @escaping () -> Void,
         cycleTranslationProvider: @escaping () -> Void,
         exportChat: @escaping () -> Void,
-        applyXGramDesign: @escaping () -> Void
+        applyXGramDesign: @escaping () -> Void,
+        openDesign: @escaping () -> Void
     ) {
         self.update = update
         self.openFonts = openFonts
@@ -103,6 +105,7 @@ private final class UrgramSettingsControllerArguments {
         self.cycleTranslationProvider = cycleTranslationProvider
         self.exportChat = exportChat
         self.applyXGramDesign = applyXGramDesign
+        self.openDesign = openDesign
     }
 }
 
@@ -496,7 +499,9 @@ private enum UrgramSettingsControllerEntry: ItemListNodeEntry {
         case let .quickHideStoriesBar(value):
             return self.switchItem(presentationData: presentationData, arguments: arguments, title: urgramText(presentationData, "Hide Stories Bar", "إخفاء شريط القصص"), value: value, keyPath: \.hideStoriesBar)
         case .designHeader:
-            return ItemListSectionHeaderItem(presentationData: presentationData, text: urgramText(presentationData, "Design", "تصميم"), sectionId: self.section)
+            return ItemListDisclosureItem(presentationData: presentationData, title: urgramText(presentationData, "Design", "تصميم"), label: urgramText(presentationData, "Preview & Colors", "معاينة وألوان"), sectionId: self.section, style: .blocks, action: {
+                arguments.openDesign()
+            })
         case let .quickXGramDesign(value):
             return self.switchItem(presentationData: presentationData, arguments: arguments, title: urgramText(presentationData, "Urgram Design", "تصميم Urgram"), value: value, keyPath: \.xgramDesignEnabled)
         case .applyXGramDesign:
@@ -1562,6 +1567,9 @@ public func urgramSettingsController(context: AccountContext) -> ViewController 
                 settings.hideStoriesBar = false
             }
             urgramStudioApplyDesign(context: context, design: urgramXGramDesign)
+        },
+        openDesign: {
+            pushImpl?(urgramDesignController(context: context))
         }
     )
 
