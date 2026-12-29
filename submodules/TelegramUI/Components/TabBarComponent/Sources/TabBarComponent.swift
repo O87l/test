@@ -14,6 +14,7 @@ import AppBundle
 import SearchBarNode
 import TabSelectionRecognizer
 import TabBarLayout
+import TelegramCore
 
 /// The items VoiceOver may reach: while search is active every item but the selected one is faded out.
 func tabBarAccessibleItemIds<Id: Hashable>(ids: [Id], selectedId: Id?, isSearchActive: Bool) -> [Id] {
@@ -1353,7 +1354,28 @@ private final class ItemComponent: Component {
                 title = tabBarItem.title ?? " "
                 badgeValue = tabBarItem.badgeValue
 
-                if let animationName = tabBarItem.animationName {
+                // URGRAM (XGram/Lube navigation icons): user-chosen SF
+                // Symbol tab icons replace the animated originals.
+                // Style 0 = Lube filled, 1 = outline, 2 = Telegram.
+                let urgramNavSymbol: String? = {
+                    guard UrgramFeatureHooks.xgramDesignEnabled, UrgramFeatureHooks.xgramNavIconStyle != 2, let animationName = tabBarItem.animationName else {
+                        return nil
+                    }
+                    let filled = UrgramFeatureHooks.xgramNavIconStyle == 0
+                    switch animationName {
+                    case "TabChats":
+                        return filled ? "message.fill" : "message"
+                    case "TabCalls":
+                        return filled ? "phone.fill" : "phone"
+                    case "TabNews":
+                        return filled ? "newspaper.fill" : "newspaper"
+                    case "TabSettings":
+                        return filled ? "gearshape.fill" : "gearshape"
+                    default:
+                        return nil
+                    }
+                }()
+                if let animationName = tabBarItem.animationName, urgramNavSymbol == nil {
                     if let imageIcon = self.imageIcon {
                         self.imageIcon = nil
                         imageIcon.view?.removeFromSuperview()
@@ -1414,7 +1436,7 @@ private final class ItemComponent: Component {
                         self.imageIcon = imageIcon
                     }
 
-                    let iconImage = component.isSelected ? tabBarItem.selectedImage : tabBarItem.image
+                    let iconImage = urgramNavSymbol.flatMap { UIImage(systemName: $0, withConfiguration: UIImage.SymbolConfiguration(pointSize: 24.0, weight: .semibold))?.withRenderingMode(.alwaysTemplate) } ?? (component.isSelected ? tabBarItem.selectedImage : tabBarItem.image)
                     let iconSize = imageIcon.update(
                         transition: iconTransition,
                         component: AnyComponent(Image(

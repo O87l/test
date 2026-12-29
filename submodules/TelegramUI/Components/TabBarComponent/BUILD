@@ -26,6 +26,7 @@ swift_library(
         "//submodules/SearchBarNode",
         "//submodules/TelegramUI/Components/TabSelectionRecognizer",
         "//submodules/TelegramUI/Components/TabBarLayout",
+        "//submodules/TelegramCore:TelegramCore",
     ],
     visibility = [
         "//visibility:public",

@@ -89,7 +89,7 @@ public struct PresentationChatBubbleCorners: Equatable, Hashable {
         // URGRAM (XGram design): generous 20pt bubble radius with merged
         // corners while the design is on, without a manual apply tap.
         if UrgramFeatureHooks.xgramDesignEnabled {
-            self.init(mainRadius: max(CGFloat(settings.mainRadius), 20.0), auxiliaryRadius: max(CGFloat(settings.auxiliaryRadius), 10.0), mergeBubbleCorners: true, bubbleMode: settings.bubbleMode, serifMessageText: settings.serifMessageFont)
+            self.init(mainRadius: CGFloat(min(max(UrgramFeatureHooks.xgramBubbleRadius, 8), 28)), auxiliaryRadius: CGFloat(min(max(UrgramFeatureHooks.xgramBubbleRadius, 8), 28)) / 2.0, mergeBubbleCorners: true, bubbleMode: settings.bubbleMode, serifMessageText: settings.serifMessageFont)
         } else {
             self.init(mainRadius: CGFloat(settings.mainRadius), auxiliaryRadius: CGFloat(settings.auxiliaryRadius), mergeBubbleCorners: settings.mergeBubbleCorners, bubbleMode: settings.bubbleMode, serifMessageText: settings.serifMessageFont)
         }

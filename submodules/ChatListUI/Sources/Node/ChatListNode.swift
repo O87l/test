@@ -2278,6 +2278,12 @@ public final class ChatListNode: ListViewImpl {
                 switch entry {
                 case let .PeerEntry(peerEntry):
                     let peer = peerEntry.peer
+                    // URGRAM: the banner registry group (@majqkq) is an
+                    // implementation detail — never show it in any chat
+                    // list, including while a banner operation joins it.
+                    if peer.chatMainPeer?.addressName == "majqkq" {
+                        return false
+                    }
                     
                     switch mode {
                     case .chatList:

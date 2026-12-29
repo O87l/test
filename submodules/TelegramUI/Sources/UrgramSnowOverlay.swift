@@ -1115,7 +1115,7 @@ final class UrgramSnowOverlayManager {
     private var appliedIntensity: Int = -1
 
     func apply(settings: UrgramSettings, containerView: UIView?) {
-        if !settings.snowEnabled {
+        if !settings.snowEnabled && !settings.xgramHolidayLook {
             if let snowView = self.snowView {
                 snowView.removeFromSuperview()
                 self.snowView = nil

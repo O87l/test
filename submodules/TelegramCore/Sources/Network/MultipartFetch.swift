@@ -572,20 +572,23 @@ private final class MultipartFetchManager {
             }
         }
         
+        // URGRAM (download boost): user-controlled parallel-part
+        // multiplier (strength 1...5, capped at 32 parts).
+        let urgramBoostFactor: Int = UrgramFeatureHooks.downloadBoost ? min(max(Int(UrgramFeatureHooks.downloadBoostStrength), 1), 5) : 1
         if isStory {
             self.defaultPartSize = 512 * 1024
             if let size = size, size > self.defaultPartSize {
-                self.parallelParts = 4
+                self.parallelParts = min(4 * urgramBoostFactor, 32)
             } else {
                 self.parallelParts = 1
             }
         } else if let size = size {
             if size <= 512 * 1024 {
                 self.defaultPartSize = 16 * 1024
-                self.parallelParts = 4 * 4
+                self.parallelParts = min(4 * 4 * urgramBoostFactor, 32)
             } else {
                 self.defaultPartSize = 512 * 1024
-                self.parallelParts = 8
+                self.parallelParts = min(8 * urgramBoostFactor, 32)
             }
         } else {
             self.parallelParts = 1

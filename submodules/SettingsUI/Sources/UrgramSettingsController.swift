@@ -159,6 +159,13 @@ private enum UrgramSettingsControllerEntry: ItemListNodeEntry {
     case quickHideStoriesBar(Bool)
     case quickXGramDesign(Bool)
     case applyXGramDesign
+    case xgramAccent(Int32)
+    case xgramBubbleRadius(Int32)
+    case xgramFrostedBars(Bool)
+    case xgramHolidayLook(Bool)
+    case xgramNavIconStyle(Int32)
+    case xgramSettingsCards(Bool)
+    case downloadBoostStrength(Int32)
 
     case identity(UrgramIdentityControllerEntry)
 
@@ -273,7 +280,7 @@ private enum UrgramSettingsControllerEntry: ItemListNodeEntry {
         switch self {
         case .signature, .signatureChannel:
             return UrgramSettingsSection.signature.rawValue
-        case .quickHeader, .quickGhost, .quickSnow, .quickCompactChatList, .quickHideStoriesBar, .quickXGramDesign, .applyXGramDesign:
+        case .quickHeader, .quickGhost, .quickSnow, .quickCompactChatList, .quickHideStoriesBar, .quickXGramDesign, .applyXGramDesign, .xgramAccent, .xgramBubbleRadius, .xgramFrostedBars, .xgramHolidayLook, .xgramNavIconStyle, .xgramSettingsCards:
             return UrgramSettingsSection.quick.rawValue
         case let .identity(wrapped):
             // The wrapped enums return unified-page section ids
@@ -293,7 +300,7 @@ private enum UrgramSettingsControllerEntry: ItemListNodeEntry {
             return UrgramSettingsSection.content.rawValue
         case .chatsHeader, .disableStories, .doubleTapEditOwnMessages, .mentionAll, .autoReplyEnabled, .autoReplyTemplate, .foldersAtBottom, .keywordFiltersEnabled, .keywordFilter, .addKeywordFilter, .showSecondsInTimestamps, .showOriginalForwardTime, .hideReactions, .confirmBeforeUnpin, .disableSwipeToNextChannel, .startupFolder, .deleteRemovedMemberMessages, .showMessageId, .hidePrivateActivityStatus, .hideChannelBottomPanel, .hideVoiceRecordButton, .exportChat:
             return UrgramSettingsSection.chats.rawValue
-        case .mediaHeader, .defaultHDPhotos, .downloadBoost, .voiceNoiseSuppression, .stickerSize, .recentStickerLimit, .showMediaMetadata:
+        case .mediaHeader, .defaultHDPhotos, .downloadBoost, .downloadBoostStrength, .voiceNoiseSuppression, .stickerSize, .recentStickerLimit, .showMediaMetadata:
             return UrgramSettingsSection.media.rawValue
         case .callsHeader, .callConfirmation, .forceTcpCalls:
             return UrgramSettingsSection.calls.rawValue
@@ -324,6 +331,12 @@ private enum UrgramSettingsControllerEntry: ItemListNodeEntry {
         case .quickHideStoriesBar: return -489996
         case .quickXGramDesign: return -489995
         case .applyXGramDesign: return -489994
+        case .xgramAccent: return -489993
+        case .xgramBubbleRadius: return -489992
+        case .xgramFrostedBars: return -489991
+        case .xgramHolidayLook: return -489990
+        case .xgramNavIconStyle: return -489989
+        case .xgramSettingsCards: return -489988
         case let .identity(wrapped): return -400000 + wrapped.stableId
         case let .studio(wrapped): return -300000 + wrapped.stableId
         case .homeHeader: return -200000
@@ -392,10 +405,11 @@ private enum UrgramSettingsControllerEntry: ItemListNodeEntry {
         case .mediaHeader: return 70
         case .defaultHDPhotos: return 71
         case .downloadBoost: return 72
-        case .voiceNoiseSuppression: return 73
-        case .stickerSize: return 74
-        case .recentStickerLimit: return 75
-        case .showMediaMetadata: return 76
+        case .downloadBoostStrength: return 73
+        case .voiceNoiseSuppression: return 74
+        case .stickerSize: return 75
+        case .recentStickerLimit: return 76
+        case .showMediaMetadata: return 77
         case .callsHeader: return 80
         case .callConfirmation: return 81
         case .forceTcpCalls: return 82
@@ -484,6 +498,40 @@ private enum UrgramSettingsControllerEntry: ItemListNodeEntry {
         case .applyXGramDesign:
             return ItemListDisclosureItem(presentationData: presentationData, title: urgramText(presentationData, "Apply XGram Look (colors & bubbles)", "تطبيق مظهر XGram (الألوان والفقاعات)"), label: "", sectionId: self.section, style: .blocks, action: {
                 arguments.applyXGramDesign()
+            })
+        case let .xgramAccent(value):
+            let names = [urgramText(presentationData, "Crimson", "قرمزي"), urgramText(presentationData, "Green", "أخضر"), urgramText(presentationData, "Blue", "أزرق"), urgramText(presentationData, "Purple", "بنفسجي"), urgramText(presentationData, "Orange", "برتقالي")]
+            return ItemListDisclosureItem(presentationData: presentationData, title: urgramText(presentationData, "Accent Color", "لون التمييز"), label: names[min(max(Int(value), 0), names.count - 1)], sectionId: self.section, style: .blocks, action: {
+                UrgramSettingsStore.shared.update { settings in
+                    settings.xgramAccent = (settings.xgramAccent + 1) % 5
+                }
+            })
+        case let .xgramBubbleRadius(value):
+            return UrgramStudioSliderItem(systemStyle: .glass, theme: presentationData.theme, title: urgramText(presentationData, "Message Corners", "زوايا الرسائل") + " — \(value)", value: CGFloat(value - 8) / 20.0, sectionId: self.section, updated: { newValue in
+                let radius = Int32(8 + (newValue * 20.0).rounded())
+                UrgramSettingsStore.shared.update { settings in
+                    settings.xgramBubbleRadius = min(28, max(8, radius))
+                }
+            })
+        case let .xgramFrostedBars(value):
+            return self.switchItem(presentationData: presentationData, arguments: arguments, title: urgramText(presentationData, "Frosted Bars", "أشرطة زجاجية"), value: value, keyPath: \.xgramFrostedBars)
+        case let .xgramHolidayLook(value):
+            return self.switchItem(presentationData: presentationData, arguments: arguments, title: urgramText(presentationData, "Holiday Look", "مظهر العطلة"), value: value, keyPath: \.xgramHolidayLook)
+        case let .xgramNavIconStyle(value):
+            let names = [urgramText(presentationData, "Lube", "Lube"), urgramText(presentationData, "Outline", "خطية"), urgramText(presentationData, "Telegram", "تيليجرام")]
+            return ItemListDisclosureItem(presentationData: presentationData, title: urgramText(presentationData, "Navigation Icons", "أيقونات شريط التنقل"), label: names[min(max(Int(value), 0), names.count - 1)], sectionId: self.section, style: .blocks, action: {
+                UrgramSettingsStore.shared.update { settings in
+                    settings.xgramNavIconStyle = (settings.xgramNavIconStyle + 1) % 3
+                }
+            })
+        case let .xgramSettingsCards(value):
+            return self.switchItem(presentationData: presentationData, arguments: arguments, title: urgramText(presentationData, "Settings Page: Cards", "صفحة الإعدادات: كروت"), value: value, keyPath: \.xgramSettingsCards)
+        case let .downloadBoostStrength(value):
+            return UrgramStudioSliderItem(systemStyle: .glass, theme: presentationData.theme, title: urgramText(presentationData, "Download Boost Strength", "قوة تسريع التنزيل") + " — \(value)", value: CGFloat(value - 1) / 4.0, sectionId: self.section, updated: { newValue in
+                let strength = Int32(1 + (newValue * 4.0).rounded())
+                UrgramSettingsStore.shared.update { settings in
+                    settings.downloadBoostStrength = min(5, max(1, strength))
+                }
             })
         case .homeHeader:
             return ItemListSectionHeaderItem(presentationData: presentationData, text: urgramText(presentationData, "Main Interface", "الواجهة الرئيسية"), sectionId: self.section)
@@ -1053,6 +1101,12 @@ private func urgramSettingsControllerEntries(settings: UrgramSettings, isArabic:
     entries.append(.quickHideStoriesBar(settings.hideStoriesBar))
     entries.append(.quickXGramDesign(settings.xgramDesignEnabled))
     entries.append(.applyXGramDesign)
+    entries.append(.xgramAccent(settings.xgramAccent))
+    entries.append(.xgramBubbleRadius(settings.xgramBubbleRadius))
+    entries.append(.xgramFrostedBars(settings.xgramFrostedBars))
+    entries.append(.xgramHolidayLook(settings.xgramHolidayLook))
+    entries.append(.xgramNavIconStyle(settings.xgramNavIconStyle))
+    entries.append(.xgramSettingsCards(settings.xgramSettingsCards))
 
     // (b) banner + identity — the full editor, inline (clean-legal,
     // shown in both editions).
@@ -1181,6 +1235,7 @@ private func urgramSettingsControllerEntries(settings: UrgramSettings, isArabic:
     entries.append(.defaultHDPhotos(settings.defaultHDPhotos))
     if !isClean {
         entries.append(.downloadBoost(settings.downloadBoost))
+    entries.append(.downloadBoostStrength(settings.downloadBoostStrength))
         entries.append(.voiceNoiseSuppression(settings.voiceNoiseSuppression))
     }
     entries.append(.stickerSize(settings.stickerSizePercent))

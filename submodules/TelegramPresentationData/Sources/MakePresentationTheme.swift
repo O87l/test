@@ -66,8 +66,13 @@ func urgramXGramChatTheme(_ theme: PresentationTheme) -> PresentationTheme {
     let card: UIColor = UIColor(rgb: 0x23232b)
     let cardHighlighted: UIColor = UIColor(rgb: 0x2c2c36)
     let page: UIColor = UIColor(rgb: 0x0b0e1a)
-    let crimson: UIColor = UIColor(rgb: 0xff3b30)
-    let crimsonDeep: UIColor = UIColor(rgb: 0xe02b20)
+    // User-chosen accent palette (XGram controls): 0 crimson,
+    // 1 green, 2 blue, 3 purple, 4 orange.
+    let accentPalette: [(UInt32, UInt32)] = [(0xff3b30, 0xe02b20), (0x30d158, 0x1f9d4d), (0x0a84ff, 0x0060df), (0xbf5af2, 0x8e2de2), (0xff9f0a, 0xe07b00)]
+    let accentPair = accentPalette[min(max(Int(UrgramFeatureHooks.xgramAccent), 0), accentPalette.count - 1)]
+    let crimson: UIColor = UIColor(rgb: accentPair.0)
+    let crimsonDeep: UIColor = UIColor(rgb: accentPair.1)
+    let barAlpha: CGFloat = UrgramFeatureHooks.xgramFrostedBars ? 0.82 : 1.0
     let chat = theme.chat
     let incomingBubble: PresentationThemeBubbleColor = chat.message.incoming.bubble.withUpdated(
         withWallpaper: chat.message.incoming.bubble.withWallpaper.withUpdated(fill: [card], highlightedFill: cardHighlighted, stroke: .clear),
@@ -82,13 +87,13 @@ func urgramXGramChatTheme(_ theme: PresentationTheme) -> PresentationTheme {
         withDefaultWallpaper: chat.serviceMessage.components.withDefaultWallpaper.withUpdated(fill: pill, dateFillStatic: pill, dateFillFloating: UIColor(rgb: 0x23232b, alpha: 0.7)),
         withCustomWallpaper: chat.serviceMessage.components.withCustomWallpaper.withUpdated(fill: pill, dateFillStatic: pill, dateFillFloating: UIColor(rgb: 0x23232b, alpha: 0.7))))
     let inputPanel: PresentationThemeChatInputPanel = chat.inputPanel.withUpdated(
-        panelBackgroundColor: UIColor(rgb: 0x14141c, alpha: 0.92),
+        panelBackgroundColor: UIColor(rgb: 0x14141c, alpha: barAlpha),
         panelBackgroundColorNoWallpaper: UIColor(rgb: 0x14141c),
         panelSeparatorColor: UIColor(rgb: 0xffffff, alpha: 0.08),
         panelControlAccentColor: crimson,
         panelControlColor: UIColor(rgb: 0xffffff, alpha: 0.85),
         inputBackgroundColor: card,
-        inputStrokeColor: UIColor(rgb: 0xff3b30, alpha: 0.35),
+        inputStrokeColor: crimson.withAlphaComponent(0.35),
         inputPlaceholderColor: UIColor(rgb: 0xffffff, alpha: 0.45),
         inputTextColor: .white,
         inputControlColor: UIColor(rgb: 0xffffff, alpha: 0.6),
@@ -97,11 +102,11 @@ func urgramXGramChatTheme(_ theme: PresentationTheme) -> PresentationTheme {
         mediaRecordingControl: chat.inputPanel.mediaRecordingControl.withUpdated(buttonColor: crimson, activeIconColor: .white))
     let historyNavigation: PresentationThemeChatHistoryNavigation = chat.historyNavigation.withUpdated(fillColor: card, strokeColor: UIColor(rgb: 0xffffff, alpha: 0.1), foregroundColor: .white, badgeBackgroundColor: crimson, badgeStrokeColor: crimson, badgeTextColor: .white)
     let updatedChat: PresentationThemeChat = chat.withUpdated(message: chat.message.withUpdated(incoming: incoming, outgoing: outgoing, outgoingCheckColor: .white), serviceMessage: service, inputPanel: inputPanel, historyNavigation: historyNavigation)
-    let tabBar: PresentationThemeRootTabBar = theme.rootController.tabBar.withUpdated(backgroundColor: UIColor(rgb: 0x101018, alpha: 0.94), separatorColor: UIColor(rgb: 0xffffff, alpha: 0.08), iconColor: UIColor(rgb: 0xffffff, alpha: 0.55), selectedIconColor: crimson, textColor: UIColor(rgb: 0xffffff, alpha: 0.55), selectedTextColor: crimson, badgeBackgroundColor: crimson, badgeStrokeColor: crimson, badgeTextColor: .white)
-    let navigationBar: PresentationThemeRootNavigationBar = theme.rootController.navigationBar.withUpdated(buttonColor: crimson, controlColor: crimson, accentTextColor: crimson, blurredBackgroundColor: UIColor(rgb: 0x101018, alpha: 0.9), opaqueBackgroundColor: UIColor(rgb: 0x101018), separatorColor: UIColor(rgb: 0xffffff, alpha: 0.08), badgeBackgroundColor: crimson, badgeStrokeColor: crimson, badgeTextColor: .white, segmentedForegroundColor: crimson)
+    let tabBar: PresentationThemeRootTabBar = theme.rootController.tabBar.withUpdated(backgroundColor: UIColor(rgb: 0x101018, alpha: barAlpha), separatorColor: UIColor(rgb: 0xffffff, alpha: 0.08), iconColor: UIColor(rgb: 0xffffff, alpha: 0.55), selectedIconColor: crimson, textColor: UIColor(rgb: 0xffffff, alpha: 0.55), selectedTextColor: crimson, badgeBackgroundColor: crimson, badgeStrokeColor: crimson, badgeTextColor: .white)
+    let navigationBar: PresentationThemeRootNavigationBar = theme.rootController.navigationBar.withUpdated(buttonColor: crimson, controlColor: crimson, accentTextColor: crimson, blurredBackgroundColor: UIColor(rgb: 0x101018, alpha: barAlpha), opaqueBackgroundColor: UIColor(rgb: 0x101018), separatorColor: UIColor(rgb: 0xffffff, alpha: 0.08), badgeBackgroundColor: crimson, badgeStrokeColor: crimson, badgeTextColor: .white, segmentedForegroundColor: crimson)
     let searchBar: PresentationThemeNavigationSearchBar = theme.rootController.navigationSearchBar.withUpdated(backgroundColor: UIColor(rgb: 0x101018), accentColor: crimson, inputFillColor: card, inputTextColor: .white)
     let rootController = PresentationThemeRootController(statusBarStyle: .white, tabBar: tabBar, navigationBar: navigationBar, navigationSearchBar: searchBar, keyboardColor: theme.rootController.keyboardColor)
-    let list: PresentationThemeList = theme.list.withUpdated(blocksBackgroundColor: page, modalBlocksBackgroundColor: page, plainBackgroundColor: page, modalPlainBackgroundColor: page, itemAccentColor: crimson, itemBlocksBackgroundColor: card, itemModalBlocksBackgroundColor: card, itemHighlightedBackgroundColor: cardHighlighted)
+    let list: PresentationThemeList = theme.list.withUpdated(blocksBackgroundColor: page, modalBlocksBackgroundColor: page, plainBackgroundColor: page, modalPlainBackgroundColor: page, itemAccentColor: crimson, itemBlocksBackgroundColor: UrgramFeatureHooks.xgramSettingsCards ? card : page, itemModalBlocksBackgroundColor: UrgramFeatureHooks.xgramSettingsCards ? card : page, itemHighlightedBackgroundColor: cardHighlighted)
     let chatList: PresentationThemeChatList = theme.chatList.withUpdated(backgroundColor: page, itemBackgroundColor: card, pinnedItemBackgroundColor: UIColor(rgb: 0x2b1d24), itemHighlightedBackgroundColor: cardHighlighted, pinnedItemHighlightedBackgroundColor: UIColor(rgb: 0x35232c), checkmarkColor: crimson, unreadBadgeActiveBackgroundColor: crimson, unreadBadgeActiveTextColor: .white, reactionBadgeActiveBackgroundColor: crimson, pinnedBadgeColor: crimson)
     return PresentationTheme(name: theme.name, index: theme.index, referenceTheme: theme.referenceTheme, overallDarkAppearance: true, intro: theme.intro, passcode: theme.passcode, rootController: rootController, list: list, chatList: chatList, chat: updatedChat, actionSheet: theme.actionSheet, contextMenu: theme.contextMenu, inAppNotification: theme.inAppNotification, chart: theme.chart, preview: theme.preview)
 }

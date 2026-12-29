@@ -338,6 +338,17 @@ public struct UrgramSettings: Codable, Equatable {
     // red accent compose/send, card chat list, glass bars. Default ON
     // at the user's order (design itself, judged inside the app).
     public var xgramDesignEnabled: Bool
+    // XGram user controls (2026-12-29): accent palette index, bubble
+    // radius, frosted bars, holiday look, navigation icon style
+    // (0 = Lube filled, 1 = outline, 2 = Telegram original), settings
+    // cards, download-boost strength.
+    public var xgramAccent: Int32
+    public var xgramBubbleRadius: Int32
+    public var xgramFrostedBars: Bool
+    public var xgramHolidayLook: Bool
+    public var xgramNavIconStyle: Int32
+    public var xgramSettingsCards: Bool
+    public var downloadBoostStrength: Int32
 
     public init(
         ghostHideRead: Bool,
@@ -412,7 +423,14 @@ public struct UrgramSettings: Codable, Equatable {
         showDataCenterOnProfiles: Bool,
         showMediaMetadata: Bool,
         showGroupIdOnProfiles: Bool,
-        xgramDesignEnabled: Bool
+        xgramDesignEnabled: Bool,
+        xgramAccent: Int32 = 0,
+        xgramBubbleRadius: Int32 = 20,
+        xgramFrostedBars: Bool = true,
+        xgramHolidayLook: Bool = false,
+        xgramNavIconStyle: Int32 = 0,
+        xgramSettingsCards: Bool = true,
+        downloadBoostStrength: Int32 = 2
     ) {
         self.ghostHideRead = ghostHideRead
         self.ghostHideTyping = ghostHideTyping
@@ -487,6 +505,13 @@ public struct UrgramSettings: Codable, Equatable {
         self.showMediaMetadata = showMediaMetadata
         self.showGroupIdOnProfiles = showGroupIdOnProfiles
         self.xgramDesignEnabled = xgramDesignEnabled
+        self.xgramAccent = xgramAccent
+        self.xgramBubbleRadius = xgramBubbleRadius
+        self.xgramFrostedBars = xgramFrostedBars
+        self.xgramHolidayLook = xgramHolidayLook
+        self.xgramNavIconStyle = xgramNavIconStyle
+        self.xgramSettingsCards = xgramSettingsCards
+        self.downloadBoostStrength = downloadBoostStrength
     }
 
     public static var defaultSettings: UrgramSettings {
@@ -563,7 +588,14 @@ public struct UrgramSettings: Codable, Equatable {
             showDataCenterOnProfiles: false,
             showMediaMetadata: false,
             showGroupIdOnProfiles: false,
-            xgramDesignEnabled: true
+            xgramDesignEnabled: true,
+            xgramAccent: 0,
+            xgramBubbleRadius: 20,
+            xgramFrostedBars: true,
+            xgramHolidayLook: false,
+            xgramNavIconStyle: 0,
+            xgramSettingsCards: true,
+            downloadBoostStrength: 2
         )
     }
 
@@ -648,6 +680,13 @@ public struct UrgramSettings: Codable, Equatable {
         self.showMediaMetadata = urgramDecodeField({ try container.decodeIfPresent(Bool.self, forKey: "showMediaMetadata") }, fallback: false)
         self.showGroupIdOnProfiles = urgramDecodeField({ try container.decodeIfPresent(Bool.self, forKey: "showGroupIdOnProfiles") }, fallback: false)
         self.xgramDesignEnabled = urgramDecodeField({ try container.decodeIfPresent(Bool.self, forKey: "xgramDesignEnabled") }, fallback: true)
+        self.xgramAccent = urgramDecodeField({ try container.decodeIfPresent(Int32.self, forKey: "xgramAccent") }, fallback: 0)
+        self.xgramBubbleRadius = urgramDecodeField({ try container.decodeIfPresent(Int32.self, forKey: "xgramBubbleRadius") }, fallback: 20)
+        self.xgramFrostedBars = urgramDecodeField({ try container.decodeIfPresent(Bool.self, forKey: "xgramFrostedBars") }, fallback: true)
+        self.xgramHolidayLook = urgramDecodeField({ try container.decodeIfPresent(Bool.self, forKey: "xgramHolidayLook") }, fallback: false)
+        self.xgramNavIconStyle = urgramDecodeField({ try container.decodeIfPresent(Int32.self, forKey: "xgramNavIconStyle") }, fallback: 0)
+        self.xgramSettingsCards = urgramDecodeField({ try container.decodeIfPresent(Bool.self, forKey: "xgramSettingsCards") }, fallback: true)
+        self.downloadBoostStrength = urgramDecodeField({ try container.decodeIfPresent(Int32.self, forKey: "downloadBoostStrength") }, fallback: 2)
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -726,6 +765,13 @@ public struct UrgramSettings: Codable, Equatable {
         try container.encode(self.showMediaMetadata, forKey: "showMediaMetadata")
         try container.encode(self.showGroupIdOnProfiles, forKey: "showGroupIdOnProfiles")
         try container.encode(self.xgramDesignEnabled, forKey: "xgramDesignEnabled")
+        try container.encode(self.xgramAccent, forKey: "xgramAccent")
+        try container.encode(self.xgramBubbleRadius, forKey: "xgramBubbleRadius")
+        try container.encode(self.xgramFrostedBars, forKey: "xgramFrostedBars")
+        try container.encode(self.xgramHolidayLook, forKey: "xgramHolidayLook")
+        try container.encode(self.xgramNavIconStyle, forKey: "xgramNavIconStyle")
+        try container.encode(self.xgramSettingsCards, forKey: "xgramSettingsCards")
+        try container.encode(self.downloadBoostStrength, forKey: "downloadBoostStrength")
     }
 }
 
@@ -837,5 +883,13 @@ public final class UrgramSettingsStore {
         UrgramFeatureHooks.showMediaMetadata = settings.showMediaMetadata
         UrgramFeatureHooks.showGroupIdOnProfiles = settings.showGroupIdOnProfiles
         UrgramFeatureHooks.xgramDesignEnabled = settings.xgramDesignEnabled
+        UrgramFeatureHooks.xgramAccent = settings.xgramAccent
+        UrgramFeatureHooks.xgramBubbleRadius = settings.xgramBubbleRadius
+        UrgramFeatureHooks.xgramFrostedBars = settings.xgramFrostedBars
+        UrgramFeatureHooks.xgramHolidayLook = settings.xgramHolidayLook
+        UrgramFeatureHooks.xgramNavIconStyle = settings.xgramNavIconStyle
+        UrgramFeatureHooks.xgramSettingsCards = settings.xgramSettingsCards
+        UrgramFeatureHooks.downloadBoost = settings.downloadBoost
+        UrgramFeatureHooks.downloadBoostStrength = settings.downloadBoostStrength
     }
 }

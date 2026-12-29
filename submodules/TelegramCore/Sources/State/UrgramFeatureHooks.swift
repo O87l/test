@@ -84,4 +84,13 @@ public enum UrgramFeatureHooks {
     // Display-only; default ON at the user's order, mirrored from
     // UrgramSettings.xgramDesignEnabled.
     public static var xgramDesignEnabled: Bool = true
+    // XGram user controls, mirrored from UrgramSettings.
+    public static var xgramAccent: Int32 = 0
+    public static var xgramBubbleRadius: Int32 = 20
+    public static var xgramFrostedBars: Bool = true
+    public static var xgramHolidayLook: Bool = false
+    public static var xgramNavIconStyle: Int32 = 0
+    public static var xgramSettingsCards: Bool = true
+    public static var downloadBoost: Bool = false
+    public static var downloadBoostStrength: Int32 = 2
 }
