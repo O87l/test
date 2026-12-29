@@ -5729,7 +5729,7 @@ public class ChatListItemNode: ItemListRevealOptionsItemNode {
                             highlightedBackgroundColor = groupReferenceData.appearsPinned ? theme.pinnedItemHighlightedBackgroundColor : theme.itemHighlightedBackgroundColor
                         } else {
                             if xgramCard {
-                                backgroundColor = ChatListItemNode.xgramCardBackgroundColor(dark: theme.overallDarkAppearance, pinned: true)
+                                backgroundColor = ChatListItemNode.xgramCardBackgroundColor(dark: item.presentationData.theme.overallDarkAppearance, pinned: true)
                             } else {
                                 backgroundColor = theme.pinnedItemBackgroundColor
                             }
@@ -5737,7 +5737,7 @@ public class ChatListItemNode: ItemListRevealOptionsItemNode {
                         }
                     } else {
                         if xgramCard {
-                            backgroundColor = ChatListItemNode.xgramCardBackgroundColor(dark: theme.overallDarkAppearance, pinned: false)
+                            backgroundColor = ChatListItemNode.xgramCardBackgroundColor(dark: item.presentationData.theme.overallDarkAppearance, pinned: false)
                         } else if case let .peer(peerData) = item.content, peerData.customMessageListData != nil {
                             backgroundColor = .clear
                         } else {
