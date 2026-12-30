@@ -417,7 +417,7 @@ public class ChatListControllerImpl: TelegramBaseController, ChatListController 
                     )
                     
                     self.primaryContext?.rightButton = NavigationBarComponent.Button(id: "compose",
-                        content: UrgramSettingsStore.shared.current.xgramDesignEnabled ? .text(title: self.presentationData.strings.Compose_NewMessage, isBold: true) : .icon(imageName: "Chat List/ComposeIcon"),
+                        content: .icon(imageName: "Chat List/ComposeIcon"),
                         tint: .accent,
                         action: { [weak self] _ in
                             self?.composePressed()

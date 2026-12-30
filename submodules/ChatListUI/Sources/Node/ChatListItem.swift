@@ -4959,7 +4959,7 @@ public class ChatListItemNode: ItemListRevealOptionsItemNode {
                         let actionButtonSize = CGSize(width: actionButtonTitleNodeLayout.size.width + actionButtonSideInset * 2.0, height: actionButtonTitleNodeLayout.size.height + actionButtonTopInset + actionButtonBottomInset)
                         var actionButtonFrame = CGRect(x: nextBadgeX - actionButtonSize.width, y: contentRect.minY + floor((contentRect.height - actionButtonSize.height) * 0.5), width: actionButtonSize.width, height: actionButtonSize.height)
                         actionButtonFrame.origin.y = max(actionButtonFrame.origin.y, dateFrame.maxY + floor(item.presentationData.fontSize.itemListBaseFontSize * 4.0 / 17.0))
-                        actionButtonFrame.origin.y += 4.0
+                        actionButtonFrame.origin.y = min(actionButtonFrame.origin.y, contentRect.maxY - actionButtonSize.height - 2.0)
                         
                         let actionButtonNode: HighlightableButtonNode
                         var animateActionButtonIn = false
