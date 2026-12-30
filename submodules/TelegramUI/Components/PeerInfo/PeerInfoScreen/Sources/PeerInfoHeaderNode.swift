@@ -1861,7 +1861,10 @@ final class PeerInfoHeaderNode: ASDisplayNode {
             if let ratingView = self.subtitleRating?.view as? PeerInfoRatingComponent.View {
                 subtitleFrame.origin.x -= ratingView.visibleLeftInset
             }
-            usernameFrame = CGRect(origin: CGPoint(x: width - usernameSize.width - 16.0 - stripRight, y: minTitleFrame.midY - usernameSize.height / 2.0), size: usernameSize)
+            // URGRAM: the username sat in the top corner of the
+            // expanded profile/settings header; keep it under the
+            // subtitle, aligned with the title.
+            usernameFrame = CGRect(origin: CGPoint(x: 16.0 + stripLeft, y: subtitleFrame.maxY + 2.0), size: usernameSize)
         } else {
             titleFrame = CGRect(origin: CGPoint(x: hasStrip ? bandCenteredOrigin(width: titleSize.width, margin: textSideInset) : floorToScreenPixels((width - titleSize.width) / 2.0), y: avatarFrame.maxY + 9.0 + (subtitleSize.height.isZero ? 11.0 : 0.0)), size: titleSize)
             
@@ -2788,7 +2791,7 @@ final class PeerInfoHeaderNode: ASDisplayNode {
             if self.isAvatarExpanded {
                 let lastRowFrame = usernameFrame.maxY > subtitleFrame.maxY ? usernameFrame : subtitleFrame
                 balanceFrame = CGRect(origin: CGPoint(
-                    x: width - stripRight - 16.0 - balanceSize.width,
+                    x: 16.0 + stripLeft,
                     y: floor(lastRowFrame.midY + titleOffset - balanceSize.height * 0.5)
                 ), size: balanceSize)
             } else {

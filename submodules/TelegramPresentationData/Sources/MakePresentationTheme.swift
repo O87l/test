@@ -81,6 +81,11 @@ func urgramXGramChatTheme(_ theme: PresentationTheme) -> PresentationTheme {
     let pink: UIColor = UIColor(rgb: accentPair.2)
     let onPink: UIColor = crimsonDeep
     let barAlpha: CGFloat = UrgramFeatureHooks.xgramFrostedBars ? 0.82 : 1.0
+    // URGRAM: recolor the whole base theme with the chosen accent
+    // first, so every derived color (links, controls, checks,
+    // badges, menus, charts, notifications) follows it — not only
+    // the parts overridden below.
+    let theme = customizeDefaultDarkPresentationTheme(theme: theme, editing: true, title: nil, accentColor: crimson, backgroundColors: [], bubbleColors: [0xff000000 | accentPair.0, 0xff000000 | accentPair.1], animateBubbleColors: false, wallpaper: .color(0x000000))
     let chat = theme.chat
     let incomingBubble: PresentationThemeBubbleColor = chat.message.incoming.bubble.withUpdated(
         withWallpaper: chat.message.incoming.bubble.withWallpaper.withUpdated(fill: [card], highlightedFill: cardHighlighted, stroke: .clear),
