@@ -16,6 +16,62 @@ import TabSelectionRecognizer
 import TabBarLayout
 import TelegramCore
 
+
+// URGRAM: the user's own SVG tab icons (24-grid, stroke 1.5, round
+// caps/joins), rendered as template images so the tab tint applies.
+private func urgramTabIconImage(animationName: String?) -> UIImage? {
+    let path = UIBezierPath()
+    let scale: CGFloat = 26.0 / 24.0
+    func point(_ x: CGFloat, _ y: CGFloat) -> CGPoint {
+        return CGPoint(x: x * scale, y: y * scale)
+    }
+    switch animationName {
+    case "TabChats":
+        path.move(to: point(10.065, 20.617))
+        path.addCurve(to: point(21.272, 13.860), controlPoint1: point(15.190, 21.741), controlPoint2: point(20.208, 18.715))
+        path.addCurve(to: point(13.920, 3.035), controlPoint1: point(22.337, 9.005), controlPoint2: point(19.045, 4.158))
+        path.addCurve(to: point(2.713, 9.791), controlPoint1: point(8.795, 1.911), controlPoint2: point(3.778, 4.936))
+        path.addCurve(to: point(4.956, 17.718), controlPoint1: point(2.075, 12.704), controlPoint2: point(3.004, 15.614))
+        path.addLine(to: point(4.000, 22.500))
+        path.addLine(to: point(8.356, 20.080))
+        path.addCurve(to: point(10.065, 20.617), controlPoint1: point(8.898, 20.305), controlPoint2: point(9.469, 20.486))
+        path.close()
+    case "TabCalls":
+        path.move(to: point(4.58, 3.71))
+        path.addLine(to: point(5.18, 3.12))
+        path.addCurve(to: point(8.09, 3.46), controlPoint1: point(6.04, 2.29), controlPoint2: point(7.45, 2.45))
+        path.addLine(to: point(9.13, 5.09))
+        path.addCurve(to: point(8.75, 8.54), controlPoint1: point(9.83, 6.19), controlPoint2: point(9.67, 7.62))
+        path.addLine(to: point(8.55, 8.74))
+        path.addCurve(to: point(8.35, 9.80), controlPoint1: point(8.27, 9.02), controlPoint2: point(8.19, 9.44))
+        path.addCurve(to: point(14.02, 15.67), controlPoint1: point(9.46, 12.38), controlPoint2: point(11.48, 14.47))
+        path.addLine(to: point(14.16, 15.74))
+        path.addCurve(to: point(15.30, 15.54), controlPoint1: point(14.54, 15.92), controlPoint2: point(15.00, 15.84))
+        path.addLine(to: point(15.48, 15.36))
+        path.addCurve(to: point(18.89, 14.98), controlPoint1: point(16.39, 14.45), controlPoint2: point(17.80, 14.29))
+        path.addLine(to: point(20.49, 16.00))
+        path.addCurve(to: point(20.80, 18.95), controlPoint1: point(21.52, 16.66), controlPoint2: point(21.67, 18.10))
+        path.addLine(to: point(20.27, 19.46))
+        path.addCurve(to: point(13.17, 20.75), controlPoint1: point(18.39, 21.30), controlPoint2: point(15.58, 21.81))
+        path.addLine(to: point(13.02, 20.69))
+        path.addCurve(to: point(3.17, 10.68), controlPoint1: point(8.58, 18.74), controlPoint2: point(5.05, 15.16))
+        path.addCurve(to: point(4.58, 3.71), controlPoint1: point(2.16, 8.29), controlPoint2: point(2.72, 5.53))
+        path.close()
+    default:
+        return nil
+    }
+    let size = CGSize(width: 26.0, height: 26.0)
+    let renderer = UIGraphicsImageRenderer(size: size)
+    let image = renderer.image { _ in
+        path.lineWidth = 1.5 * scale
+        path.lineCapStyle = .round
+        path.lineJoinStyle = .round
+        UIColor.black.setStroke()
+        path.stroke()
+    }
+    return image.withRenderingMode(.alwaysTemplate)
+}
+
 /// The items VoiceOver may reach: while search is active every item but the selected one is faded out.
 func tabBarAccessibleItemIds<Id: Hashable>(ids: [Id], selectedId: Id?, isSearchActive: Bool) -> [Id] {
     if !isSearchActive {
@@ -1420,7 +1476,7 @@ private final class ItemComponent: Component {
 
                     // Original Telegram tab icons only (animated glyphs
                     // above, stock images / user avatar here).
-                    let iconImage: UIImage? = component.isSelected ? tabBarItem.selectedImage : tabBarItem.image
+                    let iconImage: UIImage? = urgramTabIconImage(animationName: tabBarItem.animationName) ?? (component.isSelected ? tabBarItem.selectedImage : tabBarItem.image)
                     let iconSize = imageIcon.update(
                         transition: iconTransition,
                         component: AnyComponent(Image(
