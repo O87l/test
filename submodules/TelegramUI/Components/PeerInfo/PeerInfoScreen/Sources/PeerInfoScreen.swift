@@ -171,6 +171,58 @@ private func urgramProfileTabIconImage() -> UIImage? {
     return image.withRenderingMode(.alwaysTemplate)
 }
 
+
+// URGRAM: the settings tab icon is the user's own SVG (24-grid,
+// stroke 1.5, round caps/joins), rendered as a template image.
+private func urgramSettingsTabIconImage() -> UIImage? {
+    let size = CGSize(width: 26.0, height: 26.0)
+    let scale = size.width / 24.0
+    func point(_ x: CGFloat, _ y: CGFloat) -> CGPoint {
+        return CGPoint(x: x * scale, y: y * scale)
+    }
+    let paths: [UIBezierPath] = [
+        {
+            let path = UIBezierPath()
+            path.move(to: point(3.00, 9.10))
+            path.addLine(to: point(3.00, 14.88))
+            path.addCurve(to: point(5.00, 18.35), controlPoint1: point(3.00, 17.00), controlPoint2: point(3.00, 17.00))
+            path.addLine(to: point(10.50, 21.53))
+            path.addCurve(to: point(13.50, 21.53), controlPoint1: point(11.33, 22.01), controlPoint2: point(12.68, 22.01))
+            path.addLine(to: point(19.00, 18.35))
+            path.addCurve(to: point(21.00, 14.89), controlPoint1: point(21.00, 17.00), controlPoint2: point(21.00, 17.00))
+            path.addLine(to: point(21.00, 9.10))
+            path.addCurve(to: point(19.00, 5.64), controlPoint1: point(21.00, 6.99), controlPoint2: point(21.00, 6.99))
+            path.addLine(to: point(13.50, 2.46))
+            path.addCurve(to: point(10.50, 2.46), controlPoint1: point(12.68, 1.98), controlPoint2: point(11.33, 1.98))
+            path.addLine(to: point(5.00, 5.64))
+            path.addCurve(to: point(3.00, 9.10), controlPoint1: point(3.00, 6.99), controlPoint2: point(3.00, 6.99))
+            path.close()
+            return path
+        }(),
+        {
+            let path = UIBezierPath()
+            path.move(to: point(15.00, 12.00))
+            path.addCurve(to: point(12.00, 15.00), controlPoint1: point(15.00, 13.65), controlPoint2: point(13.65, 15.00))
+            path.addCurve(to: point(9.00, 12.00), controlPoint1: point(10.34, 15.00), controlPoint2: point(9.00, 13.65))
+            path.addCurve(to: point(12.00, 9.00), controlPoint1: point(9.00, 10.34), controlPoint2: point(10.34, 9.00))
+            path.addCurve(to: point(15.00, 12.00), controlPoint1: point(13.65, 9.00), controlPoint2: point(15.00, 10.34))
+            path.close()
+            return path
+        }()
+    ]
+    let renderer = UIGraphicsImageRenderer(size: size)
+    let image = renderer.image { _ in
+        for path in paths {
+            path.lineWidth = 1.5 * scale
+            path.lineCapStyle = .round
+            path.lineJoinStyle = .round
+            UIColor.black.setStroke()
+            path.stroke()
+        }
+    }
+    return image.withRenderingMode(.alwaysTemplate)
+}
+
 public enum PeerInfoAvatarEditingMode {
     case generic
     case accept
@@ -7029,7 +7081,7 @@ public final class PeerInfoScreenImpl: ViewController, PeerInfoScreen, KeyShortc
                 let hasWarning = notificationsWarning || phoneNumberWarning || passwordWarning
                 // The numeric badge of the other accounts is read as it shows; the warning mark is not.
                 let isProfileTab = isMyProfile && !isSettings
-                return (isProfileTab ? presentationData.strings.Settings_MyProfile : presentationData.strings.Settings_Title, isProfileTab ? (urgramProfileTabIconImage() ?? icon) : (accountTabBarAvatar?.0 ?? icon), isProfileTab ? (urgramProfileTabIconImage() ?? icon) : (accountTabBarAvatar?.1 ?? icon), isProfileTab ? nil : (hasWarning ? "!" : otherAccountsBadge), hasWarning ? presentationData.strings.VoiceOver_TabBar_AttentionRequired : nil, !isProfileTab && accountTabBarAvatar != nil, presentationData.reduceMotion)
+                return (isProfileTab ? presentationData.strings.Settings_MyProfile : presentationData.strings.Settings_Title, isProfileTab ? (urgramProfileTabIconImage() ?? icon) : (urgramSettingsTabIconImage() ?? icon), isProfileTab ? (urgramProfileTabIconImage() ?? icon) : (urgramSettingsTabIconImage() ?? icon), isProfileTab ? nil : (hasWarning ? "!" : otherAccountsBadge), hasWarning ? presentationData.strings.VoiceOver_TabBar_AttentionRequired : nil, false, presentationData.reduceMotion)
             }
             
             self.tabBarItemDisposable = (tabBarItem |> deliverOnMainQueue).startStrict(next: { [weak self] title, image, selectedImage, badgeValue, badgeAccessibilityValue, isAvatar, reduceMotion in
