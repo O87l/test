@@ -69,4 +69,14 @@
         <key>UIPrerenderedIcon</key>
         <true/>
     </dict>
+    <key>UrgramDark</key>
+    <dict>
+        <key>CFBundleIconFiles</key>
+        <array>
+            <string>UrgramDarkIconIpad</string>
+            <string>UrgramDarkIconLargeIpad</string>
+        </array>
+        <key>UIPrerenderedIcon</key>
+        <true/>
+    </dict>
 </dict>

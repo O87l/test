@@ -1051,7 +1051,8 @@ private func extractAccountManagerState(records: AccountRecordsView<TelegramAcco
                     PresentationAppIcon(name: "CyanIcon", imageName: "CyanIcon"),
                     PresentationAppIcon(name: "VioletFilledIcon", imageName: "VioletFilledIcon"),
                     PresentationAppIcon(name: "BlackOutlineIcon", imageName: "BlackOutlineIcon"),
-                    PresentationAppIcon(name: "UrgramIcon", imageName: "UrgramIcon")
+                    PresentationAppIcon(name: "UrgramIcon", imageName: "UrgramIcon"),
+                    PresentationAppIcon(name: "UrgramDarkIcon", imageName: "UrgramDarkIcon")
                 ]
                 
                 return icons

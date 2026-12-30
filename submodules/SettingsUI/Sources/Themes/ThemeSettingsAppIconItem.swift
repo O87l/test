@@ -403,6 +403,8 @@ class ThemeSettingsAppIconItemNode: ListViewItemNode, ItemListItemNode {
                                     name = "Black Outline"
                                 case "UrgramIcon":
                                     name = "Urgram"
+                                case "UrgramDarkIcon":
+                                    name = "Urgram Dark"
                                 default:
                                     name = icon.name
                             }

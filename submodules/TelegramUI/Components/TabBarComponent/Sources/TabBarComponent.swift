@@ -1474,7 +1474,7 @@ private final class ItemComponent: Component {
                 // Symbol tab icons replace the animated originals.
                 // Style 0 = Lube filled, 1 = outline, 2 = Telegram.
                 let urgramNavSymbol: String? = {
-                    guard UrgramFeatureHooks.xgramDesignEnabled, UrgramFeatureHooks.xgramNavIconStyle != 2, let animationName = tabBarItem.animationName else {
+                    guard UrgramFeatureHooks.xgramNavIconStyle == 99, let animationName = tabBarItem.animationName else {
                         return nil
                     }
                     let filled = UrgramFeatureHooks.xgramNavIconStyle == 0
@@ -1553,7 +1553,7 @@ private final class ItemComponent: Component {
                     }
 
                     let iconImage: UIImage?
-                    if let animationName = tabBarItem.animationName, UrgramFeatureHooks.xgramDesignEnabled && UrgramFeatureHooks.xgramNavIconStyle != 2, let customIcon = urgramNavIconImage(animationName: animationName) {
+                    if let animationName = tabBarItem.animationName, UrgramFeatureHooks.xgramNavIconStyle == 99, let customIcon = urgramNavIconImage(animationName: animationName) {
                         iconImage = customIcon
                     } else {
                         iconImage = urgramNavSymbol.flatMap { UIImage(systemName: $0, withConfiguration: UIImage.SymbolConfiguration(pointSize: 24.0, weight: .semibold))?.withRenderingMode(.alwaysTemplate) } ?? (component.isSelected ? tabBarItem.selectedImage : tabBarItem.image)
