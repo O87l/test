@@ -561,7 +561,7 @@ public func themeSettingsController(context: AccountContext, focusOnItemTag: The
     
     let availableAppIcons: Signal<[PresentationAppIcon], NoError> = .single(appIcons)
     let currentAppIconName = ValuePromise<String?>()
-    currentAppIconName.set(currentAppIcon?.name ?? "Blue")
+    currentAppIconName.set(currentAppIcon?.name ?? "UrgramIcon")
     
     let cloudThemes = Promise<[TelegramTheme]>()
     let updatedCloudThemes = context.engine.themes.themes(accountManager: context.sharedContext.accountManager)
@@ -665,6 +665,12 @@ public func themeSettingsController(context: AccountContext, focusOnItemTag: The
                 pushControllerImpl?(controller)
             } else {
                 currentAppIconName.set(icon.name)
+                // URGRAM: picking a plane here is a manual choice; it
+                // overrides Auto-by-appearance until the user returns
+                // to Auto in Design.
+                UrgramSettingsStore.shared.update { settings in
+                    settings.appIconMode = icon.name == "UrgramDarkIcon" ? 2 : 1
+                }
                 context.sharedContext.applicationBindings.requestSetAlternateIconName(icon.isDefault ? nil : icon.name, { _ in
                 })
             }

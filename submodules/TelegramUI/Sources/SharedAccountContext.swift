@@ -313,6 +313,7 @@ public final class SharedAccountContextImpl: SharedAccountContext {
     private var experimentalUISettingsDisposable: Disposable?
     // URGRAM
     private var urgramSettingsDisposable: Disposable?
+    private var urgramAppIconDisposable: Disposable?
     // URGRAM (build 20)
     private var urgramAutoArchiveDisposable: Disposable?
     
@@ -588,6 +589,31 @@ public final class SharedAccountContextImpl: SharedAccountContext {
                 Font.urgramCustomFamilyName = UrgramFontManager.resolvedFamilyName(settings: settings)
                 // URGRAM (item 21): keep the media picker's HD default in sync.
                 UserDefaults.standard.set(settings.defaultHDPhotos, forKey: "TG_photoHighQuality_v0")
+            }
+        })
+
+        // URGRAM: only two app icons exist — the white paper plane
+        // for light appearance and the dark paper plane for dark
+        // appearance. Auto mode follows the system appearance; a
+        // manual White/Dark choice in Design (or the theme icon
+        // picker) overrides it until the user returns to Auto. A
+        // previously selected deleted icon is replaced by the
+        // appearance-matching plane.
+        self.urgramAppIconDisposable = (combineLatest(UrgramSettingsStore.shared.settingsSignal, mainWindow?.systemUserInterfaceStyle ?? .single(.light))
+        |> deliverOnMainQueue).start(next: { settings, style in
+            let iconName: String
+            switch settings.appIconMode {
+            case 1:
+                iconName = "UrgramIcon"
+            case 2:
+                iconName = "UrgramDarkIcon"
+            default:
+                iconName = style == .dark ? "UrgramDarkIcon" : "UrgramIcon"
+            }
+            let application = UIApplication.shared
+            if application.supportsAlternateIcons && application.alternateIconName != iconName {
+                application.setAlternateIconName(iconName, completionHandler: { _ in
+                })
             }
         })
 

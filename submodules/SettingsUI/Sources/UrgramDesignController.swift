@@ -91,13 +91,22 @@ private func urgramDesignPreviewImage(settings: UrgramSettings, isArabic: Bool, 
         // Navigation bar: the five real tabs with icons and labels.
         UIColor(rgb: 0x101018, alpha: barAlpha).setFill()
         UIBezierPath(roundedRect: CGRect(x: 12, y: 300, width: width - 24, height: 62), cornerRadius: 24).fill()
-        let tabs: [(String, String)] = rtl
-            ? [("phone", "مكالمات"), ("bubble.left", "محادثات"), ("waveform.path", "نشاط"), ("person", "ملفي"), ("gearshape", "إعدادات")]
-            : [("phone", "Calls"), ("bubble.left", "Chats"), ("waveform.path", "Activity"), ("person", "Profile"), ("gearshape", "Settings")]
+        var tabs: [(String, String)] = []
+        if settings.navShowCalls {
+            tabs.append(("phone", rtl ? "مكالمات" : "Calls"))
+        }
+        tabs.append(("bubble.left", rtl ? "محادثات" : "Chats"))
+        if settings.navShowActivity {
+            tabs.append(("bell", rtl ? "نشاط" : "Activity"))
+        }
+        if settings.navShowProfile {
+            tabs.append(("person", rtl ? "ملفي" : "Profile"))
+        }
+        tabs.append(("gearshape", rtl ? "إعدادات" : "Settings"))
         for (index, tab) in tabs.enumerated() {
             let visualIndex = rtl ? tabs.count - 1 - index : index
-            let centerX = 12 + (width - 24) * (CGFloat(visualIndex) + 0.5) / 5.0
-            let selected = index == 1
+            let centerX = 12 + (width - 24) * (CGFloat(visualIndex) + 0.5) / CGFloat(tabs.count)
+            let selected = tab.0 == "bubble.left"
             let tint = selected ? accent : UIColor(rgb: 0xffffff, alpha: 0.55)
             if let icon = UIImage(systemName: tab.0, withConfiguration: UIImage.SymbolConfiguration(pointSize: 20, weight: .regular))?.withTintColor(tint, renderingMode: .alwaysOriginal) {
                 icon.draw(in: CGRect(x: centerX - 12, y: 310, width: 24, height: 24))
@@ -207,9 +216,11 @@ private enum UrgramDesignControllerEntry: ItemListNodeEntry {
     case bubbleRadius(Int32)
     case frostedBars(Bool)
     case holidayLook(Bool)
-    case navIconStyle(Int32)
     case settingsCards(Bool)
-    case loadingShape(Int32)
+    case appIconMode(Int32)
+    case navShowCalls(Bool)
+    case navShowActivity(Bool)
+    case navShowProfile(Bool)
     case snow(Bool)
     case compactChatList(Bool)
     case hideStoriesBar(Bool)
@@ -232,9 +243,11 @@ private enum UrgramDesignControllerEntry: ItemListNodeEntry {
         case .bubbleRadius: return 13
         case .frostedBars: return 14
         case .holidayLook: return 15
-        case .navIconStyle: return 16
         case .settingsCards: return 17
-        case .loadingShape: return 21
+        case .appIconMode: return 21
+        case .navShowCalls: return 22
+        case .navShowActivity: return 23
+        case .navShowProfile: return 24
         case .snow: return 18
         case .compactChatList: return 19
         case .hideStoriesBar: return 20
@@ -251,7 +264,7 @@ private enum UrgramDesignControllerEntry: ItemListNodeEntry {
     static func ==(lhs: UrgramDesignControllerEntry, rhs: UrgramDesignControllerEntry) -> Bool {
         switch (lhs, rhs) {
         case let (.preview(lhsSettings), .preview(rhsSettings)):
-            return lhsSettings.xgramAccent == rhsSettings.xgramAccent && lhsSettings.xgramBubbleRadius == rhsSettings.xgramBubbleRadius && lhsSettings.xgramFrostedBars == rhsSettings.xgramFrostedBars && lhsSettings.xgramHolidayLook == rhsSettings.xgramHolidayLook && lhsSettings.xgramNavIconStyle == rhsSettings.xgramNavIconStyle
+            return lhsSettings.xgramAccent == rhsSettings.xgramAccent && lhsSettings.xgramBubbleRadius == rhsSettings.xgramBubbleRadius && lhsSettings.xgramFrostedBars == rhsSettings.xgramFrostedBars && lhsSettings.xgramHolidayLook == rhsSettings.xgramHolidayLook && lhsSettings.appIconMode == rhsSettings.appIconMode && lhsSettings.navShowCalls == rhsSettings.navShowCalls && lhsSettings.navShowActivity == rhsSettings.navShowActivity && lhsSettings.navShowProfile == rhsSettings.navShowProfile
         case (.header, .header):
             return true
         case let (.designEnabled(lhsValue), .designEnabled(rhsValue)):
@@ -264,11 +277,15 @@ private enum UrgramDesignControllerEntry: ItemListNodeEntry {
             return lhsValue == rhsValue
         case let (.holidayLook(lhsValue), .holidayLook(rhsValue)):
             return lhsValue == rhsValue
-        case let (.navIconStyle(lhsValue), .navIconStyle(rhsValue)):
+        case let (.appIconMode(lhsValue), .appIconMode(rhsValue)):
+            return lhsValue == rhsValue
+        case let (.navShowCalls(lhsValue), .navShowCalls(rhsValue)):
+            return lhsValue == rhsValue
+        case let (.navShowActivity(lhsValue), .navShowActivity(rhsValue)):
+            return lhsValue == rhsValue
+        case let (.navShowProfile(lhsValue), .navShowProfile(rhsValue)):
             return lhsValue == rhsValue
         case let (.settingsCards(lhsValue), .settingsCards(rhsValue)):
-            return lhsValue == rhsValue
-        case let (.loadingShape(lhsValue), .loadingShape(rhsValue)):
             return lhsValue == rhsValue
         case let (.snow(lhsValue), .snow(rhsValue)):
             return lhsValue == rhsValue
@@ -329,13 +346,6 @@ private enum UrgramDesignControllerEntry: ItemListNodeEntry {
                     settings.xgramHolidayLook = value
                 }
             })
-        case let .navIconStyle(value):
-            let names = [urgramText(presentationData, "Lube", "Lube"), urgramText(presentationData, "Outline", "خطية"), urgramText(presentationData, "Telegram", "تيليجرام")]
-            return ItemListDisclosureItem(presentationData: presentationData, title: urgramText(presentationData, "Navigation Icons", "أيقونات شريط التنقل"), label: names[min(max(Int(value), 0), names.count - 1)], sectionId: self.section, style: .blocks, action: {
-                UrgramSettingsStore.shared.update { settings in
-                    settings.xgramNavIconStyle = (settings.xgramNavIconStyle + 1) % 3
-                }
-            })
         case let .settingsCards(value):
             return ItemListDisclosureItem(presentationData: presentationData, title: urgramText(presentationData, "Settings Page", "صفحة الإعدادات"), label: value ? urgramText(presentationData, "Cards", "كروت") : urgramText(presentationData, "List", "قائمة"), sectionId: self.section, style: .blocks, action: {
                 UrgramSettingsStore.shared.update { settings in
@@ -343,11 +353,29 @@ private enum UrgramDesignControllerEntry: ItemListNodeEntry {
                 }
                 refreshTheme()
             })
-        case let .loadingShape(value):
-            let names = [urgramText(presentationData, "Material", "Material"), urgramText(presentationData, "Flowers", "ورود"), urgramText(presentationData, "Cookies", "كوكيز"), urgramText(presentationData, "Hearts", "قلوب")]
-            return ItemListDisclosureItem(presentationData: presentationData, title: urgramText(presentationData, "Loading Shapes", "أشكال التحميل"), label: names[min(max(Int(value), 0), names.count - 1)], sectionId: self.section, style: .blocks, action: {
+        case let .appIconMode(value):
+            let names = [urgramText(presentationData, "Auto by Appearance", "تلقائي حسب النمط"), urgramText(presentationData, "White", "بيضاء"), urgramText(presentationData, "Dark", "داكنة")]
+            return ItemListDisclosureItem(presentationData: presentationData, title: urgramText(presentationData, "App Icon", "أيقونة التطبيق"), label: names[min(max(Int(value), 0), names.count - 1)], sectionId: self.section, style: .blocks, action: {
                 UrgramSettingsStore.shared.update { settings in
-                    settings.xgramLoadingShape = (settings.xgramLoadingShape + 1) % 4
+                    settings.appIconMode = (settings.appIconMode + 1) % 3
+                }
+            })
+        case let .navShowCalls(value):
+            return ItemListSwitchItem(presentationData: presentationData, systemStyle: .glass, title: urgramText(presentationData, "Calls Tab", "تبويب المكالمات"), value: value, sectionId: self.section, style: .blocks, updated: { value in
+                UrgramSettingsStore.shared.update { settings in
+                    settings.navShowCalls = value
+                }
+            })
+        case let .navShowActivity(value):
+            return ItemListSwitchItem(presentationData: presentationData, systemStyle: .glass, title: urgramText(presentationData, "Activity Tab", "تبويب النشاط"), value: value, sectionId: self.section, style: .blocks, updated: { value in
+                UrgramSettingsStore.shared.update { settings in
+                    settings.navShowActivity = value
+                }
+            })
+        case let .navShowProfile(value):
+            return ItemListSwitchItem(presentationData: presentationData, systemStyle: .glass, title: urgramText(presentationData, "Profile Tab", "تبويب الملف الشخصي"), value: value, sectionId: self.section, style: .blocks, updated: { value in
+                UrgramSettingsStore.shared.update { settings in
+                    settings.navShowProfile = value
                 }
             })
         case let .snow(value):
@@ -392,9 +420,11 @@ public func urgramDesignController(context: AccountContext) -> ViewController {
             .bubbleRadius(settings.xgramBubbleRadius),
             .frostedBars(settings.xgramFrostedBars),
             .holidayLook(settings.xgramHolidayLook),
-            .navIconStyle(settings.xgramNavIconStyle),
             .settingsCards(settings.xgramSettingsCards),
-            .loadingShape(settings.xgramLoadingShape)
+            .appIconMode(settings.appIconMode),
+            .navShowCalls(settings.navShowCalls),
+            .navShowActivity(settings.navShowActivity),
+            .navShowProfile(settings.navShowProfile)
         ]
         let listState = ItemListNodeState(presentationData: ItemListPresentationData(presentationData), entries: entries, style: .blocks, animateChanges: true)
         return (controllerState, (listState, context))

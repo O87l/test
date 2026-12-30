@@ -350,6 +350,14 @@ public struct UrgramSettings: Codable, Equatable {
     public var xgramSettingsCards: Bool
     public var xgramLoadingShape: Int32
     public var downloadBoostStrength: Int32
+    // App icon: 0 = auto by system appearance (white plane in light,
+    // dark plane in dark), 1 = white plane, 2 = dark plane.
+    public var appIconMode: Int32
+    // Navigation bar tabs the user may add/remove. Chats and Settings
+    // are always present and have no toggle.
+    public var navShowCalls: Bool
+    public var navShowActivity: Bool
+    public var navShowProfile: Bool
 
     public init(
         ghostHideRead: Bool,
@@ -432,7 +440,11 @@ public struct UrgramSettings: Codable, Equatable {
         xgramNavIconStyle: Int32 = 0,
         xgramSettingsCards: Bool = true,
         xgramLoadingShape: Int32 = 0,
-        downloadBoostStrength: Int32 = 2
+        downloadBoostStrength: Int32 = 2,
+        appIconMode: Int32 = 0,
+        navShowCalls: Bool = false,
+        navShowActivity: Bool = true,
+        navShowProfile: Bool = false
     ) {
         self.ghostHideRead = ghostHideRead
         self.ghostHideTyping = ghostHideTyping
@@ -515,6 +527,10 @@ public struct UrgramSettings: Codable, Equatable {
         self.xgramSettingsCards = xgramSettingsCards
         self.xgramLoadingShape = xgramLoadingShape
         self.downloadBoostStrength = downloadBoostStrength
+        self.appIconMode = appIconMode
+        self.navShowCalls = navShowCalls
+        self.navShowActivity = navShowActivity
+        self.navShowProfile = navShowProfile
     }
 
     public static var defaultSettings: UrgramSettings {
@@ -599,7 +615,11 @@ public struct UrgramSettings: Codable, Equatable {
             xgramNavIconStyle: 0,
             xgramSettingsCards: true,
             xgramLoadingShape: 0,
-            downloadBoostStrength: 2
+            downloadBoostStrength: 2,
+            appIconMode: 0,
+            navShowCalls: false,
+            navShowActivity: true,
+            navShowProfile: false
         )
     }
 
@@ -692,6 +712,10 @@ public struct UrgramSettings: Codable, Equatable {
         self.xgramSettingsCards = urgramDecodeField({ try container.decodeIfPresent(Bool.self, forKey: "xgramSettingsCards") }, fallback: true)
         self.xgramLoadingShape = urgramDecodeField({ try container.decodeIfPresent(Int32.self, forKey: "xgramLoadingShape") }, fallback: 0)
         self.downloadBoostStrength = urgramDecodeField({ try container.decodeIfPresent(Int32.self, forKey: "downloadBoostStrength") }, fallback: 2)
+        self.appIconMode = urgramDecodeField({ try container.decodeIfPresent(Int32.self, forKey: "appIconMode") }, fallback: 0)
+        self.navShowCalls = urgramDecodeField({ try container.decodeIfPresent(Bool.self, forKey: "navShowCalls") }, fallback: false)
+        self.navShowActivity = urgramDecodeField({ try container.decodeIfPresent(Bool.self, forKey: "navShowActivity") }, fallback: true)
+        self.navShowProfile = urgramDecodeField({ try container.decodeIfPresent(Bool.self, forKey: "navShowProfile") }, fallback: false)
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -778,6 +802,10 @@ public struct UrgramSettings: Codable, Equatable {
         try container.encode(self.xgramSettingsCards, forKey: "xgramSettingsCards")
         try container.encode(self.xgramLoadingShape, forKey: "xgramLoadingShape")
         try container.encode(self.downloadBoostStrength, forKey: "downloadBoostStrength")
+        try container.encode(self.appIconMode, forKey: "appIconMode")
+        try container.encode(self.navShowCalls, forKey: "navShowCalls")
+        try container.encode(self.navShowActivity, forKey: "navShowActivity")
+        try container.encode(self.navShowProfile, forKey: "navShowProfile")
     }
 }
 
@@ -825,8 +853,12 @@ public final class UrgramSettingsStore {
     // URGRAM: called from the SharedAccountContext shared-data subscription.
     public func applyExternal(_ settings: UrgramSettings) {
         let _ = self.value.swap(settings)
-        self.promise.set(settings)
+        // Mirror into the hooks BEFORE emitting: presentation-data
+        // rebuilds triggered by this signal read the hooks while
+        // building the theme, so emitting first left colors one
+        // change behind.
         UrgramSettingsStore.mirrorToCoreHooks(settings)
+        self.promise.set(settings)
     }
 
     public func update(_ f: @escaping (inout UrgramSettings) -> Void) {
@@ -898,5 +930,9 @@ public final class UrgramSettingsStore {
         UrgramFeatureHooks.xgramLoadingShape = settings.xgramLoadingShape
         UrgramFeatureHooks.downloadBoost = settings.downloadBoost
         UrgramFeatureHooks.downloadBoostStrength = settings.downloadBoostStrength
+        UrgramFeatureHooks.appIconMode = settings.appIconMode
+        UrgramFeatureHooks.navShowCalls = settings.navShowCalls
+        UrgramFeatureHooks.navShowActivity = settings.navShowActivity
+        UrgramFeatureHooks.navShowProfile = settings.navShowProfile
     }
 }

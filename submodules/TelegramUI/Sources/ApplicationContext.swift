@@ -202,6 +202,7 @@ final class AuthorizedApplicationContext {
     private var showCallsTabDisposable: Disposable?
     private var showNewsTab: Bool
     private var showNewsTabDisposable: Disposable?
+    private var urgramNavDisposable: Disposable?
     private var enablePostboxTransactionsDiposable: Disposable?
     
     init(sharedApplicationContext: SharedApplicationContext, mainWindow: Window1, context: AccountContextImpl, accountManager: AccountManager<TelegramAccountManagerTypes>, showCallsTab: Bool, reinitializedNotificationSettings: @escaping () -> Void) {
@@ -885,6 +886,28 @@ final class AuthorizedApplicationContext {
                     strongSelf.showCallsTab = value
                     strongSelf.rootController.updateRootControllers(showCallsTab: value, showNewsTab: strongSelf.showNewsTab)
                 }
+                // URGRAM: keep the Design page's Calls-tab switch in
+                // sync with Telegram's own call-tab setting.
+                if UrgramSettingsStore.shared.current.navShowCalls != value {
+                    UrgramSettingsStore.shared.update { settings in
+                        settings.navShowCalls = value
+                    }
+                }
+            }
+        })
+
+        // URGRAM: Design-page tab choices (Calls / Activity / Profile)
+        // rebuild the tab bar live; Chats and Settings always stay.
+        self.urgramNavDisposable = (UrgramSettingsStore.shared.settingsSignal
+        |> deliverOnMainQueue).start(next: { [weak self] settings in
+            guard let strongSelf = self else {
+                return
+            }
+            strongSelf.rootController.updateRootControllers(showCallsTab: strongSelf.showCallsTab, showNewsTab: strongSelf.showNewsTab)
+            if strongSelf.showCallsTab != settings.navShowCalls {
+                let _ = updateCallListSettingsInteractively(accountManager: strongSelf.context.sharedContext.accountManager, { current in
+                    return current.withUpdatedShowTab(settings.navShowCalls)
+                }).start()
             }
         })
 
@@ -913,6 +936,7 @@ final class AuthorizedApplicationContext {
     deinit {
         self.context.account.postbox.clearCaches()
         self.showNewsTabDisposable?.dispose()
+        self.urgramNavDisposable?.dispose()
         self.context.account.shouldKeepOnlinePresence.set(.single(false))
         self.context.account.shouldBeServiceTaskMaster.set(.single(.never))
         self.loggedOutDisposable.dispose()

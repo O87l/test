@@ -64,19 +64,22 @@ func urgramXGramChatTheme(_ theme: PresentationTheme) -> PresentationTheme {
         return theme
     }
     let card: UIColor = UIColor(rgb: 0x171212)
-    let pink: UIColor = UIColor(rgb: 0xffb3ae)
-    let onPink: UIColor = UIColor(rgb: 0x68000f)
     let textColor: UIColor = UIColor(rgb: 0xf4dedc)
     let subColor: UIColor = UIColor(rgb: 0xcdbbb9)
-    let mint: UIColor = UIColor(rgb: 0xc0f0c0)
     let cardHighlighted: UIColor = UIColor(rgb: 0x231b1b)
     let page: UIColor = UIColor(rgb: 0x000000)
     // User-chosen accent palette (XGram controls): 0 crimson,
     // 1 green, 2 blue, 3 purple, 4 orange.
-    let accentPalette: [(UInt32, UInt32)] = [(0x920019, 0x68000f), (0x30d158, 0x1f9d4d), (0x0a84ff, 0x0060df), (0xbf5af2, 0x8e2de2), (0xff9f0a, 0xe07b00)]
+    // (accent, deep, light-on-dark) — the light variant drives the
+    // selected tab, segmented control, section headers, switches and
+    // the send button, so picking a color visibly changes the whole
+    // interface, not only the outgoing bubbles.
+    let accentPalette: [(UInt32, UInt32, UInt32)] = [(0x920019, 0x68000f, 0xffb3ae), (0x30d158, 0x1f9d4d, 0x7ee2a0), (0x0a84ff, 0x0060df, 0x64b5ff), (0xbf5af2, 0x8e2de2, 0xd8a7ff), (0xff9f0a, 0xe07b00, 0xffb340)]
     let accentPair = accentPalette[min(max(Int(UrgramFeatureHooks.xgramAccent), 0), accentPalette.count - 1)]
     let crimson: UIColor = UIColor(rgb: accentPair.0)
     let crimsonDeep: UIColor = UIColor(rgb: accentPair.1)
+    let pink: UIColor = UIColor(rgb: accentPair.2)
+    let onPink: UIColor = crimsonDeep
     let barAlpha: CGFloat = UrgramFeatureHooks.xgramFrostedBars ? 0.82 : 1.0
     let chat = theme.chat
     let incomingBubble: PresentationThemeBubbleColor = chat.message.incoming.bubble.withUpdated(
@@ -107,8 +110,8 @@ func urgramXGramChatTheme(_ theme: PresentationTheme) -> PresentationTheme {
         mediaRecordingControl: chat.inputPanel.mediaRecordingControl.withUpdated(buttonColor: crimson, activeIconColor: .white))
     let historyNavigation: PresentationThemeChatHistoryNavigation = chat.historyNavigation.withUpdated(fillColor: card, strokeColor: UIColor(rgb: 0xffffff, alpha: 0.1), foregroundColor: .white, badgeBackgroundColor: crimson, badgeStrokeColor: crimson, badgeTextColor: .white)
     let updatedChat: PresentationThemeChat = chat.withUpdated(message: chat.message.withUpdated(incoming: incoming, outgoing: outgoing, outgoingCheckColor: .white), serviceMessage: service, inputPanel: inputPanel, historyNavigation: historyNavigation)
-    let tabBar: PresentationThemeRootTabBar = theme.rootController.tabBar.withUpdated(backgroundColor: card, separatorColor: UIColor.clear, iconColor: textColor, selectedIconColor: mint, textColor: subColor, selectedTextColor: mint, badgeBackgroundColor: crimson, badgeStrokeColor: crimson, badgeTextColor: .white)
-    let navigationBar: PresentationThemeRootNavigationBar = theme.rootController.navigationBar.withUpdated(buttonColor: textColor, controlColor: textColor, accentTextColor: pink, blurredBackgroundColor: UIColor(rgb: 0x000000, alpha: barAlpha), opaqueBackgroundColor: UIColor(rgb: 0x000000), separatorColor: UIColor(rgb: 0xffffff, alpha: 0.08), badgeBackgroundColor: crimson, badgeStrokeColor: crimson, badgeTextColor: .white, segmentedForegroundColor: mint)
+    let tabBar: PresentationThemeRootTabBar = theme.rootController.tabBar.withUpdated(backgroundColor: card, separatorColor: UIColor.clear, iconColor: textColor, selectedIconColor: pink, textColor: subColor, selectedTextColor: pink, badgeBackgroundColor: crimson, badgeStrokeColor: crimson, badgeTextColor: .white)
+    let navigationBar: PresentationThemeRootNavigationBar = theme.rootController.navigationBar.withUpdated(buttonColor: textColor, controlColor: textColor, accentTextColor: pink, blurredBackgroundColor: UIColor(rgb: 0x000000, alpha: barAlpha), opaqueBackgroundColor: UIColor(rgb: 0x000000), separatorColor: UIColor(rgb: 0xffffff, alpha: 0.08), badgeBackgroundColor: crimson, badgeStrokeColor: crimson, badgeTextColor: .white, segmentedForegroundColor: pink)
     let searchBar: PresentationThemeNavigationSearchBar = theme.rootController.navigationSearchBar.withUpdated(backgroundColor: UIColor(rgb: 0x000000), accentColor: crimson, inputFillColor: UIColor(rgb: 0x231b1b), inputTextColor: textColor)
     let rootController = PresentationThemeRootController(statusBarStyle: .white, tabBar: tabBar, navigationBar: navigationBar, navigationSearchBar: searchBar, keyboardColor: theme.rootController.keyboardColor)
     let list: PresentationThemeList = theme.list.withUpdated(blocksBackgroundColor: page, modalBlocksBackgroundColor: page, plainBackgroundColor: page, modalPlainBackgroundColor: page, itemPrimaryTextColor: textColor, itemSecondaryTextColor: subColor, itemAccentColor: crimson, itemBlocksBackgroundColor: UrgramFeatureHooks.xgramSettingsCards ? card : page, itemModalBlocksBackgroundColor: UrgramFeatureHooks.xgramSettingsCards ? card : page, itemHighlightedBackgroundColor: cardHighlighted, sectionHeaderTextColor: pink, itemSwitchColors: PresentationThemeSwitch(frameColor: pink, handleColor: onPink, contentColor: pink, positiveColor: pink, negativeColor: subColor))
@@ -125,7 +128,9 @@ public func customizePresentationTheme(_ theme: PresentationTheme, editing: Bool
     if UrgramFeatureHooks.xgramDesignEnabled && editing && !theme.overallDarkAppearance {
         let darkTheme = makeDefaultDarkPresentationTheme(extendingThemeReference: nil, preview: theme.preview)
         let xgramWallpaper: TelegramWallpaper = wallpaper ?? .color(0x000000)
-        return urgramXGramChatTheme(customizeDefaultDarkPresentationTheme(theme: darkTheme, editing: true, title: title, accentColor: UIColor(rgb: 0x920019), backgroundColors: [], bubbleColors: [0xff920019, 0xff68000f], animateBubbleColors: false, wallpaper: xgramWallpaper, baseColor: baseColor))
+        let accentPalette: [(UInt32, UInt32)] = [(0x920019, 0x68000f), (0x30d158, 0x1f9d4d), (0x0a84ff, 0x0060df), (0xbf5af2, 0x8e2de2), (0xff9f0a, 0xe07b00)]
+        let accentPair = accentPalette[min(max(Int(UrgramFeatureHooks.xgramAccent), 0), accentPalette.count - 1)]
+        return urgramXGramChatTheme(customizeDefaultDarkPresentationTheme(theme: darkTheme, editing: true, title: title, accentColor: UIColor(rgb: accentPair.0), backgroundColors: [], bubbleColors: [0xff000000 | accentPair.0, 0xff000000 | accentPair.1], animateBubbleColors: false, wallpaper: xgramWallpaper, baseColor: baseColor))
     }
     if accentColor == nil && bubbleColors.isEmpty && backgroundColors.isEmpty && wallpaper == nil {
         return urgramXGramChatTheme(theme)

@@ -1,59 +1,5 @@
 <dict>
-    <key>White</key>
-    <dict>
-        <key>CFBundleIconFiles</key>
-        <array>
-            <string>WhiteIcon</string>
-        </array>
-        <key>UIPrerenderedIcon</key>
-        <true/>
-    </dict>
-    <key>Violet</key>
-    <dict>
-        <key>CFBundleIconFiles</key>
-        <array>
-            <string>VioletIcon</string>
-        </array>
-        <key>UIPrerenderedIcon</key>
-        <true/>
-    </dict>
-    <key>DeepBlue</key>
-    <dict>
-        <key>CFBundleIconFiles</key>
-        <array>
-            <string>DeepBlueIcon</string>
-        </array>
-        <key>UIPrerenderedIcon</key>
-        <true/>
-    </dict>
-    <key>Cyan</key>
-    <dict>
-        <key>CFBundleIconFiles</key>
-        <array>
-            <string>CyanIcon</string>
-        </array>
-        <key>UIPrerenderedIcon</key>
-        <true/>
-    </dict>
-    <key>VioletFilled</key>
-    <dict>
-        <key>CFBundleIconFiles</key>
-        <array>
-            <string>VioletFilledIcon</string>
-        </array>
-        <key>UIPrerenderedIcon</key>
-        <true/>
-    </dict>
-    <key>BlackOutline</key>
-    <dict>
-        <key>CFBundleIconFiles</key>
-        <array>
-            <string>BlackOutlineIcon</string>
-        </array>
-        <key>UIPrerenderedIcon</key>
-        <true/>
-    </dict>
-    <key>Urgram</key>
+    <key>UrgramIcon</key>
     <dict>
         <key>CFBundleIconFiles</key>
         <array>
@@ -62,7 +8,7 @@
         <key>UIPrerenderedIcon</key>
         <true/>
     </dict>
-    <key>UrgramDark</key>
+    <key>UrgramDarkIcon</key>
     <dict>
         <key>CFBundleIconFiles</key>
         <array>

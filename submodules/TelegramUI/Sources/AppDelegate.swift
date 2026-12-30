@@ -1043,14 +1043,9 @@ private func extractAccountManagerState(records: AccountRecordsView<TelegramAcco
             self.window?.rootViewController?.dismiss(animated: true, completion: nil)
         }, getAvailableAlternateIcons: {
             if #available(iOS 10.3, *) {
+                // Only the two paper-plane icons: white plane for
+                // light appearance, dark plane for dark appearance.
                 let icons = [
-                    PresentationAppIcon(name: "BlueIcon", imageName: "BlueIcon", isDefault: buildConfig.isAppStoreBuild),
-                    PresentationAppIcon(name: "WhiteIcon", imageName: "WhiteIcon"),
-                    PresentationAppIcon(name: "VioletIcon", imageName: "VioletIcon"),
-                    PresentationAppIcon(name: "DeepBlueIcon", imageName: "DeepBlueIcon"),
-                    PresentationAppIcon(name: "CyanIcon", imageName: "CyanIcon"),
-                    PresentationAppIcon(name: "VioletFilledIcon", imageName: "VioletFilledIcon"),
-                    PresentationAppIcon(name: "BlackOutlineIcon", imageName: "BlackOutlineIcon"),
                     PresentationAppIcon(name: "UrgramIcon", imageName: "UrgramIcon"),
                     PresentationAppIcon(name: "UrgramDarkIcon", imageName: "UrgramDarkIcon")
                 ]

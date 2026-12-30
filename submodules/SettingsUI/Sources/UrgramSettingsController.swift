@@ -168,7 +168,6 @@ private enum UrgramSettingsControllerEntry: ItemListNodeEntry {
     case xgramBubbleRadius(Int32)
     case xgramFrostedBars(Bool)
     case xgramHolidayLook(Bool)
-    case xgramNavIconStyle(Int32)
     case xgramSettingsCards(Bool)
     case downloadBoostStrength(Int32)
 
@@ -202,7 +201,6 @@ private enum UrgramSettingsControllerEntry: ItemListNodeEntry {
     case ghostHideStoryViews(Bool)
 
     case privacyHeader
-    case streamerMode(Bool)
     case secretChatScreenshotSilent(Bool)
     case hidePhoneInProfile(Bool)
 
@@ -221,7 +219,6 @@ private enum UrgramSettingsControllerEntry: ItemListNodeEntry {
     case mentionAll(Bool)
     case autoReplyEnabled(Bool)
     case autoReplyTemplate(String)
-    case foldersAtBottom(Bool)
     case keywordFiltersEnabled(Bool)
     case keywordFilter(Int, String)
     case addKeywordFilter
@@ -245,7 +242,6 @@ private enum UrgramSettingsControllerEntry: ItemListNodeEntry {
     case mediaHeader
     case defaultHDPhotos(Bool)
     case downloadBoost(Bool)
-    case voiceNoiseSuppression(Bool)
     case stickerSize(Int32)
     // URGRAM (build 43): media rows.
     case recentStickerLimit(Int32)
@@ -257,7 +253,6 @@ private enum UrgramSettingsControllerEntry: ItemListNodeEntry {
 
     case translationHeader
     case translateChats(Bool)
-    case translateOutgoingLongPress(Bool)
     // URGRAM (build 43): translation-engine rows.
     case translationProvider(Int32)
     case keepFormattingWhenTranslating(Bool)
@@ -285,7 +280,7 @@ private enum UrgramSettingsControllerEntry: ItemListNodeEntry {
         switch self {
         case .signature, .signatureChannel, .aboutDeveloper:
             return UrgramSettingsSection.signature.rawValue
-        case .quickHeader, .quickGhost, .quickSnow, .quickCompactChatList, .quickHideStoriesBar, .designHeader, .quickXGramDesign, .applyXGramDesign, .xgramAccent, .xgramBubbleRadius, .xgramFrostedBars, .xgramHolidayLook, .xgramNavIconStyle, .xgramSettingsCards:
+        case .quickHeader, .quickGhost, .quickSnow, .quickCompactChatList, .quickHideStoriesBar, .designHeader, .quickXGramDesign, .applyXGramDesign, .xgramAccent, .xgramBubbleRadius, .xgramFrostedBars, .xgramHolidayLook, .xgramSettingsCards:
             return UrgramSettingsSection.quick.rawValue
         case let .identity(wrapped):
             // The wrapped enums return unified-page section ids
@@ -299,17 +294,17 @@ private enum UrgramSettingsControllerEntry: ItemListNodeEntry {
             return UrgramSettingsSection.ambience.rawValue
         case .ghostHeader, .ghostHideRead, .ghostHideTyping, .ghostHideOnline, .ghostHideStoryViews:
             return UrgramSettingsSection.ghost.rawValue
-        case .privacyHeader, .streamerMode, .secretChatScreenshotSilent, .hidePhoneInProfile:
+        case .privacyHeader, .secretChatScreenshotSilent, .hidePhoneInProfile:
             return UrgramSettingsSection.privacy.rawValue
         case .contentHeader, .saveRestrictedBypass, .keepDeletedMessages, .keepEditedMessages, .openArchive, .openBookmarks, .hideSponsored, .hideChannelForwardButton:
             return UrgramSettingsSection.content.rawValue
-        case .chatsHeader, .disableStories, .doubleTapEditOwnMessages, .mentionAll, .autoReplyEnabled, .autoReplyTemplate, .foldersAtBottom, .keywordFiltersEnabled, .keywordFilter, .addKeywordFilter, .showSecondsInTimestamps, .showOriginalForwardTime, .hideReactions, .confirmBeforeUnpin, .disableSwipeToNextChannel, .startupFolder, .deleteRemovedMemberMessages, .showMessageId, .hidePrivateActivityStatus, .hideChannelBottomPanel, .hideVoiceRecordButton, .exportChat:
+        case .chatsHeader, .disableStories, .doubleTapEditOwnMessages, .mentionAll, .autoReplyEnabled, .autoReplyTemplate, .keywordFiltersEnabled, .keywordFilter, .addKeywordFilter, .showSecondsInTimestamps, .showOriginalForwardTime, .hideReactions, .confirmBeforeUnpin, .disableSwipeToNextChannel, .startupFolder, .deleteRemovedMemberMessages, .showMessageId, .hidePrivateActivityStatus, .hideChannelBottomPanel, .hideVoiceRecordButton, .exportChat:
             return UrgramSettingsSection.chats.rawValue
-        case .mediaHeader, .defaultHDPhotos, .downloadBoost, .downloadBoostStrength, .voiceNoiseSuppression, .stickerSize, .recentStickerLimit, .showMediaMetadata:
+        case .mediaHeader, .defaultHDPhotos, .downloadBoost, .downloadBoostStrength, .stickerSize, .recentStickerLimit, .showMediaMetadata:
             return UrgramSettingsSection.media.rawValue
         case .callsHeader, .callConfirmation, .forceTcpCalls:
             return UrgramSettingsSection.calls.rawValue
-        case .translationHeader, .translateChats, .translateOutgoingLongPress, .translationProvider, .keepFormattingWhenTranslating, .translateBeforeSend:
+        case .translationHeader, .translateChats, .translationProvider, .keepFormattingWhenTranslating, .translateBeforeSend:
             return UrgramSettingsSection.translation.rawValue
         case .fontHeader, .fontChoice:
             return UrgramSettingsSection.font.rawValue
@@ -342,7 +337,6 @@ private enum UrgramSettingsControllerEntry: ItemListNodeEntry {
         case .xgramBubbleRadius: return -489991
         case .xgramFrostedBars: return -489990
         case .xgramHolidayLook: return -489989
-        case .xgramNavIconStyle: return -489988
         case .xgramSettingsCards: return -489987
         case let .identity(wrapped): return -400000 + wrapped.stableId
         case let .studio(wrapped): return -300000 + wrapped.stableId
@@ -368,7 +362,6 @@ private enum UrgramSettingsControllerEntry: ItemListNodeEntry {
         case .ghostHideOnline: return 3
         case .ghostHideStoryViews: return 4
         case .privacyHeader: return 10
-        case .streamerMode: return 11
         case .secretChatScreenshotSilent: return 12
         case .hidePhoneInProfile: return 13
         // URGRAM (build 40): the classic sections were re-blocked to
@@ -381,7 +374,6 @@ private enum UrgramSettingsControllerEntry: ItemListNodeEntry {
         case .mentionAll: return 23
         case .autoReplyEnabled: return 24
         case .autoReplyTemplate: return 25
-        case .foldersAtBottom: return 26
         case .keywordFiltersEnabled: return 27
         case let .keywordFilter(index, _): return 28 + Int32(index)
         case .addKeywordFilter: return 48
@@ -413,7 +405,6 @@ private enum UrgramSettingsControllerEntry: ItemListNodeEntry {
         case .defaultHDPhotos: return 71
         case .downloadBoost: return 72
         case .downloadBoostStrength: return 73
-        case .voiceNoiseSuppression: return 74
         case .stickerSize: return 75
         case .recentStickerLimit: return 76
         case .showMediaMetadata: return 77
@@ -422,7 +413,6 @@ private enum UrgramSettingsControllerEntry: ItemListNodeEntry {
         case .forceTcpCalls: return 82
         case .translationHeader: return 90
         case .translateChats: return 91
-        case .translateOutgoingLongPress: return 92
         case .translationProvider: return 93
         case .keepFormattingWhenTranslating: return 94
         case .translateBeforeSend: return 95
@@ -530,13 +520,6 @@ private enum UrgramSettingsControllerEntry: ItemListNodeEntry {
             return self.switchItem(presentationData: presentationData, arguments: arguments, title: urgramText(presentationData, "Frosted Bars", "أشرطة زجاجية"), value: value, keyPath: \.xgramFrostedBars)
         case let .xgramHolidayLook(value):
             return self.switchItem(presentationData: presentationData, arguments: arguments, title: urgramText(presentationData, "Holiday Look", "مظهر العطلة"), value: value, keyPath: \.xgramHolidayLook)
-        case let .xgramNavIconStyle(value):
-            let names = [urgramText(presentationData, "Lube", "Lube"), urgramText(presentationData, "Outline", "خطية"), urgramText(presentationData, "Telegram", "تيليجرام")]
-            return ItemListDisclosureItem(presentationData: presentationData, title: urgramText(presentationData, "Navigation Icons", "أيقونات شريط التنقل"), label: names[min(max(Int(value), 0), names.count - 1)], sectionId: self.section, style: .blocks, action: {
-                UrgramSettingsStore.shared.update { settings in
-                    settings.xgramNavIconStyle = (settings.xgramNavIconStyle + 1) % 3
-                }
-            })
         case let .xgramSettingsCards(value):
             return self.switchItem(presentationData: presentationData, arguments: arguments, title: urgramText(presentationData, "Settings Page: Cards", "صفحة الإعدادات: كروت"), value: value, keyPath: \.xgramSettingsCards)
         case let .downloadBoostStrength(value):
@@ -594,8 +577,6 @@ private enum UrgramSettingsControllerEntry: ItemListNodeEntry {
             return self.switchItem(presentationData: presentationData, arguments: arguments, title: urgramText(presentationData, "Hide Story Views", "إخفاء مشاهدات القصص"), value: value, keyPath: \.ghostHideStoryViews)
         case .privacyHeader:
             return ItemListSectionHeaderItem(presentationData: presentationData, text: urgramText(presentationData, "Privacy", "الخصوصية"), sectionId: self.section)
-        case let .streamerMode(value):
-            return self.switchItem(presentationData: presentationData, arguments: arguments, title: urgramText(presentationData, "Streamer Mode", "وضع البث"), value: value, keyPath: \.streamerMode)
         case let .secretChatScreenshotSilent(value):
             return self.switchItem(presentationData: presentationData, arguments: arguments, title: urgramText(presentationData, "Secret Chat Screenshots Without Notification", "لقطات المحادثة السرية بدون إشعار"), value: value, keyPath: \.secretChatScreenshotSilent)
         case let .hidePhoneInProfile(value):
@@ -634,8 +615,6 @@ private enum UrgramSettingsControllerEntry: ItemListNodeEntry {
             return ItemListSectionHeaderItem(presentationData: presentationData, text: urgramText(presentationData, "Chats", "المحادثات"), sectionId: self.section)
         case let .disableStories(value):
             return self.switchItem(presentationData: presentationData, arguments: arguments, title: urgramText(presentationData, "Disable Stories", "تعطيل القصص"), value: value, keyPath: \.disableStories)
-        case let .foldersAtBottom(value):
-            return self.switchItem(presentationData: presentationData, arguments: arguments, title: urgramText(presentationData, "Folders at Bottom", "المجلدات في الأسفل"), value: value, keyPath: \.foldersAtBottom)
         case let .doubleTapEditOwnMessages(value):
             return self.switchItem(presentationData: presentationData, arguments: arguments, title: urgramText(presentationData, "Double-Tap to Edit My Messages", "الضغط مرتين لتعديل رسائلي"), value: value, keyPath: \.doubleTapEditOwnMessages)
         case let .mentionAll(value):
@@ -704,8 +683,6 @@ private enum UrgramSettingsControllerEntry: ItemListNodeEntry {
             return self.switchItem(presentationData: presentationData, arguments: arguments, title: urgramText(presentationData, "Send Photos in HD by Default", "إرسال الصور بجودة HD افتراضيًا"), value: value, keyPath: \.defaultHDPhotos)
         case let .downloadBoost(value):
             return self.switchItem(presentationData: presentationData, arguments: arguments, title: urgramText(presentationData, "Download Boost", "تسريع التنزيل"), value: value, keyPath: \.downloadBoost)
-        case let .voiceNoiseSuppression(value):
-            return self.switchItem(presentationData: presentationData, arguments: arguments, title: urgramText(presentationData, "Voice Message Noise Suppression", "كتم ضوضاء الرسائل الصوتية"), value: value, keyPath: \.voiceNoiseSuppression)
         case let .stickerSize(value):
             // URGRAM (build 41, D4): a real slider row — the tree's own
             // slider item (UrgramStudioSliderItem, built for the Studio
@@ -733,8 +710,6 @@ private enum UrgramSettingsControllerEntry: ItemListNodeEntry {
             return ItemListSectionHeaderItem(presentationData: presentationData, text: urgramText(presentationData, "Translation", "الترجمة"), sectionId: self.section)
         case let .translateChats(value):
             return self.switchItem(presentationData: presentationData, arguments: arguments, title: urgramText(presentationData, "Translate Whole Chats", "ترجمة المحادثات كاملة"), value: value, keyPath: \.translateChats)
-        case let .translateOutgoingLongPress(value):
-            return self.switchItem(presentationData: presentationData, arguments: arguments, title: urgramText(presentationData, "Long-Press Send to Translate", "الضغط المطوّل على الإرسال للترجمة"), value: value, keyPath: \.translateOutgoingLongPress)
         case let .translationProvider(value):
             let label: String
             switch value {
@@ -1155,7 +1130,6 @@ private func urgramSettingsControllerEntries(settings: UrgramSettings, isArabic:
 
     entries.append(.privacyHeader)
     if !isClean {
-        entries.append(.streamerMode(settings.streamerMode))
         entries.append(.secretChatScreenshotSilent(settings.secretChatScreenshotSilent))
     }
     entries.append(.hidePhoneInProfile(settings.hidePhoneInProfile))
@@ -1175,7 +1149,7 @@ private func urgramSettingsControllerEntries(settings: UrgramSettings, isArabic:
 
     // URGRAM (build 40): chats — the keyword filters are wired now and
     // shown in BOTH editions; templates / hidden chats / auto-archive
-    // moved down to Utilities. foldersAtBottom stays full-edition-only
+    // moved down to Utilities.
     // in this section: its bottom-tabs wiring was assessed and skipped
     // (see the build-40 report — the folder tabs live inside the
     // navigation-bar component; there is no bottom slot to gate).
@@ -1186,7 +1160,6 @@ private func urgramSettingsControllerEntries(settings: UrgramSettings, isArabic:
     entries.append(.autoReplyEnabled(settings.autoReplyEnabled))
     entries.append(.autoReplyTemplate(settings.autoReplyText))
     if !isClean {
-        entries.append(.foldersAtBottom(settings.foldersAtBottom))
     }
     entries.append(.keywordFiltersEnabled(settings.keywordFiltersEnabled))
     if settings.keywordFiltersEnabled || !settings.keywordFilters.isEmpty {
@@ -1233,7 +1206,6 @@ private func urgramSettingsControllerEntries(settings: UrgramSettings, isArabic:
     if !isClean {
         entries.append(.downloadBoost(settings.downloadBoost))
     entries.append(.downloadBoostStrength(settings.downloadBoostStrength))
-        entries.append(.voiceNoiseSuppression(settings.voiceNoiseSuppression))
     }
     entries.append(.stickerSize(settings.stickerSizePercent))
     // URGRAM (build 43): media rows (both editions).
@@ -1247,7 +1219,6 @@ private func urgramSettingsControllerEntries(settings: UrgramSettings, isArabic:
     entries.append(.translationHeader)
     entries.append(.translateChats(settings.translateChats))
     if !isClean {
-        entries.append(.translateOutgoingLongPress(settings.translateOutgoingLongPress))
     }
     // URGRAM (build 43): translation-engine rows (both editions).
     entries.append(.translationProvider(settings.translationProvider))

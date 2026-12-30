@@ -215,13 +215,14 @@ public final class TelegramRootController: NavigationController, TelegramRootCon
         
         var controllers: [ViewController] = []
 
-        // URGRAM design, like the screenshots: Chats, Activity, Settings (user photo). No profile tab.
-        let fiveTabs = UrgramFeatureHooks.xgramDesignEnabled
-        if showCallsTab && !fiveTabs {
+        // URGRAM: the user chooses the optional tabs in Design
+        // (Calls / Activity / Profile); Chats and Settings are always
+        // present and cannot be removed.
+        if UrgramFeatureHooks.navShowCalls || showCallsTab {
             controllers.append(callListController)
         }
         controllers.append(chatListController)
-        if showNewsTab || fiveTabs {
+        if UrgramFeatureHooks.navShowActivity {
             controllers.append(newsController)
         }
         
@@ -244,6 +245,9 @@ public final class TelegramRootController: NavigationController, TelegramRootCon
         accountSettingsController.parentController = self
         let profileController = PeerInfoScreenImpl(context: self.context, updatedPresentationData: nil, peerId: self.context.account.peerId, avatarInitiallyExpanded: false, isOpenedFromChat: false, reactionSourceMessageId: nil, callMessages: [], isMyProfile: true)
         profileController.parentController = self
+        if UrgramFeatureHooks.navShowProfile {
+            controllers.append(profileController)
+        }
         controllers.append(accountSettingsController)
                 
         let chatsIndex = controllers.firstIndex(where: { $0 === chatListController }) ?? 0
@@ -263,13 +267,15 @@ public final class TelegramRootController: NavigationController, TelegramRootCon
             return
         }
         var controllers: [ViewController] = []
-        let fiveTabs = UrgramFeatureHooks.xgramDesignEnabled
-        if showCallsTab && !fiveTabs {
+        if UrgramFeatureHooks.navShowCalls || showCallsTab {
             controllers.append(self.callListController!)
         }
         controllers.append(self.chatListController!)
-        if showNewsTab || fiveTabs, let newsController = self.newsController {
+        if UrgramFeatureHooks.navShowActivity, let newsController = self.newsController {
             controllers.append(newsController)
+        }
+        if UrgramFeatureHooks.navShowProfile, let profileController = self.profileController {
+            controllers.append(profileController)
         }
         controllers.append(self.accountSettingsController!)
 

@@ -387,24 +387,10 @@ class ThemeSettingsAppIconItemNode: ListViewItemNode, ItemListItemNode {
                             var name = "Icon"
                             let bordered = true
                             switch icon.name {
-                                case "BlueIcon":
-                                    name = item.strings.Appearance_AppIconDefault
-                                case "WhiteIcon":
-                                    name = "White"
-                                case "VioletIcon":
-                                    name = "Violet"
-                                case "DeepBlueIcon":
-                                    name = "Deep Blue"
-                                case "CyanIcon":
-                                    name = "Cyan"
-                                case "VioletFilledIcon":
-                                    name = "Violet Filled"
-                                case "BlackOutlineIcon":
-                                    name = "Black Outline"
                                 case "UrgramIcon":
-                                    name = "Urgram"
+                                    name = "White"
                                 case "UrgramDarkIcon":
-                                    name = "Urgram Dark"
+                                    name = "Dark"
                                 default:
                                     name = icon.name
                             }

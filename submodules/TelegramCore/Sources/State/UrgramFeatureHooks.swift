@@ -94,4 +94,8 @@ public enum UrgramFeatureHooks {
     public static var xgramLoadingShape: Int32 = 0
     public static var downloadBoost: Bool = false
     public static var downloadBoostStrength: Int32 = 2
+    public static var appIconMode: Int32 = 0
+    public static var navShowCalls: Bool = false
+    public static var navShowActivity: Bool = true
+    public static var navShowProfile: Bool = false
 }

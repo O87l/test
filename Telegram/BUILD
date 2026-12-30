@@ -327,12 +327,6 @@ filegroup(
 )
 
 alternate_icon_folders = [
-    "WhiteIcon",
-    "VioletIcon",
-    "DeepBlueIcon",
-    "CyanIcon",
-    "VioletFilledIcon",
-    "BlackOutlineIcon",
     "UrgramIcon",
     "UrgramDarkIcon",
 ]
