@@ -279,6 +279,13 @@ public final class TelegramRootController: NavigationController, TelegramRootCon
         }
         controllers.append(self.accountSettingsController!)
 
+        // URGRAM: rebuilding the bar on every settings change made
+        // the tab icons change shape and not return; only rebuild
+        // when the tab set actually changes.
+        if controllers.count == rootTabController.controllers.count, zip(controllers, rootTabController.controllers).allSatisfy({ $0 === $1 }) {
+            return
+        }
+
         // A removed selected tab would otherwise fall back to index 0: select Chats instead.
         var selectedIndex: Int?
         if let currentController = rootTabController.currentController, !controllers.contains(where: { $0 === currentController }) {

@@ -125,6 +125,52 @@ import QrStudioScreen
 
 
 
+
+// URGRAM: the profile tab icon is the user's own SVG (24-grid,
+// stroke 1.5, round caps/joins), rendered as a template image so
+// the tab tint applies.
+private func urgramProfileTabIconImage() -> UIImage? {
+    let size = CGSize(width: 26.0, height: 26.0)
+    let scale = size.width / 24.0
+    func point(_ x: CGFloat, _ y: CGFloat) -> CGPoint {
+        return CGPoint(x: x * scale, y: y * scale)
+    }
+    let paths: [UIBezierPath] = [
+        {
+            let path = UIBezierPath()
+            path.move(to: point(12.16, 10.87))
+            path.addCurve(to: point(11.83, 10.87), controlPoint1: point(12.06, 10.86), controlPoint2: point(11.94, 10.86))
+            path.addCurve(to: point(7.56, 6.44), controlPoint1: point(9.45, 10.79), controlPoint2: point(7.56, 8.84))
+            path.addCurve(to: point(12.00, 2.00), controlPoint1: point(7.56, 3.99), controlPoint2: point(9.54, 2.00))
+            path.addCurve(to: point(16.44, 6.44), controlPoint1: point(14.45, 2.00), controlPoint2: point(16.44, 3.99))
+            path.addCurve(to: point(12.16, 10.87), controlPoint1: point(16.43, 8.84), controlPoint2: point(14.54, 10.79))
+            path.close()
+            return path
+        }(),
+        {
+            let path = UIBezierPath()
+            path.move(to: point(7.15, 14.56))
+            path.addCurve(to: point(7.15, 20.43), controlPoint1: point(4.73, 16.18), controlPoint2: point(4.73, 18.82))
+            path.addCurve(to: point(17.17, 20.43), controlPoint1: point(9.90, 22.27), controlPoint2: point(14.42, 22.27))
+            path.addCurve(to: point(17.17, 14.56), controlPoint1: point(19.59, 18.81), controlPoint2: point(19.59, 16.17))
+            path.addCurve(to: point(7.15, 14.56), controlPoint1: point(14.43, 12.73), controlPoint2: point(9.91, 12.73))
+            path.close()
+            return path
+        }()
+    ]
+    let renderer = UIGraphicsImageRenderer(size: size)
+    let image = renderer.image { _ in
+        for path in paths {
+            path.lineWidth = 1.5 * scale
+            path.lineCapStyle = .round
+            path.lineJoinStyle = .round
+            UIColor.black.setStroke()
+            path.stroke()
+        }
+    }
+    return image.withRenderingMode(.alwaysTemplate)
+}
+
 public enum PeerInfoAvatarEditingMode {
     case generic
     case accept
@@ -6983,7 +7029,7 @@ public final class PeerInfoScreenImpl: ViewController, PeerInfoScreen, KeyShortc
                 let hasWarning = notificationsWarning || phoneNumberWarning || passwordWarning
                 // The numeric badge of the other accounts is read as it shows; the warning mark is not.
                 let isProfileTab = isMyProfile && !isSettings
-                return (isProfileTab ? presentationData.strings.Settings_MyProfile : presentationData.strings.Settings_Title, isProfileTab ? (UIImage(systemName: "person.crop.circle") ?? icon) : (accountTabBarAvatar?.0 ?? icon), isProfileTab ? (UIImage(systemName: "person.crop.circle.fill") ?? icon) : (accountTabBarAvatar?.1 ?? icon), isProfileTab ? nil : (hasWarning ? "!" : otherAccountsBadge), hasWarning ? presentationData.strings.VoiceOver_TabBar_AttentionRequired : nil, !isProfileTab && accountTabBarAvatar != nil, presentationData.reduceMotion)
+                return (isProfileTab ? presentationData.strings.Settings_MyProfile : presentationData.strings.Settings_Title, isProfileTab ? (urgramProfileTabIconImage() ?? icon) : (accountTabBarAvatar?.0 ?? icon), isProfileTab ? (urgramProfileTabIconImage() ?? icon) : (accountTabBarAvatar?.1 ?? icon), isProfileTab ? nil : (hasWarning ? "!" : otherAccountsBadge), hasWarning ? presentationData.strings.VoiceOver_TabBar_AttentionRequired : nil, !isProfileTab && accountTabBarAvatar != nil, presentationData.reduceMotion)
             }
             
             self.tabBarItemDisposable = (tabBarItem |> deliverOnMainQueue).startStrict(next: { [weak self] title, image, selectedImage, badgeValue, badgeAccessibilityValue, isAvatar, reduceMotion in

@@ -1354,7 +1354,10 @@ private final class ItemComponent: Component {
                 title = tabBarItem.title ?? " "
                 badgeValue = tabBarItem.badgeValue
 
-                if let animationName = tabBarItem.animationName {
+                // URGRAM: original Telegram tab icons stay static and
+                // stable; the animated glyphs changed shape when tabs
+                // were added/removed and did not return.
+                if false, let animationName = tabBarItem.animationName {
                     if let imageIcon = self.imageIcon {
                         self.imageIcon = nil
                         imageIcon.view?.removeFromSuperview()
