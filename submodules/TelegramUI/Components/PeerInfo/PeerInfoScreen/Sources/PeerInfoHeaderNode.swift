@@ -2606,7 +2606,7 @@ final class PeerInfoHeaderNode: ASDisplayNode {
 
         // URGRAM (XGram luxury profile): fade the banner/cover into
         // the page with an accent hairline at its foot.
-        if UrgramFeatureHooks.xgramDesignEnabled && !state.isEditing {
+        if UrgramFeatureHooks.xgramDesignEnabled && !state.isEditing && self.urgramBannerPhoto != nil {
             self.urgramLuxuryOverlayView.isHidden = false
             // Keep the fade under the avatar/title content, never over it.
             self.view.insertSubview(self.urgramLuxuryOverlayView, belowSubview: self.regularContentNode.view)
@@ -2619,7 +2619,7 @@ final class PeerInfoHeaderNode: ASDisplayNode {
             self.urgramLuxuryGradientLayer.frame = CGRect(origin: .zero, size: overlayFrame.size)
             let accentPalette: [UInt32] = [0xff3b30, 0x30d158, 0x0a84ff, 0xbf5af2, 0xff9f0a]
             self.urgramLuxuryAccentLine.backgroundColor = UIColor(rgb: accentPalette[min(max(Int(UrgramFeatureHooks.xgramAccent), 0), accentPalette.count - 1)])
-            self.urgramLuxuryAccentLine.frame = CGRect(x: 16.0, y: overlayFrame.height - 2.0, width: max(0.0, width - 32.0), height: 2.0)
+            self.urgramLuxuryAccentLine.frame = .zero
             self.urgramLuxuryAccentLine.layer.cornerRadius = 1.0
             navigationTransition.updateAlpha(layer: self.urgramLuxuryOverlayView.layer, alpha: backgroundBannerAlpha)
         } else {

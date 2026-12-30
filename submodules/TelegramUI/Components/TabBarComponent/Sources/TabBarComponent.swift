@@ -29,8 +29,10 @@ func urgramNavIconImage(animationName: String) -> UIImage? {
     case "TabCalls":
         paths = ["M4.58 3.71L5.18 3.12C6.04 2.29 7.45 2.45 8.09 3.46L9.13 5.09C9.83 6.19 9.67 7.62 8.75 8.54L8.55 8.74C8.27 9.02 8.19 9.44 8.35 9.8C9.46 12.38 11.48 14.47 14.02 15.67L14.16 15.74C14.54 15.92 15 15.84 15.3 15.54L15.48 15.36C16.39 14.45 17.8 14.29 18.89 14.98L20.49 16C21.52 16.66 21.67 18.1 20.8 18.95L20.27 19.46C18.39 21.3 15.58 21.81 13.17 20.75L13.02 20.69C8.58 18.74 5.05 15.16 3.17 10.68C2.16 8.29 2.72 5.53 4.58 3.71Z"]
     case "TabNews":
-        // Activity (unified redraw): dashboard cards.
-        paths = []
+        // Activity: the user's unified pulse icon (24-grid, stroke 1.5).
+        paths = ["M9 22H15C20 22 22 20 22 15V9C22 4 20 2 15 2H9C4 2 2 4 2 9V15C2 20 4 22 9 22Z", "M7.32 14.49L9.70 11.4C10.05 10.96 10.68 10.88 11.12 11.22L12.95 12.66C13.39 13 14.02 12.92 14.36 12.49L16.67 9.51"]
+    case "TabProfile":
+        paths = ["M12.16 10.87C12.06 10.86 11.94 10.86 11.83 10.87C9.45 10.79 7.56 8.84 7.56 6.44C7.56 3.99 9.54 2 12.00 2C14.45 2 16.44 3.99 16.44 6.44C16.43 8.84 14.54 10.79 12.16 10.87Z", "M7.15 14.56C4.73 16.18 4.73 18.82 7.15 20.43C9.90 22.27 14.42 22.27 17.17 20.43C19.59 18.81 19.59 16.17 17.17 14.56C14.43 12.73 9.91 12.73 7.15 14.56Z"]
     case "TabSettings":
         paths = ["M3 9.10V14.88C3 17 3 17 5 18.35L10.5 21.53C11.33 22.01 12.68 22.01 13.5 21.53L19 18.35C21 17 21 17 21 14.89V9.10C21 6.99 21 6.99 19 5.64L13.5 2.46C12.68 1.98 11.33 1.98 10.5 2.46L5 5.64C3 6.99 3 6.99 3 9.10Z", "M15 12C15 13.65 13.65 15 12 15C10.34 15 9 13.65 9 12C9 10.34 10.34 9 12 9C13.65 9 15 10.34 15 12Z"]
     default:
@@ -46,13 +48,6 @@ func urgramNavIconImage(animationName: String) -> UIImage? {
             path.lineJoinStyle = .round
             UIColor.black.setStroke()
             path.stroke()
-        }
-        if animationName == "TabNews" {
-            for rect in [CGRect(x: 3, y: 4, width: 18, height: 7), CGRect(x: 3, y: 14, width: 8, height: 6), CGRect(x: 13, y: 14, width: 8, height: 6)] {
-                let scaled = CGRect(x: rect.origin.x * scale, y: rect.origin.y * scale, width: rect.width * scale, height: rect.height * scale)
-                stroke(UIBezierPath(roundedRect: scaled, cornerRadius: 2 * scale))
-            }
-            return
         }
         for pathString in paths {
             stroke(urgramSVGPath(pathString, scale: scale))

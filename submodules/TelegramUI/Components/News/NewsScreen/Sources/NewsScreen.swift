@@ -50,8 +50,9 @@ public final class NewsScreen: ViewController {
         super.init(navigationBarPresentationData: nil)
 
         self.statusBar.statusBarStyle = self.presentationData.theme.rootController.statusBarStyle.style
-        self.title = self.presentationData.strings.News_Title
-        self.tabBarItem.title = self.presentationData.strings.News_Title
+        let activityTitle = UrgramFeatureHooks.xgramDesignEnabled ? (self.presentationData.strings.primaryComponent.languageCode.hasPrefix("ar") ? "نشاط" : "Activity") : self.presentationData.strings.News_Title
+        self.title = activityTitle
+        self.tabBarItem.title = activityTitle
         // A long press on the tab shows the "…" menu.
         self.tabBarItemContextActionType = .always
         let icon = UIImage(bundleImageName: "Chat List/Tabs/IconNews")?.withRenderingMode(.alwaysTemplate)

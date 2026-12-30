@@ -928,7 +928,7 @@ public final class StoryPeerListItemComponent: Component {
                 unseenColors = [UIColor(rgb: 0x30D158).cgColor, UIColor(rgb: 0xFFD60A).cgColor]
             } else if UrgramFeatureHooks.xgramDesignEnabled {
                 // URGRAM (XGram design): crimson story ring.
-                unseenColors = [UIColor(rgb: 0xFF5A4E).cgColor, UIColor(rgb: 0xE02B20).cgColor]
+                unseenColors = [UIColor(rgb: 0xC94F5E).cgColor, UIColor(rgb: 0x9E3444).cgColor]
             } else {
                 unseenColors = [component.theme.chatList.storyUnseenColors.topColor.cgColor, component.theme.chatList.storyUnseenColors.bottomColor.cgColor]
             }

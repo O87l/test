@@ -18,13 +18,13 @@ import AccountContext
 // list, stories bar. Changing any control re-renders the preview.
 
 private func urgramDesignAccentColors(_ accent: Int32) -> (UIColor, UIColor) {
-    let palette: [(UInt32, UInt32)] = [(0xff3b30, 0xe02b20), (0x30d158, 0x1f9d4d), (0x0a84ff, 0x0060df), (0xbf5af2, 0x8e2de2), (0xff9f0a, 0xe07b00)]
+    let palette: [(UInt32, UInt32)] = [(0xc94f5e, 0x9e3444), (0x30d158, 0x1f9d4d), (0x0a84ff, 0x0060df), (0xbf5af2, 0x8e2de2), (0xff9f0a, 0xe07b00)]
     let pair = palette[min(max(Int(accent), 0), palette.count - 1)]
     return (UIColor(rgb: pair.0), UIColor(rgb: pair.1))
 }
 
 private func urgramDesignPreviewImage(settings: UrgramSettings, isArabic: Bool, width: CGFloat) -> UIImage {
-    let height: CGFloat = 340.0
+    let height: CGFloat = 380.0
     let (accent, accentDeep) = urgramDesignAccentColors(settings.xgramAccent)
     let page = UIColor(rgb: 0x0b0e1a)
     let card = UIColor(rgb: 0x23232b)
@@ -34,64 +34,79 @@ private func urgramDesignPreviewImage(settings: UrgramSettings, isArabic: Bool, 
         let cg = context.cgContext
         page.setFill()
         cg.fill(CGRect(x: 0, y: 0, width: width, height: height))
-        // Chat-list card row.
+        func text(_ string: String, _ rect: CGRect, size: CGFloat, weight: UIFont.Weight = .regular, color: UIColor = .white, alignment: NSTextAlignment = .natural) {
+            let style = NSMutableParagraphStyle()
+            style.alignment = alignment
+            style.lineBreakMode = .byTruncatingTail
+            (string as NSString).draw(in: rect, withAttributes: [.font: UIFont.systemFont(ofSize: size, weight: weight), .foregroundColor: color, .paragraphStyle: style])
+        }
+        let rtl = isArabic
+        // Chat-list card row with a real name, message, time and badge.
         card.setFill()
-        UIBezierPath(roundedRect: CGRect(x: 12, y: 12, width: width - 24, height: 64), cornerRadius: 18).fill()
+        UIBezierPath(roundedRect: CGRect(x: 12, y: 12, width: width - 24, height: 68), cornerRadius: 18).fill()
         accent.setFill()
-        cg.fillEllipse(in: CGRect(x: 24, y: 24, width: 40, height: 40))
-        UIColor.white.setFill()
-        UIBezierPath(roundedRect: CGRect(x: 76, y: 26, width: 110, height: 12), cornerRadius: 6).fill()
-        UIColor(rgb: 0xffffff, alpha: 0.45).setFill()
-        UIBezierPath(roundedRect: CGRect(x: 76, y: 46, width: 150, height: 10), cornerRadius: 5).fill()
+        let avatarX: CGFloat = rtl ? width - 64 : 24
+        cg.fillEllipse(in: CGRect(x: avatarX, y: 26, width: 40, height: 40))
+        text(rtl ? "ع" : "A", CGRect(x: avatarX, y: 34, width: 40, height: 24), size: 18, weight: .semibold, alignment: .center)
+        let textX: CGFloat = rtl ? 76 : 76
+        let textWidth = width - 170
+        text(rtl ? "عبدالباسط خضير" : "Abdulbasit Khudair", CGRect(x: textX, y: 24, width: textWidth, height: 22), size: 16, weight: .semibold, alignment: rtl ? .right : .left)
+        text(rtl ? "هيجي راح يطلع تصميمك" : "This is how your design looks", CGRect(x: textX, y: 48, width: textWidth, height: 20), size: 13, color: UIColor(rgb: 0xffffff, alpha: 0.55), alignment: rtl ? .right : .left)
+        text("11:00", CGRect(x: rtl ? 24 : width - 76, y: 24, width: 52, height: 18), size: 12, color: UIColor(rgb: 0xffffff, alpha: 0.5), alignment: rtl ? .left : .right)
         accent.setFill()
-        UIBezierPath(roundedRect: CGRect(x: width - 64, y: 44, width: 40, height: 20), cornerRadius: 10).fill()
-        // Incoming bubble (dark card).
+        let badgeX: CGFloat = rtl ? 36 : width - 52
+        UIBezierPath(roundedRect: CGRect(x: badgeX, y: 48, width: 24, height: 20), cornerRadius: 10).fill()
+        text("3", CGRect(x: badgeX, y: 49, width: 24, height: 18), size: 12, weight: .semibold, alignment: .center)
+        // Incoming bubble with real text.
         card.setFill()
-        UIBezierPath(roundedRect: CGRect(x: 12, y: 96, width: width * 0.58, height: 52), cornerRadius: radius).fill()
-        UIColor(rgb: 0xffffff, alpha: 0.85).setFill()
-        UIBezierPath(roundedRect: CGRect(x: 26, y: 110, width: width * 0.42, height: 10), cornerRadius: 5).fill()
-        UIColor(rgb: 0xffffff, alpha: 0.4).setFill()
-        UIBezierPath(roundedRect: CGRect(x: 26, y: 128, width: width * 0.3, height: 10), cornerRadius: 5).fill()
-        // Outgoing bubble (accent gradient).
-        let outgoingRect = CGRect(x: width * 0.34, y: 160, width: width * 0.58, height: 52)
+        let incomingRect = CGRect(x: rtl ? width * 0.42 - 12 : 12, y: 96, width: width * 0.58, height: 56)
+        UIBezierPath(roundedRect: incomingRect, cornerRadius: radius).fill()
+        text(rtl ? "شلونك ابو العبد؟" : "How are you?", CGRect(x: incomingRect.minX + 14, y: 106, width: incomingRect.width - 28, height: 20), size: 15, alignment: rtl ? .right : .left)
+        text(rtl ? "التصميم صار مرتب" : "The design looks tidy", CGRect(x: incomingRect.minX + 14, y: 128, width: incomingRect.width - 28, height: 20), size: 15, alignment: rtl ? .right : .left)
+        // Outgoing bubble (accent gradient) with real text.
+        let outgoingRect = CGRect(x: rtl ? 12 : width * 0.34, y: 164, width: width * 0.58, height: 56)
         let gradient = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(), colors: [accent.cgColor, accentDeep.cgColor] as CFArray, locations: [0, 1])!
         cg.saveGState()
         UIBezierPath(roundedRect: outgoingRect, cornerRadius: radius).addClip()
         cg.drawLinearGradient(gradient, start: CGPoint(x: outgoingRect.minX, y: outgoingRect.minY), end: CGPoint(x: outgoingRect.maxX, y: outgoingRect.maxY), options: [])
         cg.restoreGState()
-        UIColor(rgb: 0xffffff, alpha: 0.9).setFill()
-        UIBezierPath(roundedRect: CGRect(x: outgoingRect.minX + 14, y: 174, width: width * 0.36, height: 10), cornerRadius: 5).fill()
-        UIColor(rgb: 0xffffff, alpha: 0.55).setFill()
-        UIBezierPath(roundedRect: CGRect(x: outgoingRect.minX + 14, y: 192, width: width * 0.24, height: 10), cornerRadius: 5).fill()
-        // Input bar.
+        text(rtl ? "تمام، هيجي أريده" : "Perfect, just like this", CGRect(x: outgoingRect.minX + 14, y: 174, width: outgoingRect.width - 28, height: 20), size: 15, alignment: rtl ? .right : .left)
+        text("11:01 ✓✓", CGRect(x: outgoingRect.minX + 14, y: 196, width: outgoingRect.width - 28, height: 18), size: 12, color: UIColor(rgb: 0xffffff, alpha: 0.8), alignment: rtl ? .left : .right)
+        // Input bar with placeholder and send button.
         let barAlpha: CGFloat = settings.xgramFrostedBars ? 0.82 : 1.0
         UIColor(rgb: 0x14141c, alpha: barAlpha).setFill()
-        UIBezierPath(roundedRect: CGRect(x: 12, y: 228, width: width - 24, height: 48), cornerRadius: 24).fill()
+        UIBezierPath(roundedRect: CGRect(x: 12, y: 236, width: width - 24, height: 48), cornerRadius: 24).fill()
         card.setFill()
-        UIBezierPath(roundedRect: CGRect(x: 52, y: 236, width: width - 128, height: 32), cornerRadius: 16).fill()
-        accent.setStroke()
-        let inputStroke = UIBezierPath(roundedRect: CGRect(x: 52, y: 236, width: width - 128, height: 32), cornerRadius: 16)
-        inputStroke.lineWidth = 1.0
-        inputStroke.stroke()
+        let fieldRect = CGRect(x: rtl ? 64 : 52, y: 244, width: width - 128, height: 32)
+        UIBezierPath(roundedRect: fieldRect, cornerRadius: 16).fill()
+        text(rtl ? "رسالة" : "Message", CGRect(x: fieldRect.minX + 14, y: 250, width: fieldRect.width - 28, height: 20), size: 15, color: UIColor(rgb: 0xffffff, alpha: 0.45), alignment: rtl ? .right : .left)
         accent.setFill()
-        cg.fillEllipse(in: CGRect(x: width - 64, y: 236, width: 32, height: 32))
-        // Navigation bar: five icon slots, selected in accent.
+        let sendX: CGFloat = rtl ? 24 : width - 56
+        cg.fillEllipse(in: CGRect(x: sendX, y: 244, width: 32, height: 32))
+        if let arrow = UIImage(systemName: rtl ? "arrow.up" : "arrow.up", withConfiguration: UIImage.SymbolConfiguration(pointSize: 15, weight: .semibold))?.withTintColor(.white, renderingMode: .alwaysOriginal) {
+            arrow.draw(in: CGRect(x: sendX + 8, y: 252, width: 16, height: 16))
+        }
+        // Navigation bar: the five real tabs with icons and labels.
         UIColor(rgb: 0x101018, alpha: barAlpha).setFill()
-        UIBezierPath(roundedRect: CGRect(x: 12, y: 288, width: width - 24, height: 44), cornerRadius: 22).fill()
-        for index in 0 ..< 5 {
-            let centerX = 12 + (width - 24) * (CGFloat(index) + 0.5) / 5.0
-            if index == 1 {
-                accent.setFill()
-            } else {
-                UIColor(rgb: 0xffffff, alpha: 0.5).setFill()
+        UIBezierPath(roundedRect: CGRect(x: 12, y: 300, width: width - 24, height: 62), cornerRadius: 24).fill()
+        let tabs: [(String, String)] = rtl
+            ? [("phone", "مكالمات"), ("bubble.left", "محادثات"), ("waveform.path", "نشاط"), ("person", "ملفي"), ("gearshape", "إعدادات")]
+            : [("phone", "Calls"), ("bubble.left", "Chats"), ("waveform.path", "Activity"), ("person", "Profile"), ("gearshape", "Settings")]
+        for (index, tab) in tabs.enumerated() {
+            let visualIndex = rtl ? tabs.count - 1 - index : index
+            let centerX = 12 + (width - 24) * (CGFloat(visualIndex) + 0.5) / 5.0
+            let selected = index == 1
+            let tint = selected ? accent : UIColor(rgb: 0xffffff, alpha: 0.55)
+            if let icon = UIImage(systemName: tab.0, withConfiguration: UIImage.SymbolConfiguration(pointSize: 20, weight: .regular))?.withTintColor(tint, renderingMode: .alwaysOriginal) {
+                icon.draw(in: CGRect(x: centerX - 12, y: 310, width: 24, height: 24))
             }
-            cg.fillEllipse(in: CGRect(x: centerX - 9, y: 301, width: 18, height: 18))
+            text(tab.1, CGRect(x: centerX - 34, y: 338, width: 68, height: 16), size: 11, color: tint, alignment: .center)
         }
         if settings.xgramHolidayLook {
             UIColor(rgb: 0xffffff, alpha: 0.8).setFill()
             for index in 0 ..< 40 {
                 let x = CGFloat((index * 73) % Int(max(width, 1)))
-                let y = CGFloat((index * 41) % 330)
+                let y = CGFloat((index * 41) % 370)
                 cg.fillEllipse(in: CGRect(x: x, y: y, width: 3, height: 3))
             }
         }
@@ -162,7 +177,7 @@ private final class UrgramDesignPreviewItemNode: ListViewItemNode {
         return { [weak self] item, params, neighbors in
             let insets = itemListNeighborsGroupedInsets(neighbors, params)
             let contentWidth = params.width - params.leftInset - params.rightInset
-            let height: CGFloat = 340.0
+            let height: CGFloat = 380.0
             let isArabic = urgramIsArabicLanguage(item.presentationData)
             let image = urgramDesignPreviewImage(settings: item.settings, isArabic: isArabic, width: contentWidth)
             let layout = ListViewItemNodeLayout(contentSize: CGSize(width: params.width, height: height), insets: insets)
@@ -354,10 +369,7 @@ public func urgramDesignController(context: AccountContext) -> ViewController {
             .frostedBars(settings.xgramFrostedBars),
             .holidayLook(settings.xgramHolidayLook),
             .navIconStyle(settings.xgramNavIconStyle),
-            .settingsCards(settings.xgramSettingsCards),
-            .snow(settings.snowEnabled),
-            .compactChatList(settings.compactChatListLayout),
-            .hideStoriesBar(settings.hideStoriesBar)
+            .settingsCards(settings.xgramSettingsCards)
         ]
         let listState = ItemListNodeState(presentationData: ItemListPresentationData(presentationData), entries: entries, style: .blocks, animateChanges: true)
         return (controllerState, (listState, ()))

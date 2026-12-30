@@ -237,7 +237,7 @@ private struct UrgramStudioPreset {
 // one-tap design — crimson accent, deep-navy gradient chat wallpaper,
 // generous 20pt bubble radius with merged corners. Applied through
 // the same verified theme path as every Studio design.
-let urgramXGramDesign = UrgramThemeDesign(id: "preset-xgram", name: "Urgram", accentColor: Int32(bitPattern: 0xffff3b30), bubbleColors: [Int32(bitPattern: 0xffff5a4e), Int32(bitPattern: 0xffe02b20)], wallpaperMode: 2, wallpaperColorA: Int32(bitPattern: 0xff0b0e1a), wallpaperColorB: Int32(bitPattern: 0xff1b1b21), bubbleRadius: 20, largeEmoji: true, mergeBubbleCorners: true)
+let urgramXGramDesign = UrgramThemeDesign(id: "preset-xgram", name: "Urgram", accentColor: Int32(bitPattern: 0xffc94f5e), bubbleColors: [Int32(bitPattern: 0xffc94f5e), Int32(bitPattern: 0xff9e3444)], wallpaperMode: 2, wallpaperColorA: Int32(bitPattern: 0xff0b0e1a), wallpaperColorB: Int32(bitPattern: 0xff1b1b21), bubbleRadius: 20, largeEmoji: true, mergeBubbleCorners: true)
 
 private let urgramStudioPresets: [UrgramStudioPreset] = [
     UrgramStudioPreset(design: urgramXGramDesign, en: "Urgram", ar: "Urgram"),

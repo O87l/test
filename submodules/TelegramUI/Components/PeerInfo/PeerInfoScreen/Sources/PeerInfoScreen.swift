@@ -6980,7 +6980,8 @@ public final class PeerInfoScreenImpl: ViewController, PeerInfoScreen, KeyShortc
                 }
                 let hasWarning = notificationsWarning || phoneNumberWarning || passwordWarning
                 // The numeric badge of the other accounts is read as it shows; the warning mark is not.
-                return (presentationData.strings.Settings_Title, accountTabBarAvatar?.0 ?? icon, accountTabBarAvatar?.1 ?? icon, hasWarning ? "!" : otherAccountsBadge, hasWarning ? presentationData.strings.VoiceOver_TabBar_AttentionRequired : nil, accountTabBarAvatar != nil, presentationData.reduceMotion)
+                let isProfileTab = isMyProfile && !isSettings
+                return (isProfileTab ? presentationData.strings.Settings_MyProfile : presentationData.strings.Settings_Title, isProfileTab ? icon : (accountTabBarAvatar?.0 ?? icon), isProfileTab ? icon : (accountTabBarAvatar?.1 ?? icon), isProfileTab ? nil : (hasWarning ? "!" : otherAccountsBadge), hasWarning ? presentationData.strings.VoiceOver_TabBar_AttentionRequired : nil, !isProfileTab && accountTabBarAvatar != nil, presentationData.reduceMotion)
             }
             
             self.tabBarItemDisposable = (tabBarItem |> deliverOnMainQueue).startStrict(next: { [weak self] title, image, selectedImage, badgeValue, badgeAccessibilityValue, isAvatar, reduceMotion in
@@ -6988,7 +6989,7 @@ public final class PeerInfoScreenImpl: ViewController, PeerInfoScreen, KeyShortc
                     strongSelf.tabBarItem.title = title
                     strongSelf.tabBarItem.image = image
                     strongSelf.tabBarItem.selectedImage = selectedImage
-                    strongSelf.tabBarItem.animationName = isAvatar || reduceMotion ? nil : "TabSettings"
+                    strongSelf.tabBarItem.animationName = isAvatar || reduceMotion ? nil : (strongSelf.isMyProfile && !strongSelf.isSettings ? "TabProfile" : "TabSettings")
                     strongSelf.tabBarItem.ringSelection = isAvatar
                     strongSelf.tabBarItem.badgeValue = badgeValue
                     strongSelf.tabBarItem.accessibilityValue = badgeAccessibilityValue

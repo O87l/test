@@ -84,6 +84,7 @@ public final class TelegramRootController: NavigationController, TelegramRootCon
     public var callListController: CallListController?
     public var chatListController: ChatListController?
     public var accountSettingsController: PeerInfoScreen?
+    public var profileController: PeerInfoScreen?
     public var newsController: NewsScreen?
     
     private var permissionsDisposable: Disposable?
@@ -213,14 +214,16 @@ public final class TelegramRootController: NavigationController, TelegramRootCon
         let newsController = NewsScreen(context: self.context)
         
         var controllers: [ViewController] = []
-        
-        if showCallsTab {
+
+        // URGRAM design: five tabs — Calls, Chats, Activity, Profile, Settings.
+        let fiveTabs = UrgramFeatureHooks.xgramDesignEnabled
+        if showCallsTab || fiveTabs {
             controllers.append(callListController)
         }
-        if showNewsTab {
+        controllers.append(chatListController)
+        if showNewsTab || fiveTabs {
             controllers.append(newsController)
         }
-        controllers.append(chatListController)
         
         var restoreSettignsController: (ViewController & SettingsController)?
         if let sharedContext = self.context.sharedContext as? SharedAccountContextImpl {
@@ -239,6 +242,11 @@ public final class TelegramRootController: NavigationController, TelegramRootCon
             strongSelf.pushViewController(debugController(sharedContext: strongSelf.context.sharedContext, context: strongSelf.context))
         }
         accountSettingsController.parentController = self
+        let profileController = PeerInfoScreenImpl(context: self.context, updatedPresentationData: nil, peerId: self.context.account.peerId, avatarInitiallyExpanded: false, isOpenedFromChat: false, reactionSourceMessageId: nil, callMessages: [], isMyProfile: true)
+        profileController.parentController = self
+        if fiveTabs {
+            controllers.append(profileController)
+        }
         controllers.append(accountSettingsController)
                 
         let chatsIndex = controllers.firstIndex(where: { $0 === chatListController }) ?? 0
@@ -248,6 +256,7 @@ public final class TelegramRootController: NavigationController, TelegramRootCon
         self.newsController = newsController
         self.chatListController = chatListController
         self.accountSettingsController = accountSettingsController
+        self.profileController = profileController
         self.rootTabController = tabBarController
         self.pushViewController(tabBarController, animated: false)
     }
@@ -257,13 +266,17 @@ public final class TelegramRootController: NavigationController, TelegramRootCon
             return
         }
         var controllers: [ViewController] = []
-        if showCallsTab {
+        let fiveTabs = UrgramFeatureHooks.xgramDesignEnabled
+        if showCallsTab || fiveTabs {
             controllers.append(self.callListController!)
         }
-        if showNewsTab, let newsController = self.newsController {
+        controllers.append(self.chatListController!)
+        if showNewsTab || fiveTabs, let newsController = self.newsController {
             controllers.append(newsController)
         }
-        controllers.append(self.chatListController!)
+        if fiveTabs, let profileController = self.profileController {
+            controllers.append(profileController)
+        }
         controllers.append(self.accountSettingsController!)
 
         // A removed selected tab would otherwise fall back to index 0: select Chats instead.

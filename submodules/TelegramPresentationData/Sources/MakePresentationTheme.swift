@@ -68,7 +68,7 @@ func urgramXGramChatTheme(_ theme: PresentationTheme) -> PresentationTheme {
     let page: UIColor = UIColor(rgb: 0x0b0e1a)
     // User-chosen accent palette (XGram controls): 0 crimson,
     // 1 green, 2 blue, 3 purple, 4 orange.
-    let accentPalette: [(UInt32, UInt32)] = [(0xff3b30, 0xe02b20), (0x30d158, 0x1f9d4d), (0x0a84ff, 0x0060df), (0xbf5af2, 0x8e2de2), (0xff9f0a, 0xe07b00)]
+    let accentPalette: [(UInt32, UInt32)] = [(0xc94f5e, 0x9e3444), (0x30d158, 0x1f9d4d), (0x0a84ff, 0x0060df), (0xbf5af2, 0x8e2de2), (0xff9f0a, 0xe07b00)]
     let accentPair = accentPalette[min(max(Int(UrgramFeatureHooks.xgramAccent), 0), accentPalette.count - 1)]
     let crimson: UIColor = UIColor(rgb: accentPair.0)
     let crimsonDeep: UIColor = UIColor(rgb: accentPair.1)
@@ -107,7 +107,7 @@ func urgramXGramChatTheme(_ theme: PresentationTheme) -> PresentationTheme {
     let searchBar: PresentationThemeNavigationSearchBar = theme.rootController.navigationSearchBar.withUpdated(backgroundColor: UIColor(rgb: 0x101018), accentColor: crimson, inputFillColor: card, inputTextColor: .white)
     let rootController = PresentationThemeRootController(statusBarStyle: .white, tabBar: tabBar, navigationBar: navigationBar, navigationSearchBar: searchBar, keyboardColor: theme.rootController.keyboardColor)
     let list: PresentationThemeList = theme.list.withUpdated(blocksBackgroundColor: page, modalBlocksBackgroundColor: page, plainBackgroundColor: page, modalPlainBackgroundColor: page, itemAccentColor: crimson, itemBlocksBackgroundColor: UrgramFeatureHooks.xgramSettingsCards ? card : page, itemModalBlocksBackgroundColor: UrgramFeatureHooks.xgramSettingsCards ? card : page, itemHighlightedBackgroundColor: cardHighlighted)
-    let chatList: PresentationThemeChatList = theme.chatList.withUpdated(backgroundColor: page, itemBackgroundColor: card, pinnedItemBackgroundColor: UIColor(rgb: 0x2b1d24), itemHighlightedBackgroundColor: cardHighlighted, pinnedItemHighlightedBackgroundColor: UIColor(rgb: 0x35232c), checkmarkColor: crimson, unreadBadgeActiveBackgroundColor: crimson, unreadBadgeActiveTextColor: .white, reactionBadgeActiveBackgroundColor: crimson, pinnedBadgeColor: crimson)
+    let chatList: PresentationThemeChatList = theme.chatList.withUpdated(backgroundColor: page, itemBackgroundColor: card, pinnedItemBackgroundColor: UIColor(rgb: 0x26222a), itemHighlightedBackgroundColor: cardHighlighted, pinnedItemHighlightedBackgroundColor: UIColor(rgb: 0x2e2a33), checkmarkColor: crimson, unreadBadgeActiveBackgroundColor: crimson, unreadBadgeActiveTextColor: .white, reactionBadgeActiveBackgroundColor: crimson, pinnedBadgeColor: crimson)
     return PresentationTheme(name: theme.name, index: theme.index, referenceTheme: theme.referenceTheme, overallDarkAppearance: true, intro: theme.intro, passcode: theme.passcode, rootController: rootController, list: list, chatList: chatList, chat: updatedChat, actionSheet: theme.actionSheet, contextMenu: theme.contextMenu, inAppNotification: theme.inAppNotification, chart: theme.chart, preview: theme.preview)
 }
 
@@ -119,7 +119,7 @@ public func customizePresentationTheme(_ theme: PresentationTheme, editing: Bool
     if UrgramFeatureHooks.xgramDesignEnabled && editing && !theme.overallDarkAppearance {
         let darkTheme = makeDefaultDarkPresentationTheme(extendingThemeReference: nil, preview: theme.preview)
         let xgramWallpaper: TelegramWallpaper = wallpaper ?? .gradient(TelegramWallpaper.Gradient(id: nil, colors: [0xff0b0e1a, 0xff1b1b21], settings: WallpaperSettings()))
-        return urgramXGramChatTheme(customizeDefaultDarkPresentationTheme(theme: darkTheme, editing: true, title: title, accentColor: UIColor(rgb: 0xff3b30), backgroundColors: [], bubbleColors: [0xffff5a4e, 0xffe02b20], animateBubbleColors: false, wallpaper: xgramWallpaper, baseColor: baseColor))
+        return urgramXGramChatTheme(customizeDefaultDarkPresentationTheme(theme: darkTheme, editing: true, title: title, accentColor: UIColor(rgb: 0xc94f5e), backgroundColors: [], bubbleColors: [0xffc94f5e, 0xff9e3444], animateBubbleColors: false, wallpaper: xgramWallpaper, baseColor: baseColor))
     }
     if accentColor == nil && bubbleColors.isEmpty && backgroundColors.isEmpty && wallpaper == nil {
         return urgramXGramChatTheme(theme)
