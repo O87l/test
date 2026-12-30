@@ -334,6 +334,7 @@ alternate_icon_folders = [
     "VioletFilledIcon",
     "BlackOutlineIcon",
     "UrgramIcon",
+    "UrgramDarkIcon",
 ]
 
 composer_icon_folders = ["Telegram"]
