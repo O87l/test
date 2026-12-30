@@ -348,6 +348,7 @@ public struct UrgramSettings: Codable, Equatable {
     public var xgramHolidayLook: Bool
     public var xgramNavIconStyle: Int32
     public var xgramSettingsCards: Bool
+    public var xgramLoadingShape: Int32
     public var downloadBoostStrength: Int32
 
     public init(
@@ -430,6 +431,7 @@ public struct UrgramSettings: Codable, Equatable {
         xgramHolidayLook: Bool = false,
         xgramNavIconStyle: Int32 = 0,
         xgramSettingsCards: Bool = true,
+        xgramLoadingShape: Int32 = 0,
         downloadBoostStrength: Int32 = 2
     ) {
         self.ghostHideRead = ghostHideRead
@@ -511,6 +513,7 @@ public struct UrgramSettings: Codable, Equatable {
         self.xgramHolidayLook = xgramHolidayLook
         self.xgramNavIconStyle = xgramNavIconStyle
         self.xgramSettingsCards = xgramSettingsCards
+        self.xgramLoadingShape = xgramLoadingShape
         self.downloadBoostStrength = downloadBoostStrength
     }
 
@@ -595,6 +598,7 @@ public struct UrgramSettings: Codable, Equatable {
             xgramHolidayLook: false,
             xgramNavIconStyle: 0,
             xgramSettingsCards: true,
+            xgramLoadingShape: 0,
             downloadBoostStrength: 2
         )
     }
@@ -686,6 +690,7 @@ public struct UrgramSettings: Codable, Equatable {
         self.xgramHolidayLook = urgramDecodeField({ try container.decodeIfPresent(Bool.self, forKey: "xgramHolidayLook") }, fallback: false)
         self.xgramNavIconStyle = urgramDecodeField({ try container.decodeIfPresent(Int32.self, forKey: "xgramNavIconStyle") }, fallback: 0)
         self.xgramSettingsCards = urgramDecodeField({ try container.decodeIfPresent(Bool.self, forKey: "xgramSettingsCards") }, fallback: true)
+        self.xgramLoadingShape = urgramDecodeField({ try container.decodeIfPresent(Int32.self, forKey: "xgramLoadingShape") }, fallback: 0)
         self.downloadBoostStrength = urgramDecodeField({ try container.decodeIfPresent(Int32.self, forKey: "downloadBoostStrength") }, fallback: 2)
     }
 
@@ -771,6 +776,7 @@ public struct UrgramSettings: Codable, Equatable {
         try container.encode(self.xgramHolidayLook, forKey: "xgramHolidayLook")
         try container.encode(self.xgramNavIconStyle, forKey: "xgramNavIconStyle")
         try container.encode(self.xgramSettingsCards, forKey: "xgramSettingsCards")
+        try container.encode(self.xgramLoadingShape, forKey: "xgramLoadingShape")
         try container.encode(self.downloadBoostStrength, forKey: "downloadBoostStrength")
     }
 }
@@ -889,6 +895,7 @@ public final class UrgramSettingsStore {
         UrgramFeatureHooks.xgramHolidayLook = settings.xgramHolidayLook
         UrgramFeatureHooks.xgramNavIconStyle = settings.xgramNavIconStyle
         UrgramFeatureHooks.xgramSettingsCards = settings.xgramSettingsCards
+        UrgramFeatureHooks.xgramLoadingShape = settings.xgramLoadingShape
         UrgramFeatureHooks.downloadBoost = settings.downloadBoost
         UrgramFeatureHooks.downloadBoostStrength = settings.downloadBoostStrength
     }

@@ -91,6 +91,7 @@ public enum UrgramFeatureHooks {
     public static var xgramHolidayLook: Bool = false
     public static var xgramNavIconStyle: Int32 = 0
     public static var xgramSettingsCards: Bool = true
+    public static var xgramLoadingShape: Int32 = 0
     public static var downloadBoost: Bool = false
     public static var downloadBoostStrength: Int32 = 2
 }

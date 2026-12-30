@@ -42,8 +42,10 @@ private func urgramDesignPreviewImage(settings: UrgramSettings, isArabic: Bool, 
         }
         let rtl = isArabic
         // Chat-list card row with a real name, message, time and badge.
-        card.setFill()
-        UIBezierPath(roundedRect: CGRect(x: 12, y: 12, width: width - 24, height: 68), cornerRadius: 18).fill()
+        UIColor.black.setFill()
+        cg.fill(CGRect(x: 0, y: 0, width: width, height: 84))
+        UIColor(rgb: 0xffffff, alpha: 0.12).setFill()
+        cg.fill(CGRect(x: 76, y: 83, width: width - 76, height: 1))
         accent.setFill()
         let avatarX: CGFloat = rtl ? width - 64 : 24
         cg.fillEllipse(in: CGRect(x: avatarX, y: 26, width: 40, height: 40))
@@ -207,6 +209,7 @@ private enum UrgramDesignControllerEntry: ItemListNodeEntry {
     case holidayLook(Bool)
     case navIconStyle(Int32)
     case settingsCards(Bool)
+    case loadingShape(Int32)
     case snow(Bool)
     case compactChatList(Bool)
     case hideStoriesBar(Bool)
@@ -231,6 +234,7 @@ private enum UrgramDesignControllerEntry: ItemListNodeEntry {
         case .holidayLook: return 15
         case .navIconStyle: return 16
         case .settingsCards: return 17
+        case .loadingShape: return 21
         case .snow: return 18
         case .compactChatList: return 19
         case .hideStoriesBar: return 20
@@ -264,6 +268,8 @@ private enum UrgramDesignControllerEntry: ItemListNodeEntry {
             return lhsValue == rhsValue
         case let (.settingsCards(lhsValue), .settingsCards(rhsValue)):
             return lhsValue == rhsValue
+        case let (.loadingShape(lhsValue), .loadingShape(rhsValue)):
+            return lhsValue == rhsValue
         case let (.snow(lhsValue), .snow(rhsValue)):
             return lhsValue == rhsValue
         case let (.compactChatList(lhsValue), .compactChatList(rhsValue)):
@@ -282,7 +288,7 @@ private enum UrgramDesignControllerEntry: ItemListNodeEntry {
         case .header:
             return ItemListSectionHeaderItem(presentationData: presentationData, text: urgramText(presentationData, "Colors & Controls", "الألوان والتحكم"), sectionId: self.section)
         case let .designEnabled(value):
-            return ItemListSwitchItem(presentationData: presentationData, systemStyle: .glass, title: urgramText(presentationData, "Urgram Design", "تصميم Urgram"), value: value, sectionId: self.section, style: .blocks, updated: { value in
+            return ItemListSwitchItem(presentationData: presentationData, systemStyle: .glass, title: urgramText(presentationData, "Expressive Design", "التصميم التعبيري"), value: value, sectionId: self.section, style: .blocks, updated: { value in
                 UrgramSettingsStore.shared.update { settings in
                     settings.xgramDesignEnabled = value
                 }
@@ -321,9 +327,16 @@ private enum UrgramDesignControllerEntry: ItemListNodeEntry {
                 }
             })
         case let .settingsCards(value):
-            return ItemListSwitchItem(presentationData: presentationData, systemStyle: .glass, title: urgramText(presentationData, "Settings Page: Cards", "صفحة الإعدادات: كروت"), value: value, sectionId: self.section, style: .blocks, updated: { value in
+            return ItemListDisclosureItem(presentationData: presentationData, title: urgramText(presentationData, "Settings Page", "صفحة الإعدادات"), label: value ? urgramText(presentationData, "Cards", "كروت") : urgramText(presentationData, "List", "قائمة"), sectionId: self.section, style: .blocks, action: {
                 UrgramSettingsStore.shared.update { settings in
-                    settings.xgramSettingsCards = value
+                    settings.xgramSettingsCards = !settings.xgramSettingsCards
+                }
+            })
+        case let .loadingShape(value):
+            let names = [urgramText(presentationData, "Material", "Material"), urgramText(presentationData, "Flowers", "ورود"), urgramText(presentationData, "Cookies", "كوكيز"), urgramText(presentationData, "Hearts", "قلوب")]
+            return ItemListDisclosureItem(presentationData: presentationData, title: urgramText(presentationData, "Loading Shapes", "أشكال التحميل"), label: names[min(max(Int(value), 0), names.count - 1)], sectionId: self.section, style: .blocks, action: {
+                UrgramSettingsStore.shared.update { settings in
+                    settings.xgramLoadingShape = (settings.xgramLoadingShape + 1) % 4
                 }
             })
         case let .snow(value):
@@ -369,7 +382,8 @@ public func urgramDesignController(context: AccountContext) -> ViewController {
             .frostedBars(settings.xgramFrostedBars),
             .holidayLook(settings.xgramHolidayLook),
             .navIconStyle(settings.xgramNavIconStyle),
-            .settingsCards(settings.xgramSettingsCards)
+            .settingsCards(settings.xgramSettingsCards),
+            .loadingShape(settings.xgramLoadingShape)
         ]
         let listState = ItemListNodeState(presentationData: ItemListPresentationData(presentationData), entries: entries, style: .blocks, animateChanges: true)
         return (controllerState, (listState, ()))
