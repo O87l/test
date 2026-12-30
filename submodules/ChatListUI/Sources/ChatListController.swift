@@ -967,7 +967,7 @@ public class ChatListControllerImpl: TelegramBaseController, ChatListController 
         // URGRAM (item 20): restoring the automatic order must not undo
         // "Hide Stories Bar" / "Disable Stories" — re-apply the emptied
         // subscription list while either is on.
-        let urgramHideStories = UrgramSettingsStore.shared.current.hideStoriesBar || UrgramSettingsStore.shared.current.disableStories
+        let urgramHideStories = UrgramSettingsStore.shared.current.hideStoriesBar || UrgramSettingsStore.shared.current.disableStories || UrgramSettingsStore.shared.current.xgramDesignEnabled
         let targetSubscriptions = urgramHideStories ? self.rawStorySubscriptions.map { EngineStorySubscriptions(accountItem: nil, items: [], hasMoreToken: $0.hasMoreToken) } : self.rawStorySubscriptions
         if self.orderedStorySubscriptions != targetSubscriptions {
             self.orderedStorySubscriptions = targetSubscriptions
@@ -997,7 +997,7 @@ public class ChatListControllerImpl: TelegramBaseController, ChatListController 
         // URGRAM (item 20): hide the stories bar (or disable
         // stories entirely) by feeding the header an empty
         // subscription list.
-        let urgramHideStories = UrgramSettingsStore.shared.current.hideStoriesBar || UrgramSettingsStore.shared.current.disableStories
+        let urgramHideStories = UrgramSettingsStore.shared.current.hideStoriesBar || UrgramSettingsStore.shared.current.disableStories || UrgramSettingsStore.shared.current.xgramDesignEnabled
         var items: [EngineStorySubscriptions.Item] = []
         if !urgramHideStories, self.shouldFixStorySubscriptionOrder {
             for peerId in self.fixedStorySubscriptionOrder {
@@ -7479,7 +7479,7 @@ private final class ChatListLocationContext {
                     )
                 } else {
                     self.rightButton = NavigationBarComponent.Button(id: "compose",
-                        content: UrgramSettingsStore.shared.current.xgramDesignEnabled ? .text(title: presentationData.strings.Compose_NewMessage, isBold: true) : .icon(imageName: "Chat List/ComposeIcon"),
+                        content: .icon(imageName: "Chat List/ComposeIcon"),
                         tint: .accent,
                         action: { [weak self] _ in
                             self?.parentController?.composePressed()

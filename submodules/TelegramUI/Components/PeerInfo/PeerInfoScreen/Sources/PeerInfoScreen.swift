@@ -123,6 +123,39 @@ import NavigationBarNode
 import NavigationExpansionTransition
 import QrStudioScreen
 
+
+// URGRAM: ابو العبد's own profile.svg (24-grid, stroke 1.5, round caps),
+// drawn from its exact paths — not a generic person symbol.
+private func urgramProfileTabIcon() -> UIImage? {
+    let size = CGSize(width: 24.0, height: 24.0)
+    let renderer = UIGraphicsImageRenderer(size: size)
+    let image = renderer.image { _ in
+        UIColor.black.setStroke()
+        let head = UIBezierPath()
+        head.move(to: CGPoint(x: 12.16, y: 10.87))
+        head.addCurve(to: CGPoint(x: 11.83, y: 10.87), controlPoint1: CGPoint(x: 12.06, y: 10.86), controlPoint2: CGPoint(x: 11.94, y: 10.86))
+        head.addCurve(to: CGPoint(x: 7.56, y: 6.44), controlPoint1: CGPoint(x: 9.45, y: 10.79), controlPoint2: CGPoint(x: 7.56, y: 8.84))
+        head.addCurve(to: CGPoint(x: 12.00, y: 2.00), controlPoint1: CGPoint(x: 7.56, y: 3.99), controlPoint2: CGPoint(x: 9.54, y: 2.00))
+        head.addCurve(to: CGPoint(x: 16.44, y: 6.44), controlPoint1: CGPoint(x: 14.45, y: 2.00), controlPoint2: CGPoint(x: 16.44, y: 3.99))
+        head.addCurve(to: CGPoint(x: 12.16, y: 10.87), controlPoint1: CGPoint(x: 16.43, y: 8.84), controlPoint2: CGPoint(x: 14.54, y: 10.79))
+        head.close()
+        let shoulders = UIBezierPath()
+        shoulders.move(to: CGPoint(x: 7.15, y: 14.56))
+        shoulders.addCurve(to: CGPoint(x: 7.15, y: 20.43), controlPoint1: CGPoint(x: 4.73, y: 16.18), controlPoint2: CGPoint(x: 4.73, y: 18.82))
+        shoulders.addCurve(to: CGPoint(x: 17.17, y: 20.43), controlPoint1: CGPoint(x: 9.90, y: 22.27), controlPoint2: CGPoint(x: 14.42, y: 22.27))
+        shoulders.addCurve(to: CGPoint(x: 17.17, y: 14.56), controlPoint1: CGPoint(x: 19.59, y: 18.81), controlPoint2: CGPoint(x: 19.59, y: 16.17))
+        shoulders.addCurve(to: CGPoint(x: 7.15, y: 14.56), controlPoint1: CGPoint(x: 14.43, y: 12.73), controlPoint2: CGPoint(x: 9.91, y: 12.73))
+        shoulders.close()
+        for path in [head, shoulders] {
+            path.lineWidth = 1.5
+            path.lineCapStyle = .round
+            path.lineJoinStyle = .round
+            path.stroke()
+        }
+    }
+    return image.withRenderingMode(.alwaysTemplate)
+}
+
 public enum PeerInfoAvatarEditingMode {
     case generic
     case accept
@@ -6981,7 +7014,7 @@ public final class PeerInfoScreenImpl: ViewController, PeerInfoScreen, KeyShortc
                 let hasWarning = notificationsWarning || phoneNumberWarning || passwordWarning
                 // The numeric badge of the other accounts is read as it shows; the warning mark is not.
                 let isProfileTab = isMyProfile && !isSettings
-                return (isProfileTab ? presentationData.strings.Settings_MyProfile : presentationData.strings.Settings_Title, isProfileTab ? (UIImage(systemName: "person.crop.circle") ?? icon) : (accountTabBarAvatar?.0 ?? icon), isProfileTab ? (UIImage(systemName: "person.crop.circle.fill") ?? icon) : (accountTabBarAvatar?.1 ?? icon), isProfileTab ? nil : (hasWarning ? "!" : otherAccountsBadge), hasWarning ? presentationData.strings.VoiceOver_TabBar_AttentionRequired : nil, !isProfileTab && accountTabBarAvatar != nil, presentationData.reduceMotion)
+                return (isProfileTab ? presentationData.strings.Settings_MyProfile : presentationData.strings.Settings_Title, isProfileTab ? (urgramProfileTabIcon() ?? icon) : (accountTabBarAvatar?.0 ?? icon), isProfileTab ? (urgramProfileTabIcon() ?? icon) : (accountTabBarAvatar?.1 ?? icon), isProfileTab ? nil : (hasWarning ? "!" : otherAccountsBadge), hasWarning ? presentationData.strings.VoiceOver_TabBar_AttentionRequired : nil, !isProfileTab && accountTabBarAvatar != nil, presentationData.reduceMotion)
             }
             
             self.tabBarItemDisposable = (tabBarItem |> deliverOnMainQueue).startStrict(next: { [weak self] title, image, selectedImage, badgeValue, badgeAccessibilityValue, isAvatar, reduceMotion in
