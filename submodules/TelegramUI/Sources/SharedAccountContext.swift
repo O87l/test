@@ -601,21 +601,30 @@ public final class SharedAccountContextImpl: SharedAccountContext {
         // appearance-matching plane.
         self.urgramAppIconDisposable = (combineLatest(UrgramSettingsStore.shared.settingsSignal, mainWindow?.systemUserInterfaceStyle ?? .single(.light))
         |> deliverOnMainQueue).start(next: { settings, style in
-            let iconName: String
-            switch settings.appIconMode {
-            case 1:
-                iconName = "UrgramIcon"
-            case 2:
-                iconName = "UrgramDarkIcon"
-            default:
-                iconName = style == .dark ? "UrgramDarkIcon" : "UrgramIcon"
-            }
+            // Always automatic: white plane in light appearance,
+            // dark plane in dark appearance (user order 2026-12-31).
+            let _ = settings
+            let iconName: String = style == .dark ? "UrgramDarkIcon" : "UrgramIcon"
             let application = UIApplication.shared
             if application.supportsAlternateIcons && application.alternateIconName != iconName {
                 application.setAlternateIconName(iconName, completionHandler: { _ in
                 })
             }
         })
+
+        // URGRAM: automatic appearance (user order 2026-12-31) — the
+        // app itself follows the system light/dark setting, like the
+        // app icon. One-time migration: day theme + automatic night
+        // theme on the system trigger.
+        if !UserDefaults.standard.bool(forKey: "urgramAutoAppearanceV1") {
+            UserDefaults.standard.set(true, forKey: "urgramAutoAppearanceV1")
+            let _ = updatePresentationThemeSettingsInteractively(accountManager: self.accountManager, { settings in
+                var settings = settings
+                settings.theme = .builtin(.day)
+                settings.automaticThemeSwitchSetting = AutomaticThemeSwitchSetting(force: false, trigger: .system, theme: .builtin(.night))
+                return settings
+            }).start()
+        }
 
         // URGRAM (build 20, Clean Edition): once per cold start, when the
         // first account contexts become active, run the auto-archive pass

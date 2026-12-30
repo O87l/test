@@ -223,6 +223,10 @@ private enum UrgramDesignControllerEntry: ItemListNodeEntry {
     case snow(Bool)
     case compactChatList(Bool)
     case hideStoriesBar(Bool)
+    case hideEditButton(Bool)
+    case hideProxyButton(Bool)
+    case hideComposeButton(Bool)
+    case hideStoryButton(Bool)
 
     var section: ItemListSectionId {
         switch self {
@@ -249,6 +253,10 @@ private enum UrgramDesignControllerEntry: ItemListNodeEntry {
         case .snow: return 18
         case .compactChatList: return 19
         case .hideStoriesBar: return 20
+        case .hideEditButton: return 25
+        case .hideProxyButton: return 26
+        case .hideComposeButton: return 27
+        case .hideStoryButton: return 28
         }
     }
 
@@ -288,6 +296,14 @@ private enum UrgramDesignControllerEntry: ItemListNodeEntry {
         case let (.compactChatList(lhsValue), .compactChatList(rhsValue)):
             return lhsValue == rhsValue
         case let (.hideStoriesBar(lhsValue), .hideStoriesBar(rhsValue)):
+            return lhsValue == rhsValue
+        case let (.hideEditButton(lhsValue), .hideEditButton(rhsValue)):
+            return lhsValue == rhsValue
+        case let (.hideProxyButton(lhsValue), .hideProxyButton(rhsValue)):
+            return lhsValue == rhsValue
+        case let (.hideComposeButton(lhsValue), .hideComposeButton(rhsValue)):
+            return lhsValue == rhsValue
+        case let (.hideStoryButton(lhsValue), .hideStoryButton(rhsValue)):
             return lhsValue == rhsValue
         default:
             return false
@@ -385,6 +401,30 @@ private enum UrgramDesignControllerEntry: ItemListNodeEntry {
                     settings.hideStoriesBar = value
                 }
             })
+        case let .hideEditButton(value):
+            return ItemListSwitchItem(presentationData: presentationData, systemStyle: .glass, title: urgramText(presentationData, "Hide Edit Button", "إخفاء زر تحرير"), value: value, sectionId: self.section, style: .blocks, updated: { value in
+                UrgramSettingsStore.shared.update { settings in
+                    settings.homeHideEditButton = value
+                }
+            })
+        case let .hideProxyButton(value):
+            return ItemListSwitchItem(presentationData: presentationData, systemStyle: .glass, title: urgramText(presentationData, "Hide Proxy Button", "إخفاء زر البروكسي"), value: value, sectionId: self.section, style: .blocks, updated: { value in
+                UrgramSettingsStore.shared.update { settings in
+                    settings.hideProxyButton = value
+                }
+            })
+        case let .hideComposeButton(value):
+            return ItemListSwitchItem(presentationData: presentationData, systemStyle: .glass, title: urgramText(presentationData, "Hide New Chat Button", "إخفاء زر محادثة جديدة"), value: value, sectionId: self.section, style: .blocks, updated: { value in
+                UrgramSettingsStore.shared.update { settings in
+                    settings.homeHideComposeButton = value
+                }
+            })
+        case let .hideStoryButton(value):
+            return ItemListSwitchItem(presentationData: presentationData, systemStyle: .glass, title: urgramText(presentationData, "Hide Story Button", "إخفاء زر القصة"), value: value, sectionId: self.section, style: .blocks, updated: { value in
+                UrgramSettingsStore.shared.update { settings in
+                    settings.homeHideStoryButton = value
+                }
+            })
         }
     }
 }
@@ -412,7 +452,14 @@ public func urgramDesignController(context: AccountContext) -> ViewController {
             .settingsCards(settings.xgramSettingsCards),
             .navShowCalls(settings.navShowCalls),
             .navShowActivity(settings.navShowActivity),
-            .navShowProfile(settings.navShowProfile)
+            .navShowProfile(settings.navShowProfile),
+            .snow(settings.snowEnabled),
+            .compactChatList(settings.compactChatListLayout),
+            .hideStoriesBar(settings.hideStoriesBar),
+            .hideEditButton(settings.homeHideEditButton),
+            .hideProxyButton(settings.hideProxyButton),
+            .hideComposeButton(settings.homeHideComposeButton),
+            .hideStoryButton(settings.homeHideStoryButton)
         ]
         let listState = ItemListNodeState(presentationData: ItemListPresentationData(presentationData), entries: entries, style: .blocks, animateChanges: true)
         return (controllerState, (listState, context))

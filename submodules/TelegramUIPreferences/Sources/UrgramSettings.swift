@@ -358,6 +358,7 @@ public struct UrgramSettings: Codable, Equatable {
     public var navShowCalls: Bool
     public var navShowActivity: Bool
     public var navShowProfile: Bool
+    public var hideProxyButton: Bool
 
     public init(
         ghostHideRead: Bool,
@@ -444,7 +445,8 @@ public struct UrgramSettings: Codable, Equatable {
         appIconMode: Int32 = 0,
         navShowCalls: Bool = false,
         navShowActivity: Bool = true,
-        navShowProfile: Bool = false
+        navShowProfile: Bool = false,
+        hideProxyButton: Bool = false
     ) {
         self.ghostHideRead = ghostHideRead
         self.ghostHideTyping = ghostHideTyping
@@ -531,6 +533,7 @@ public struct UrgramSettings: Codable, Equatable {
         self.navShowCalls = navShowCalls
         self.navShowActivity = navShowActivity
         self.navShowProfile = navShowProfile
+        self.hideProxyButton = hideProxyButton
     }
 
     public static var defaultSettings: UrgramSettings {
@@ -619,7 +622,8 @@ public struct UrgramSettings: Codable, Equatable {
             appIconMode: 0,
             navShowCalls: false,
             navShowActivity: true,
-            navShowProfile: false
+            navShowProfile: false,
+            hideProxyButton: false
         )
     }
 
@@ -716,6 +720,7 @@ public struct UrgramSettings: Codable, Equatable {
         self.navShowCalls = urgramDecodeField({ try container.decodeIfPresent(Bool.self, forKey: "navShowCalls") }, fallback: false)
         self.navShowActivity = urgramDecodeField({ try container.decodeIfPresent(Bool.self, forKey: "navShowActivity") }, fallback: true)
         self.navShowProfile = urgramDecodeField({ try container.decodeIfPresent(Bool.self, forKey: "navShowProfile") }, fallback: false)
+        self.hideProxyButton = urgramDecodeField({ try container.decodeIfPresent(Bool.self, forKey: "hideProxyButton") }, fallback: false)
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -806,6 +811,7 @@ public struct UrgramSettings: Codable, Equatable {
         try container.encode(self.navShowCalls, forKey: "navShowCalls")
         try container.encode(self.navShowActivity, forKey: "navShowActivity")
         try container.encode(self.navShowProfile, forKey: "navShowProfile")
+        try container.encode(self.hideProxyButton, forKey: "hideProxyButton")
     }
 }
 
@@ -934,5 +940,6 @@ public final class UrgramSettingsStore {
         UrgramFeatureHooks.navShowCalls = settings.navShowCalls
         UrgramFeatureHooks.navShowActivity = settings.navShowActivity
         UrgramFeatureHooks.navShowProfile = settings.navShowProfile
+        UrgramFeatureHooks.hideProxyButton = settings.hideProxyButton
     }
 }

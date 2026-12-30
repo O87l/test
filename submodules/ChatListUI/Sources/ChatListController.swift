@@ -7585,7 +7585,7 @@ private final class ChatListLocationContext {
                 titleContent = NetworkStatusTitle(text: defaultTitle, activity: false, hasProxy: isRoot && hasProxy, connectsViaProxy: connectsViaProxy, isPasscodeSet: isRoot && isPasscodeSet, isManuallyLocked: isRoot && isManuallyLocked, peerStatus: peerStatus)
             }
             
-            if titleContent.hasProxy {
+            if titleContent.hasProxy && !UrgramSettingsStore.shared.current.hideProxyButton {
                 let proxyStatus: ChatTitleProxyStatus
                 if titleContent.connectsViaProxy {
                     proxyStatus = titleContent.activity ? .connecting : .connected
@@ -7618,6 +7618,10 @@ private final class ChatListLocationContext {
                 titleContent.connectsViaProxy = false
             } else {
                 self.proxyButton = nil
+                if UrgramSettingsStore.shared.current.hideProxyButton {
+                    titleContent.hasProxy = false
+                    titleContent.connectsViaProxy = false
+                }
             }
             
             self.chatListTitle = titleContent
