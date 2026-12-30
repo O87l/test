@@ -217,7 +217,6 @@ private enum UrgramDesignControllerEntry: ItemListNodeEntry {
     case frostedBars(Bool)
     case holidayLook(Bool)
     case settingsCards(Bool)
-    case appIconMode(Int32)
     case navShowCalls(Bool)
     case navShowActivity(Bool)
     case navShowProfile(Bool)
@@ -244,7 +243,6 @@ private enum UrgramDesignControllerEntry: ItemListNodeEntry {
         case .frostedBars: return 14
         case .holidayLook: return 15
         case .settingsCards: return 17
-        case .appIconMode: return 21
         case .navShowCalls: return 22
         case .navShowActivity: return 23
         case .navShowProfile: return 24
@@ -264,7 +262,7 @@ private enum UrgramDesignControllerEntry: ItemListNodeEntry {
     static func ==(lhs: UrgramDesignControllerEntry, rhs: UrgramDesignControllerEntry) -> Bool {
         switch (lhs, rhs) {
         case let (.preview(lhsSettings), .preview(rhsSettings)):
-            return lhsSettings.xgramAccent == rhsSettings.xgramAccent && lhsSettings.xgramBubbleRadius == rhsSettings.xgramBubbleRadius && lhsSettings.xgramFrostedBars == rhsSettings.xgramFrostedBars && lhsSettings.xgramHolidayLook == rhsSettings.xgramHolidayLook && lhsSettings.appIconMode == rhsSettings.appIconMode && lhsSettings.navShowCalls == rhsSettings.navShowCalls && lhsSettings.navShowActivity == rhsSettings.navShowActivity && lhsSettings.navShowProfile == rhsSettings.navShowProfile
+            return lhsSettings.xgramAccent == rhsSettings.xgramAccent && lhsSettings.xgramBubbleRadius == rhsSettings.xgramBubbleRadius && lhsSettings.xgramFrostedBars == rhsSettings.xgramFrostedBars && lhsSettings.xgramHolidayLook == rhsSettings.xgramHolidayLook && lhsSettings.navShowCalls == rhsSettings.navShowCalls && lhsSettings.navShowActivity == rhsSettings.navShowActivity && lhsSettings.navShowProfile == rhsSettings.navShowProfile
         case (.header, .header):
             return true
         case let (.designEnabled(lhsValue), .designEnabled(rhsValue)):
@@ -276,8 +274,6 @@ private enum UrgramDesignControllerEntry: ItemListNodeEntry {
         case let (.frostedBars(lhsValue), .frostedBars(rhsValue)):
             return lhsValue == rhsValue
         case let (.holidayLook(lhsValue), .holidayLook(rhsValue)):
-            return lhsValue == rhsValue
-        case let (.appIconMode(lhsValue), .appIconMode(rhsValue)):
             return lhsValue == rhsValue
         case let (.navShowCalls(lhsValue), .navShowCalls(rhsValue)):
             return lhsValue == rhsValue
@@ -353,13 +349,6 @@ private enum UrgramDesignControllerEntry: ItemListNodeEntry {
                 }
                 refreshTheme()
             })
-        case let .appIconMode(value):
-            let names = [urgramText(presentationData, "Auto by Appearance", "تلقائي حسب النمط"), urgramText(presentationData, "White", "بيضاء"), urgramText(presentationData, "Dark", "داكنة")]
-            return ItemListDisclosureItem(presentationData: presentationData, title: urgramText(presentationData, "App Icon", "أيقونة التطبيق"), label: names[min(max(Int(value), 0), names.count - 1)], sectionId: self.section, style: .blocks, action: {
-                UrgramSettingsStore.shared.update { settings in
-                    settings.appIconMode = (settings.appIconMode + 1) % 3
-                }
-            })
         case let .navShowCalls(value):
             return ItemListSwitchItem(presentationData: presentationData, systemStyle: .glass, title: urgramText(presentationData, "Calls Tab", "تبويب المكالمات"), value: value, sectionId: self.section, style: .blocks, updated: { value in
                 UrgramSettingsStore.shared.update { settings in
@@ -421,7 +410,6 @@ public func urgramDesignController(context: AccountContext) -> ViewController {
             .frostedBars(settings.xgramFrostedBars),
             .holidayLook(settings.xgramHolidayLook),
             .settingsCards(settings.xgramSettingsCards),
-            .appIconMode(settings.appIconMode),
             .navShowCalls(settings.navShowCalls),
             .navShowActivity(settings.navShowActivity),
             .navShowProfile(settings.navShowProfile)
