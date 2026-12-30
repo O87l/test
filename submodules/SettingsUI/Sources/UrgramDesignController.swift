@@ -282,6 +282,13 @@ private enum UrgramDesignControllerEntry: ItemListNodeEntry {
     }
 
     func item(presentationData: ItemListPresentationData, arguments: Any) -> ListViewItem {
+        // Rebuild the presentation theme so color/design changes apply
+        // immediately, not only after a restart.
+        let refreshTheme: () -> Void = {
+            if let context = arguments as? AccountContext {
+                let _ = updatePresentationThemeSettingsInteractively(accountManager: context.sharedContext.accountManager, { $0 }).start()
+            }
+        }
         switch self {
         case let .preview(settings):
             return UrgramDesignPreviewItem(presentationData: presentationData, settings: settings, sectionId: self.section)
@@ -292,6 +299,7 @@ private enum UrgramDesignControllerEntry: ItemListNodeEntry {
                 UrgramSettingsStore.shared.update { settings in
                     settings.xgramDesignEnabled = value
                 }
+                refreshTheme()
             })
         case let .accent(value):
             let names = [urgramText(presentationData, "Crimson", "قرمزي"), urgramText(presentationData, "Green", "أخضر"), urgramText(presentationData, "Blue", "أزرق"), urgramText(presentationData, "Purple", "بنفسجي"), urgramText(presentationData, "Orange", "برتقالي")]
@@ -299,6 +307,7 @@ private enum UrgramDesignControllerEntry: ItemListNodeEntry {
                 UrgramSettingsStore.shared.update { settings in
                     settings.xgramAccent = (settings.xgramAccent + 1) % 5
                 }
+                refreshTheme()
             })
         case let .bubbleRadius(value):
             return UrgramStudioSliderItem(systemStyle: .glass, theme: presentationData.theme, title: urgramText(presentationData, "Message Corners", "زوايا الرسائل") + " — \(value)", value: CGFloat(value - 8) / 20.0, sectionId: self.section, updated: { newValue in
@@ -312,6 +321,7 @@ private enum UrgramDesignControllerEntry: ItemListNodeEntry {
                 UrgramSettingsStore.shared.update { settings in
                     settings.xgramFrostedBars = value
                 }
+                refreshTheme()
             })
         case let .holidayLook(value):
             return ItemListSwitchItem(presentationData: presentationData, systemStyle: .glass, title: urgramText(presentationData, "Holiday Look", "مظهر العطلة"), value: value, sectionId: self.section, style: .blocks, updated: { value in
@@ -331,6 +341,7 @@ private enum UrgramDesignControllerEntry: ItemListNodeEntry {
                 UrgramSettingsStore.shared.update { settings in
                     settings.xgramSettingsCards = !settings.xgramSettingsCards
                 }
+                refreshTheme()
             })
         case let .loadingShape(value):
             let names = [urgramText(presentationData, "Material", "Material"), urgramText(presentationData, "Flowers", "ورود"), urgramText(presentationData, "Cookies", "كوكيز"), urgramText(presentationData, "Hearts", "قلوب")]
@@ -386,7 +397,7 @@ public func urgramDesignController(context: AccountContext) -> ViewController {
             .loadingShape(settings.xgramLoadingShape)
         ]
         let listState = ItemListNodeState(presentationData: ItemListPresentationData(presentationData), entries: entries, style: .blocks, animateChanges: true)
-        return (controllerState, (listState, ()))
+        return (controllerState, (listState, context))
     }
     return ItemListController(context: context, state: signal)
 }
