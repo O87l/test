@@ -4341,7 +4341,7 @@ public class ChatListItemNode: ItemListRevealOptionsItemNode {
             // URGRAM (XGram design): chat rows render as inset rounded
             // cards with an 8pt gap under each card (side/inline lists
             // keep the stock plate layout).
-            let xgramCard: Bool = false // literal design: plain rows on black, no cards
+            let xgramCard: Bool = UrgramFeatureHooks.xgramAccent == Int32.max && !item.hiddenOffset // literal design: plain rows on black, no cards
             var xgramCardGap: CGFloat = 0.0
             if xgramCard {
                 xgramCardGap = 8.0

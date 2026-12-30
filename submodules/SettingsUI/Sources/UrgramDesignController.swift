@@ -50,7 +50,7 @@ private func urgramDesignPreviewImage(settings: UrgramSettings, isArabic: Bool, 
         let avatarX: CGFloat = rtl ? width - 64 : 24
         cg.fillEllipse(in: CGRect(x: avatarX, y: 26, width: 40, height: 40))
         text(rtl ? "ع" : "A", CGRect(x: avatarX, y: 34, width: 40, height: 24), size: 18, weight: .semibold, alignment: .center)
-        let textX: CGFloat = rtl ? 76 : 76
+        let textX: CGFloat = 76
         let textWidth = width - 170
         text(rtl ? "عبدالباسط خضير" : "Abdulbasit Khudair", CGRect(x: textX, y: 24, width: textWidth, height: 22), size: 16, weight: .semibold, alignment: rtl ? .right : .left)
         text(rtl ? "هيجي راح يطلع تصميمك" : "This is how your design looks", CGRect(x: textX, y: 48, width: textWidth, height: 20), size: 13, color: UIColor(rgb: 0xffffff, alpha: 0.55), alignment: rtl ? .right : .left)
@@ -85,7 +85,7 @@ private func urgramDesignPreviewImage(settings: UrgramSettings, isArabic: Bool, 
         accent.setFill()
         let sendX: CGFloat = rtl ? 24 : width - 56
         cg.fillEllipse(in: CGRect(x: sendX, y: 244, width: 32, height: 32))
-        if let arrow = UIImage(systemName: rtl ? "arrow.up" : "arrow.up", withConfiguration: UIImage.SymbolConfiguration(pointSize: 15, weight: .semibold))?.withTintColor(.white, renderingMode: .alwaysOriginal) {
+        if let arrow = UIImage(systemName: "arrow.up", withConfiguration: UIImage.SymbolConfiguration(pointSize: 15, weight: .semibold))?.withTintColor(.white, renderingMode: .alwaysOriginal) {
             arrow.draw(in: CGRect(x: sendX + 8, y: 252, width: 16, height: 16))
         }
         // Navigation bar: the five real tabs with icons and labels.
