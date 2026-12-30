@@ -13,6 +13,7 @@ import UIKit
 // (Display) from SharedAccountContext.
 public enum UrgramFontManager {
     public static let builtInChoices: [(id: String, familyName: String, fileNames: [String])] = [
+        ("googleSansFlex", "Google Sans Flex", ["GoogleSansFlex.ttf"]),
         ("tajawal", "Tajawal", ["Tajawal-Regular.ttf", "Tajawal-Medium.ttf", "Tajawal-Bold.ttf"]),
         ("cairo", "Cairo", ["Cairo.ttf"]),
         ("plexArabic", "IBM Plex Sans Arabic", ["IBMPlexSansArabic-Regular.ttf", "IBMPlexSansArabic-Bold.ttf"])

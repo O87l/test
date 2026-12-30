@@ -63,12 +63,12 @@ func urgramXGramChatTheme(_ theme: PresentationTheme) -> PresentationTheme {
     guard UrgramFeatureHooks.xgramDesignEnabled, theme.overallDarkAppearance else {
         return theme
     }
-    let card: UIColor = UIColor(rgb: 0x23232b)
-    let cardHighlighted: UIColor = UIColor(rgb: 0x2c2c36)
-    let page: UIColor = UIColor(rgb: 0x0b0e1a)
+    let card: UIColor = UIColor(rgb: 0x151110)
+    let cardHighlighted: UIColor = UIColor(rgb: 0x231b1b)
+    let page: UIColor = UIColor(rgb: 0x000000)
     // User-chosen accent palette (XGram controls): 0 crimson,
     // 1 green, 2 blue, 3 purple, 4 orange.
-    let accentPalette: [(UInt32, UInt32)] = [(0xc94f5e, 0x9e3444), (0x30d158, 0x1f9d4d), (0x0a84ff, 0x0060df), (0xbf5af2, 0x8e2de2), (0xff9f0a, 0xe07b00)]
+    let accentPalette: [(UInt32, UInt32)] = [(0x920019, 0x68000f), (0x30d158, 0x1f9d4d), (0x0a84ff, 0x0060df), (0xbf5af2, 0x8e2de2), (0xff9f0a, 0xe07b00)]
     let accentPair = accentPalette[min(max(Int(UrgramFeatureHooks.xgramAccent), 0), accentPalette.count - 1)]
     let crimson: UIColor = UIColor(rgb: accentPair.0)
     let crimsonDeep: UIColor = UIColor(rgb: accentPair.1)
@@ -92,7 +92,7 @@ func urgramXGramChatTheme(_ theme: PresentationTheme) -> PresentationTheme {
         panelSeparatorColor: UIColor(rgb: 0xffffff, alpha: 0.08),
         panelControlAccentColor: crimson,
         panelControlColor: UIColor(rgb: 0xffffff, alpha: 0.85),
-        inputBackgroundColor: card,
+        inputBackgroundColor: UIColor(rgb: 0x231b1b),
         inputStrokeColor: crimson.withAlphaComponent(0.35),
         inputPlaceholderColor: UIColor(rgb: 0xffffff, alpha: 0.45),
         inputTextColor: .white,
@@ -119,7 +119,7 @@ public func customizePresentationTheme(_ theme: PresentationTheme, editing: Bool
     if UrgramFeatureHooks.xgramDesignEnabled && editing && !theme.overallDarkAppearance {
         let darkTheme = makeDefaultDarkPresentationTheme(extendingThemeReference: nil, preview: theme.preview)
         let xgramWallpaper: TelegramWallpaper = wallpaper ?? .gradient(TelegramWallpaper.Gradient(id: nil, colors: [0xff0b0e1a, 0xff1b1b21], settings: WallpaperSettings()))
-        return urgramXGramChatTheme(customizeDefaultDarkPresentationTheme(theme: darkTheme, editing: true, title: title, accentColor: UIColor(rgb: 0xc94f5e), backgroundColors: [], bubbleColors: [0xffc94f5e, 0xff9e3444], animateBubbleColors: false, wallpaper: xgramWallpaper, baseColor: baseColor))
+        return urgramXGramChatTheme(customizeDefaultDarkPresentationTheme(theme: darkTheme, editing: true, title: title, accentColor: UIColor(rgb: 0x920019), backgroundColors: [], bubbleColors: [0xff920019, 0xff68000f], animateBubbleColors: false, wallpaper: xgramWallpaper, baseColor: baseColor))
     }
     if accentColor == nil && bubbleColors.isEmpty && backgroundColors.isEmpty && wallpaper == nil {
         return urgramXGramChatTheme(theme)

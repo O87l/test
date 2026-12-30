@@ -18,7 +18,7 @@ import AccountContext
 // list, stories bar. Changing any control re-renders the preview.
 
 private func urgramDesignAccentColors(_ accent: Int32) -> (UIColor, UIColor) {
-    let palette: [(UInt32, UInt32)] = [(0xc94f5e, 0x9e3444), (0x30d158, 0x1f9d4d), (0x0a84ff, 0x0060df), (0xbf5af2, 0x8e2de2), (0xff9f0a, 0xe07b00)]
+    let palette: [(UInt32, UInt32)] = [(0x920019, 0x68000f), (0x30d158, 0x1f9d4d), (0x0a84ff, 0x0060df), (0xbf5af2, 0x8e2de2), (0xff9f0a, 0xe07b00)]
     let pair = palette[min(max(Int(accent), 0), palette.count - 1)]
     return (UIColor(rgb: pair.0), UIColor(rgb: pair.1))
 }
@@ -26,8 +26,8 @@ private func urgramDesignAccentColors(_ accent: Int32) -> (UIColor, UIColor) {
 private func urgramDesignPreviewImage(settings: UrgramSettings, isArabic: Bool, width: CGFloat) -> UIImage {
     let height: CGFloat = 380.0
     let (accent, accentDeep) = urgramDesignAccentColors(settings.xgramAccent)
-    let page = UIColor(rgb: 0x0b0e1a)
-    let card = UIColor(rgb: 0x23232b)
+    let page = UIColor(rgb: 0x000000)
+    let card = UIColor(rgb: 0x151110)
     let radius = CGFloat(min(max(settings.xgramBubbleRadius, 8), 28))
     let renderer = UIGraphicsImageRenderer(size: CGSize(width: width, height: height))
     return renderer.image { context in
