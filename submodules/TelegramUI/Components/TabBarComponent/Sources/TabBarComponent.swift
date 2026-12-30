@@ -20,7 +20,9 @@ import TelegramCore
 // URGRAM: the user's own SVG tab icons (24-grid, stroke 1.5, round
 // caps/joins), rendered as template images so the tab tint applies.
 private func urgramTabIconImage(animationName: String?) -> UIImage? {
+    var paths: [UIBezierPath] = []
     let path = UIBezierPath()
+    paths.append(path)
     let scale: CGFloat = 26.0 / 24.0
     func point(_ x: CGFloat, _ y: CGFloat) -> CGPoint {
         return CGPoint(x: x * scale, y: y * scale)
@@ -57,17 +59,38 @@ private func urgramTabIconImage(animationName: String?) -> UIImage? {
         path.addCurve(to: point(3.17, 10.68), controlPoint1: point(8.58, 18.74), controlPoint2: point(5.05, 15.16))
         path.addCurve(to: point(4.58, 3.71), controlPoint1: point(2.16, 8.29), controlPoint2: point(2.72, 5.53))
         path.close()
+    case "TabNews":
+        path.move(to: point(9.00, 22.00))
+        path.addLine(to: point(15.00, 22.00))
+        path.addCurve(to: point(22.00, 15.00), controlPoint1: point(20.00, 22.00), controlPoint2: point(22.00, 20.00))
+        path.addLine(to: point(22.00, 9.00))
+        path.addCurve(to: point(15.00, 2.00), controlPoint1: point(22.00, 4.00), controlPoint2: point(20.00, 2.00))
+        path.addLine(to: point(9.00, 2.00))
+        path.addCurve(to: point(2.00, 9.00), controlPoint1: point(4.00, 2.00), controlPoint2: point(2.00, 4.00))
+        path.addLine(to: point(2.00, 15.00))
+        path.addCurve(to: point(9.00, 22.00), controlPoint1: point(2.00, 20.00), controlPoint2: point(4.00, 22.00))
+        path.close()
+        let pulse = UIBezierPath()
+        pulse.move(to: point(7.32, 14.49))
+        pulse.addLine(to: point(9.70, 11.40))
+        pulse.addCurve(to: point(11.12, 11.22), controlPoint1: point(10.05, 10.96), controlPoint2: point(10.68, 10.88))
+        pulse.addLine(to: point(12.95, 12.66))
+        pulse.addCurve(to: point(14.36, 12.49), controlPoint1: point(13.39, 13.00), controlPoint2: point(14.02, 12.92))
+        pulse.addLine(to: point(16.67, 9.51))
+        paths.append(pulse)
     default:
         return nil
     }
     let size = CGSize(width: 26.0, height: 26.0)
     let renderer = UIGraphicsImageRenderer(size: size)
     let image = renderer.image { _ in
-        path.lineWidth = 1.5 * scale
-        path.lineCapStyle = .round
-        path.lineJoinStyle = .round
-        UIColor.black.setStroke()
-        path.stroke()
+        for path in paths {
+            path.lineWidth = 1.5 * scale
+            path.lineCapStyle = .round
+            path.lineJoinStyle = .round
+            UIColor.black.setStroke()
+            path.stroke()
+        }
     }
     return image.withRenderingMode(.alwaysTemplate)
 }
