@@ -215,9 +215,9 @@ public final class TelegramRootController: NavigationController, TelegramRootCon
         
         var controllers: [ViewController] = []
 
-        // URGRAM design: five tabs — Calls, Chats, Activity, Profile, Settings.
+        // URGRAM design, like the screenshots: Chats, Activity, Settings (user photo). No profile tab.
         let fiveTabs = UrgramFeatureHooks.xgramDesignEnabled
-        if showCallsTab || fiveTabs {
+        if showCallsTab && !fiveTabs {
             controllers.append(callListController)
         }
         controllers.append(chatListController)
@@ -244,9 +244,6 @@ public final class TelegramRootController: NavigationController, TelegramRootCon
         accountSettingsController.parentController = self
         let profileController = PeerInfoScreenImpl(context: self.context, updatedPresentationData: nil, peerId: self.context.account.peerId, avatarInitiallyExpanded: false, isOpenedFromChat: false, reactionSourceMessageId: nil, callMessages: [], isMyProfile: true)
         profileController.parentController = self
-        if fiveTabs {
-            controllers.append(profileController)
-        }
         controllers.append(accountSettingsController)
                 
         let chatsIndex = controllers.firstIndex(where: { $0 === chatListController }) ?? 0
@@ -267,15 +264,12 @@ public final class TelegramRootController: NavigationController, TelegramRootCon
         }
         var controllers: [ViewController] = []
         let fiveTabs = UrgramFeatureHooks.xgramDesignEnabled
-        if showCallsTab || fiveTabs {
+        if showCallsTab && !fiveTabs {
             controllers.append(self.callListController!)
         }
         controllers.append(self.chatListController!)
         if showNewsTab || fiveTabs, let newsController = self.newsController {
             controllers.append(newsController)
-        }
-        if fiveTabs, let profileController = self.profileController {
-            controllers.append(profileController)
         }
         controllers.append(self.accountSettingsController!)
 
