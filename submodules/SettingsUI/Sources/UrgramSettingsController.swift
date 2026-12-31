@@ -57,6 +57,8 @@ private final class UrgramSettingsControllerArguments {
     let exportChat: () -> Void
     // URGRAM: opens the dedicated Design page (preview + colors).
     let openDesign: () -> Void
+    // URGRAM (2026-12-31): restore every Urgram setting to its default.
+    let resetAllSettings: () -> Void
 
     // URGRAM (build 39): the unified page renders the Studio and the
     // identity editor inline; wrapped entries delegate to these
@@ -84,7 +86,8 @@ private final class UrgramSettingsControllerArguments {
         cycleRecentStickerLimit: @escaping () -> Void,
         cycleTranslationProvider: @escaping () -> Void,
         exportChat: @escaping () -> Void,
-        openDesign: @escaping () -> Void
+        openDesign: @escaping () -> Void,
+        resetAllSettings: @escaping () -> Void
     ) {
         self.update = update
         self.openFonts = openFonts
@@ -106,6 +109,7 @@ private final class UrgramSettingsControllerArguments {
         self.cycleTranslationProvider = cycleTranslationProvider
         self.exportChat = exportChat
         self.openDesign = openDesign
+        self.resetAllSettings = resetAllSettings
     }
 }
 
@@ -290,6 +294,8 @@ private enum UrgramSettingsControllerEntry: ItemListNodeEntry {
     case showUserIdOnProfiles(Bool)
     case showDataCenterOnProfiles(Bool)
     case showGroupIdOnProfiles(Bool)
+    // URGRAM (2026-12-31): restore-all-settings button (user's order).
+    case resetAllSettings
 
     var section: ItemListSectionId {
         switch self {
@@ -327,7 +333,7 @@ private enum UrgramSettingsControllerEntry: ItemListNodeEntry {
             return UrgramSettingsSection.font.rawValue
         case .proxyHeader, .proxies:
             return UrgramSettingsSection.proxy.rawValue
-        case .actionsHeader, .markAllRead, .openTemplates, .openHiddenChats, .autoArchive, .accountInfo, .editionInfo, .showUserIdOnProfiles, .showDataCenterOnProfiles, .showGroupIdOnProfiles:
+        case .actionsHeader, .markAllRead, .openTemplates, .openHiddenChats, .autoArchive, .accountInfo, .editionInfo, .showUserIdOnProfiles, .showDataCenterOnProfiles, .showGroupIdOnProfiles, .resetAllSettings:
             return UrgramSettingsSection.actions.rawValue
         }
     }
@@ -457,6 +463,7 @@ private enum UrgramSettingsControllerEntry: ItemListNodeEntry {
         case .showUserIdOnProfiles: return 127
         case .showDataCenterOnProfiles: return 128
         case .showGroupIdOnProfiles: return 129
+        case .resetAllSettings: return 130
         }
     }
 
@@ -792,6 +799,10 @@ private enum UrgramSettingsControllerEntry: ItemListNodeEntry {
             return self.switchItem(presentationData: presentationData, arguments: arguments, title: urgramText(presentationData, "Show Data Center on Profiles", "إظهار مركز البيانات في الملفات"), value: value, keyPath: \.showDataCenterOnProfiles)
         case let .showGroupIdOnProfiles(value):
             return self.switchItem(presentationData: presentationData, arguments: arguments, title: urgramText(presentationData, "Show Group/Channel ID on Profiles", "إظهار معرّف المجموعة/القناة في الملفات"), value: value, keyPath: \.showGroupIdOnProfiles)
+        case .resetAllSettings:
+            return ItemListActionItem(presentationData: presentationData, title: urgramText(presentationData, "Restore All Settings", "استرجاع كل الإعدادات"), kind: .destructive, alignment: .natural, sectionId: self.section, style: .blocks, action: {
+                arguments.resetAllSettings()
+            })
         }
     }
 }
@@ -1306,6 +1317,7 @@ private func urgramSettingsControllerEntries(settings: UrgramSettings, isArabic:
     entries.append(.showUserIdOnProfiles(settings.showUserIdOnProfiles))
     entries.append(.showDataCenterOnProfiles(settings.showDataCenterOnProfiles))
     entries.append(.showGroupIdOnProfiles(settings.showGroupIdOnProfiles))
+    entries.append(.resetAllSettings)
 
     return entries
 }
@@ -1584,6 +1596,55 @@ public func urgramSettingsController(context: AccountContext) -> ViewController 
         },
         openDesign: {
             pushImpl?(urgramDesignController(context: context))
+        },
+        resetAllSettings: {
+            // URGRAM (2026-12-31): restore ALL Urgram settings to
+            // their defaults, behind a confirmation. User-created
+            // content is NOT a setting and survives: saved designs,
+            // quick-reply templates, hidden chats, the identity
+            // draft (bio/links), keyword filters, the auto-reply
+            // text and the imported custom font. Every toggle,
+            // choice and value returns to UrgramSettings
+            // .defaultSettings, and the side effects some toggles
+            // mirror outside the store (Telegram translation
+            // settings, the VoIP TCP experimental flag, the HD-photo
+            // defaults key) are reset with them so nothing stays
+            // switched on behind a default-looking page. The theme
+            // is rebuilt so design defaults apply immediately.
+            let presentationData = context.sharedContext.currentPresentationData.with { $0 }
+            let isArabic = presentationData.strings.primaryComponent.languageCode.hasPrefix("ar")
+            let alert = UIAlertController(title: isArabic ? "استرجاع كل الإعدادات" : "Restore All Settings", message: isArabic ? "ترجع كل إعدادات Urgram لوضعها الافتراضي. تصاميمك المحفوظة وردودك السريعة ومحادثاتك المخفية وهويتك تبقى مثل ما هي." : "All Urgram settings return to their defaults. Your saved designs, quick replies, hidden chats and identity stay as they are.", preferredStyle: .alert)
+            alert.addAction(UIAlertAction(title: isArabic ? "استرجاع" : "Restore", style: .destructive, handler: { _ in
+                let current = UrgramSettingsStore.shared.current
+                var restored = UrgramSettings.defaultSettings
+                restored.studioDesigns = current.studioDesigns
+                restored.replyTemplates = current.replyTemplates
+                restored.hiddenPeerIds = current.hiddenPeerIds
+                restored.identityBio = current.identityBio
+                restored.identityLinks = current.identityLinks
+                restored.keywordFilters = current.keywordFilters
+                restored.autoReplyText = current.autoReplyText
+                restored.customFontName = current.customFontName
+                restored.customFontFileName = current.customFontFileName
+                UrgramSettingsStore.shared.update { settings in
+                    settings = restored
+                }
+                let _ = updateTranslationSettingsInteractively(accountManager: context.sharedContext.accountManager, { current in
+                    var updated = current
+                    updated.showTranslate = false
+                    updated.translateChats = false
+                    return updated
+                }).startStandalone()
+                let _ = updateExperimentalUISettingsInteractively(accountManager: context.sharedContext.accountManager, { current in
+                    var updated = current
+                    updated.enableVoipTcp = false
+                    return updated
+                }).startStandalone()
+                UserDefaults.standard.set(false, forKey: "TG_photoHighQuality_v0")
+                let _ = updatePresentationThemeSettingsInteractively(accountManager: context.sharedContext.accountManager, { $0 }).start()
+            }))
+            alert.addAction(UIAlertAction(title: presentationData.strings.Common_Cancel, style: .cancel))
+            presentImpl?(alert)
         }
     )
 
