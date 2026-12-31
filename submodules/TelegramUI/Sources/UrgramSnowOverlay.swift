@@ -1115,7 +1115,9 @@ final class UrgramSnowOverlayManager {
     private var appliedIntensity: Int = -1
 
     func apply(settings: UrgramSettings, containerView: UIView?) {
-        if !settings.snowEnabled && !settings.xgramHolidayLook {
+        // URGRAM: the snowfall switch alone controls the overlay.
+        // Holiday look must not keep snow falling after it is turned off.
+        if !settings.snowEnabled {
             if let snowView = self.snowView {
                 snowView.removeFromSuperview()
                 self.snowView = nil
