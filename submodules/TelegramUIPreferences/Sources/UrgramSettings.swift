@@ -359,6 +359,8 @@ public struct UrgramSettings: Codable, Equatable {
     public var navShowActivity: Bool
     public var navShowProfile: Bool
     public var hideProxyButton: Bool
+    public var largeProfileAvatar: Bool
+    public var hideSettingsSearchButton: Bool
 
     public init(
         ghostHideRead: Bool,
@@ -446,7 +448,9 @@ public struct UrgramSettings: Codable, Equatable {
         navShowCalls: Bool = false,
         navShowActivity: Bool = true,
         navShowProfile: Bool = false,
-        hideProxyButton: Bool = false
+        hideProxyButton: Bool = false,
+        largeProfileAvatar: Bool = false,
+        hideSettingsSearchButton: Bool = false
     ) {
         self.ghostHideRead = ghostHideRead
         self.ghostHideTyping = ghostHideTyping
@@ -534,6 +538,8 @@ public struct UrgramSettings: Codable, Equatable {
         self.navShowActivity = navShowActivity
         self.navShowProfile = navShowProfile
         self.hideProxyButton = hideProxyButton
+        self.largeProfileAvatar = largeProfileAvatar
+        self.hideSettingsSearchButton = hideSettingsSearchButton
     }
 
     public static var defaultSettings: UrgramSettings {
@@ -623,7 +629,9 @@ public struct UrgramSettings: Codable, Equatable {
             navShowCalls: false,
             navShowActivity: true,
             navShowProfile: false,
-            hideProxyButton: false
+            hideProxyButton: false,
+            largeProfileAvatar: false,
+            hideSettingsSearchButton: false
         )
     }
 
@@ -721,6 +729,8 @@ public struct UrgramSettings: Codable, Equatable {
         self.navShowActivity = urgramDecodeField({ try container.decodeIfPresent(Bool.self, forKey: "navShowActivity") }, fallback: true)
         self.navShowProfile = urgramDecodeField({ try container.decodeIfPresent(Bool.self, forKey: "navShowProfile") }, fallback: false)
         self.hideProxyButton = urgramDecodeField({ try container.decodeIfPresent(Bool.self, forKey: "hideProxyButton") }, fallback: false)
+        self.largeProfileAvatar = urgramDecodeField({ try container.decodeIfPresent(Bool.self, forKey: "largeProfileAvatar") }, fallback: false)
+        self.hideSettingsSearchButton = urgramDecodeField({ try container.decodeIfPresent(Bool.self, forKey: "hideSettingsSearchButton") }, fallback: false)
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -812,6 +822,8 @@ public struct UrgramSettings: Codable, Equatable {
         try container.encode(self.navShowActivity, forKey: "navShowActivity")
         try container.encode(self.navShowProfile, forKey: "navShowProfile")
         try container.encode(self.hideProxyButton, forKey: "hideProxyButton")
+        try container.encode(self.largeProfileAvatar, forKey: "largeProfileAvatar")
+        try container.encode(self.hideSettingsSearchButton, forKey: "hideSettingsSearchButton")
     }
 }
 
@@ -941,5 +953,7 @@ public final class UrgramSettingsStore {
         UrgramFeatureHooks.navShowActivity = settings.navShowActivity
         UrgramFeatureHooks.navShowProfile = settings.navShowProfile
         UrgramFeatureHooks.hideProxyButton = settings.hideProxyButton
+        UrgramFeatureHooks.largeProfileAvatar = settings.largeProfileAvatar
+        UrgramFeatureHooks.hideSettingsSearchButton = settings.hideSettingsSearchButton
     }
 }

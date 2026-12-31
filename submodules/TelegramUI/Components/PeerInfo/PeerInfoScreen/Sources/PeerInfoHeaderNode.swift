@@ -702,7 +702,7 @@ final class PeerInfoHeaderNode: ASDisplayNode {
         let previousPanelStatusData = self.currentPanelStatusData
         self.currentPanelStatusData = panelStatusData.0
         
-        let avatarSize: CGFloat = presentedInFormSheet ? 200.0 : 100.0
+        let avatarSize: CGFloat = presentedInFormSheet ? 200.0 : ((self.isSettings || self.isMyProfile) && UrgramFeatureHooks.largeProfileAvatar ? 124.0 : 100.0)
         self.avatarSize = avatarSize
         
         var contentOffset = contentOffset
@@ -1292,9 +1292,16 @@ final class PeerInfoHeaderNode: ASDisplayNode {
         self.expansionGlassTint = navigationContentsCanBeExpanded ? nil : headerButtonBackgroundColor
         self.updateNavigationGlass?(navigationContentsCanBeExpanded ? .plain : .tinted(headerButtonBackgroundColor), navigationTransition)
         
-        self.titleNode.updateTintColor(color: navigationContentsPrimaryColor, transition: navigationTransition)
-        self.subtitleNode.updateTintColor(color: navigationContentsSecondaryColor, transition: navigationTransition)
-        self.panelSubtitleNode.updateTintColor(color: navigationContentsSecondaryColor, transition: navigationTransition)
+        // URGRAM: in Settings/My Profile the name and phone/username sit
+        // under the avatar on the page background; a profile-cover colour
+        // made them white-on-light and invisible. Use the list text
+        // colours there (they follow light/dark), white only expanded.
+        let headerTitleColor = (self.isSettings || self.isMyProfile) && !self.isAvatarExpanded ? presentationData.theme.list.itemPrimaryTextColor : navigationContentsPrimaryColor
+        let headerSubtitleColor = (self.isSettings || self.isMyProfile) && !self.isAvatarExpanded ? presentationData.theme.list.itemSecondaryTextColor : navigationContentsSecondaryColor
+        self.titleNode.updateTintColor(color: headerTitleColor, transition: navigationTransition)
+        self.subtitleNode.updateTintColor(color: headerSubtitleColor, transition: navigationTransition)
+        self.panelSubtitleNode.updateTintColor(color: headerSubtitleColor, transition: navigationTransition)
+        self.usernameNode.updateTintColor(color: headerSubtitleColor, transition: navigationTransition)
         var titleBrightness: CGFloat = 0.0
         navigationContentsPrimaryColor.getHue(nil, saturation: nil, brightness: &titleBrightness, alpha: nil)
         if isSearching {
@@ -2233,6 +2240,25 @@ final class PeerInfoHeaderNode: ASDisplayNode {
             transition.updateSublayerTransformScaleAdditive(node: self.subtitleNodeContainer, scale: subtitleScale)
             transition.updateSublayerTransformScaleAdditive(node: self.usernameNodeContainer, scale: subtitleScale)
             
+            // URGRAM: at rest in Settings/My Profile, pin the name and
+            // phone/username directly under the avatar. Build 49 showed
+            // them cropped at the top edge with a blank gap under the
+            // photo; resetting position/bounds/scale/alpha here makes
+            // the resting layout independent of any earlier collapse
+            // transform the containers accumulated.
+            if (self.isSettings || self.isMyProfile) && !self.isAvatarExpanded && !state.isEditing && contentOffset <= 1.0 {
+                for (container, center) in [(self.titleNodeContainer, rawTitleFrame.center), (self.subtitleNodeContainer, rawSubtitleFrame.center), (self.usernameNodeContainer, rawUsernameFrame.center)] {
+                    container.layer.removeAllAnimations()
+                    container.position = center
+                    container.bounds = CGRect(origin: CGPoint(), size: CGSize())
+                    container.transform = CATransform3DIdentity
+                    container.alpha = 1.0
+                }
+                self.titleNode.alpha = 1.0
+                self.subtitleNode.alpha = 1.0
+                self.usernameNode.alpha = 1.0
+            }
+
             if let subtitleBadgeView = self.subtitleBadgeView, let subtitleBadgeSize {
                 let subtitleBadgeFrame = CGRect(origin: CGPoint(x: (subtitleSize.width + 8.0) * 0.5, y: floor((-subtitleBadgeSize.height) * 0.5)), size: subtitleBadgeSize)
                 transition.updateFrameAdditive(view: subtitleBadgeView, frame: subtitleBadgeFrame)

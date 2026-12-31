@@ -599,12 +599,19 @@ public final class SharedAccountContextImpl: SharedAccountContext {
         // picker) overrides it until the user returns to Auto. A
         // previously selected deleted icon is replaced by the
         // appearance-matching plane.
-        self.urgramAppIconDisposable = (combineLatest(UrgramSettingsStore.shared.settingsSignal, mainWindow?.systemUserInterfaceStyle ?? .single(.light))
-        |> deliverOnMainQueue).start(next: { settings, style in
-            // Always automatic: white plane in light appearance,
-            // dark plane in dark appearance (user order 2026-12-31).
+        // URGRAM: drive the icon from the app's OWN appearance (the
+        // presentation theme), not only the window trait signal — build
+        // 49 stayed on the dark icon in light mode because that signal
+        // can stick at dark, and a setAlternateIconName issued while
+        // backgrounded fails silently with no retry. Re-check on every
+        // theme change and every return to the foreground.
+        self.urgramAppIconDisposable = (combineLatest(UrgramSettingsStore.shared.settingsSignal, self.presentationData, self.applicationBindings.applicationInForeground)
+        |> deliverOnMainQueue).start(next: { settings, presentationData, inForeground in
             let _ = settings
-            let iconName: String = style == .dark ? "UrgramDarkIcon" : "UrgramIcon"
+            guard inForeground else {
+                return
+            }
+            let iconName: String = presentationData.theme.overallDarkAppearance ? "UrgramDarkIcon" : "UrgramIcon"
             let application = UIApplication.shared
             if application.supportsAlternateIcons && application.alternateIconName != iconName {
                 application.setAlternateIconName(iconName, completionHandler: { _ in

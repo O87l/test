@@ -99,4 +99,6 @@ public enum UrgramFeatureHooks {
     public static var navShowActivity: Bool = true
     public static var navShowProfile: Bool = false
     public static var hideProxyButton: Bool = false
+    public static var largeProfileAvatar: Bool = false
+    public static var hideSettingsSearchButton: Bool = false
 }

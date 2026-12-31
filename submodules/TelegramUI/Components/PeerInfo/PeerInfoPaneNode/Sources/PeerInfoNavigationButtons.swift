@@ -73,6 +73,7 @@ public struct PeerInfoNavigationFlags: Equatable {
     public var canEditBotPreviews = false
     /// The stories pane shows the account's own stories.
     public var isOwnStories = false
+    public var hideSettingsSearchButton = false
 
     public init() {
     }
@@ -90,7 +91,9 @@ public func peerInfoNavigationButtonSets(_ flags: PeerInfoNavigationFlags) -> (n
     }
     if flags.isSettings {
         normal.left.append(.qrCode)
-        normal.right.append(.search)
+        if !flags.hideSettingsSearchButton {
+            normal.right.append(.search)
+        }
         normal.right.append(.edit)
     } else if flags.isMyProfile || flags.canEdit {
         normal.right.append(.edit)

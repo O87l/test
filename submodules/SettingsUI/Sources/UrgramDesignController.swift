@@ -14,7 +14,7 @@ import AccountContext
 // is a live preview of the design (chat-list card, chat bubbles, input
 // bar, navigation bar) rendered from the current settings; below it,
 // every design control: accent color, message corners, frosted bars,
-// holiday look, navigation icons, settings cards, snowfall, compact
+// holiday look, navigation icons, settings cards, compact
 // list, stories bar. Changing any control re-renders the preview.
 
 private func urgramDesignAccentColors(_ accent: Int32) -> (UIColor, UIColor) {
@@ -220,7 +220,8 @@ private enum UrgramDesignControllerEntry: ItemListNodeEntry {
     case navShowCalls(Bool)
     case navShowActivity(Bool)
     case navShowProfile(Bool)
-    case snow(Bool)
+    case largeProfileAvatar(Bool)
+    case hideSettingsSearchButton(Bool)
     case compactChatList(Bool)
     case hideStoriesBar(Bool)
     case hideEditButton(Bool)
@@ -250,7 +251,8 @@ private enum UrgramDesignControllerEntry: ItemListNodeEntry {
         case .navShowCalls: return 22
         case .navShowActivity: return 23
         case .navShowProfile: return 24
-        case .snow: return 18
+        case .largeProfileAvatar: return 18
+        case .hideSettingsSearchButton: return 29
         case .compactChatList: return 19
         case .hideStoriesBar: return 20
         case .hideEditButton: return 25
@@ -291,7 +293,9 @@ private enum UrgramDesignControllerEntry: ItemListNodeEntry {
             return lhsValue == rhsValue
         case let (.settingsCards(lhsValue), .settingsCards(rhsValue)):
             return lhsValue == rhsValue
-        case let (.snow(lhsValue), .snow(rhsValue)):
+        case let (.largeProfileAvatar(lhsValue), .largeProfileAvatar(rhsValue)):
+            return lhsValue == rhsValue
+        case let (.hideSettingsSearchButton(lhsValue), .hideSettingsSearchButton(rhsValue)):
             return lhsValue == rhsValue
         case let (.compactChatList(lhsValue), .compactChatList(rhsValue)):
             return lhsValue == rhsValue
@@ -383,10 +387,16 @@ private enum UrgramDesignControllerEntry: ItemListNodeEntry {
                     settings.navShowProfile = value
                 }
             })
-        case let .snow(value):
-            return ItemListSwitchItem(presentationData: presentationData, systemStyle: .glass, title: urgramText(presentationData, "Snowfall", "تساقط الثلج"), value: value, sectionId: self.section, style: .blocks, updated: { value in
+        case let .largeProfileAvatar(value):
+            return ItemListSwitchItem(presentationData: presentationData, systemStyle: .glass, title: urgramText(presentationData, "Large Profile Photo", "صورة بروفايل أكبر"), value: value, sectionId: self.section, style: .blocks, updated: { value in
                 UrgramSettingsStore.shared.update { settings in
-                    settings.snowEnabled = value
+                    settings.largeProfileAvatar = value
+                }
+            })
+        case let .hideSettingsSearchButton(value):
+            return ItemListSwitchItem(presentationData: presentationData, systemStyle: .glass, title: urgramText(presentationData, "Hide Settings Search Button", "إخفاء زر بحث الإعدادات"), value: value, sectionId: self.section, style: .blocks, updated: { value in
+                UrgramSettingsStore.shared.update { settings in
+                    settings.hideSettingsSearchButton = value
                 }
             })
         case let .compactChatList(value):
@@ -453,7 +463,8 @@ public func urgramDesignController(context: AccountContext) -> ViewController {
             .navShowCalls(settings.navShowCalls),
             .navShowActivity(settings.navShowActivity),
             .navShowProfile(settings.navShowProfile),
-            .snow(settings.snowEnabled),
+            .largeProfileAvatar(settings.largeProfileAvatar),
+            .hideSettingsSearchButton(settings.hideSettingsSearchButton),
             .compactChatList(settings.compactChatListLayout),
             .hideStoriesBar(settings.hideStoriesBar),
             .hideEditButton(settings.homeHideEditButton),
