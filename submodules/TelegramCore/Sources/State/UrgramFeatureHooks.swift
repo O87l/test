@@ -101,4 +101,8 @@ public enum UrgramFeatureHooks {
     public static var hideProxyButton: Bool = false
     public static var largeProfileAvatar: Bool = false
     public static var hideSettingsSearchButton: Bool = false
+    // New-client display features (2026-12-31).
+    public static var hideEditedLabel: Bool = false
+    public static var hideViewCount: Bool = false
+    public static var hideOnlineMarker: Bool = false
 }

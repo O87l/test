@@ -361,6 +361,12 @@ public struct UrgramSettings: Codable, Equatable {
     public var hideProxyButton: Bool
     public var largeProfileAvatar: Bool
     public var hideSettingsSearchButton: Bool
+    // New-client features (2026-12-31, from Nagram/AyuGram-style forks):
+    // hide the "edited" label, hide channel view counts, hide the
+    // online marker in the chat list. Display only, default off.
+    public var hideEditedLabel: Bool
+    public var hideViewCount: Bool
+    public var hideOnlineMarker: Bool
 
     public init(
         ghostHideRead: Bool,
@@ -450,7 +456,10 @@ public struct UrgramSettings: Codable, Equatable {
         navShowProfile: Bool = false,
         hideProxyButton: Bool = false,
         largeProfileAvatar: Bool = false,
-        hideSettingsSearchButton: Bool = false
+        hideSettingsSearchButton: Bool = false,
+        hideEditedLabel: Bool = false,
+        hideViewCount: Bool = false,
+        hideOnlineMarker: Bool = false
     ) {
         self.ghostHideRead = ghostHideRead
         self.ghostHideTyping = ghostHideTyping
@@ -540,6 +549,9 @@ public struct UrgramSettings: Codable, Equatable {
         self.hideProxyButton = hideProxyButton
         self.largeProfileAvatar = largeProfileAvatar
         self.hideSettingsSearchButton = hideSettingsSearchButton
+        self.hideEditedLabel = hideEditedLabel
+        self.hideViewCount = hideViewCount
+        self.hideOnlineMarker = hideOnlineMarker
     }
 
     public static var defaultSettings: UrgramSettings {
@@ -631,7 +643,10 @@ public struct UrgramSettings: Codable, Equatable {
             navShowProfile: false,
             hideProxyButton: false,
             largeProfileAvatar: false,
-            hideSettingsSearchButton: false
+            hideSettingsSearchButton: false,
+            hideEditedLabel: false,
+            hideViewCount: false,
+            hideOnlineMarker: false
         )
     }
 
@@ -731,6 +746,9 @@ public struct UrgramSettings: Codable, Equatable {
         self.hideProxyButton = urgramDecodeField({ try container.decodeIfPresent(Bool.self, forKey: "hideProxyButton") }, fallback: false)
         self.largeProfileAvatar = urgramDecodeField({ try container.decodeIfPresent(Bool.self, forKey: "largeProfileAvatar") }, fallback: false)
         self.hideSettingsSearchButton = urgramDecodeField({ try container.decodeIfPresent(Bool.self, forKey: "hideSettingsSearchButton") }, fallback: false)
+        self.hideEditedLabel = urgramDecodeField({ try container.decodeIfPresent(Bool.self, forKey: "hideEditedLabel") }, fallback: false)
+        self.hideViewCount = urgramDecodeField({ try container.decodeIfPresent(Bool.self, forKey: "hideViewCount") }, fallback: false)
+        self.hideOnlineMarker = urgramDecodeField({ try container.decodeIfPresent(Bool.self, forKey: "hideOnlineMarker") }, fallback: false)
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -824,6 +842,9 @@ public struct UrgramSettings: Codable, Equatable {
         try container.encode(self.hideProxyButton, forKey: "hideProxyButton")
         try container.encode(self.largeProfileAvatar, forKey: "largeProfileAvatar")
         try container.encode(self.hideSettingsSearchButton, forKey: "hideSettingsSearchButton")
+        try container.encode(self.hideEditedLabel, forKey: "hideEditedLabel")
+        try container.encode(self.hideViewCount, forKey: "hideViewCount")
+        try container.encode(self.hideOnlineMarker, forKey: "hideOnlineMarker")
     }
 }
 
@@ -955,5 +976,8 @@ public final class UrgramSettingsStore {
         UrgramFeatureHooks.hideProxyButton = settings.hideProxyButton
         UrgramFeatureHooks.largeProfileAvatar = settings.largeProfileAvatar
         UrgramFeatureHooks.hideSettingsSearchButton = settings.hideSettingsSearchButton
+        UrgramFeatureHooks.hideEditedLabel = settings.hideEditedLabel
+        UrgramFeatureHooks.hideViewCount = settings.hideViewCount
+        UrgramFeatureHooks.hideOnlineMarker = settings.hideOnlineMarker
     }
 }

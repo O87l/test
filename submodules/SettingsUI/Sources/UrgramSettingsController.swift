@@ -190,6 +190,7 @@ private enum UrgramSettingsControllerEntry: ItemListNodeEntry {
     case largeProfileAvatar(Bool)
     case hideSettingsSearchButton(Bool)
     case homeHideProxy(Bool)
+    case hideOnlineMarker(Bool)
 
     case ambienceHeader
     case snowEnabled(Bool)
@@ -227,6 +228,8 @@ private enum UrgramSettingsControllerEntry: ItemListNodeEntry {
     case showSecondsInTimestamps(Bool)
     case showOriginalForwardTime(Bool)
     case hideReactions(Bool)
+    case hideEditedLabel(Bool)
+    case hideViewCount(Bool)
     case confirmBeforeUnpin(Bool)
     case disableSwipeToNextChannel(Bool)
     // URGRAM (build 43): folder startup + message-behaviour rows.
@@ -289,7 +292,7 @@ private enum UrgramSettingsControllerEntry: ItemListNodeEntry {
             return wrapped.section
         case let .studio(wrapped):
             return wrapped.section
-        case .homeHeader, .homeHideStoriesBar, .homeHideEdit, .homeHideCompose, .homeHideStory, .homeArchiveHidden, .openArchiveOnPull, .threeLineChatPreview, .compactChatListLayout, .hideSavedMessagesRow, .hideFolderUnreadCounts, .disableGalleryCamera, .disableCameraPreview, .largeProfileAvatar, .hideSettingsSearchButton, .homeHideProxy:
+        case .homeHeader, .homeHideStoriesBar, .homeHideEdit, .homeHideCompose, .homeHideStory, .homeArchiveHidden, .openArchiveOnPull, .threeLineChatPreview, .compactChatListLayout, .hideSavedMessagesRow, .hideFolderUnreadCounts, .disableGalleryCamera, .disableCameraPreview, .largeProfileAvatar, .hideSettingsSearchButton, .homeHideProxy, .hideOnlineMarker:
             return UrgramSettingsSection.home.rawValue
         case .navHeader, .navShowCalls, .navShowActivity, .navShowProfile, .navFooter:
             return UrgramSettingsSection.navBar.rawValue
@@ -301,7 +304,7 @@ private enum UrgramSettingsControllerEntry: ItemListNodeEntry {
             return UrgramSettingsSection.privacy.rawValue
         case .contentHeader, .saveRestrictedBypass, .keepDeletedMessages, .keepEditedMessages, .openArchive, .openBookmarks, .hideSponsored, .hideChannelForwardButton:
             return UrgramSettingsSection.content.rawValue
-        case .chatsHeader, .disableStories, .doubleTapEditOwnMessages, .mentionAll, .autoReplyEnabled, .autoReplyTemplate, .keywordFiltersEnabled, .keywordFilter, .addKeywordFilter, .showSecondsInTimestamps, .showOriginalForwardTime, .hideReactions, .confirmBeforeUnpin, .disableSwipeToNextChannel, .startupFolder, .deleteRemovedMemberMessages, .showMessageId, .hidePrivateActivityStatus, .hideChannelBottomPanel, .hideVoiceRecordButton, .exportChat:
+        case .chatsHeader, .disableStories, .doubleTapEditOwnMessages, .mentionAll, .autoReplyEnabled, .autoReplyTemplate, .keywordFiltersEnabled, .keywordFilter, .addKeywordFilter, .showSecondsInTimestamps, .showOriginalForwardTime, .hideReactions, .hideEditedLabel, .hideViewCount, .confirmBeforeUnpin, .disableSwipeToNextChannel, .startupFolder, .deleteRemovedMemberMessages, .showMessageId, .hidePrivateActivityStatus, .hideChannelBottomPanel, .hideVoiceRecordButton, .exportChat:
             return UrgramSettingsSection.chats.rawValue
         case .mediaHeader, .defaultHDPhotos, .downloadBoost, .downloadBoostStrength, .stickerSize, .recentStickerLimit, .showMediaMetadata:
             return UrgramSettingsSection.media.rawValue
@@ -347,6 +350,7 @@ private enum UrgramSettingsControllerEntry: ItemListNodeEntry {
         case .largeProfileAvatar: return -199987
         case .hideSettingsSearchButton: return -199986
         case .homeHideProxy: return -199985
+        case .hideOnlineMarker: return -199984
         // Right after the Design row, before the identity editor:
         // buried at the end of Main Interface the user never found
         // these switches (2026-12-31).
@@ -384,32 +388,34 @@ private enum UrgramSettingsControllerEntry: ItemListNodeEntry {
         case .showSecondsInTimestamps: return 51
         case .showOriginalForwardTime: return 52
         case .hideReactions: return 53
-        case .confirmBeforeUnpin: return 54
-        case .disableSwipeToNextChannel: return 55
-        case .showMessageId: return 56
-        case .hidePrivateActivityStatus: return 57
-        case .hideChannelBottomPanel: return 58
-        case .hideVoiceRecordButton: return 59
+        case .hideEditedLabel: return 54
+        case .hideViewCount: return 55
+        case .confirmBeforeUnpin: return 56
+        case .disableSwipeToNextChannel: return 57
+        case .showMessageId: return 58
+        case .hidePrivateActivityStatus: return 59
+        case .hideChannelBottomPanel: return 60
+        case .hideVoiceRecordButton: return 61
         // URGRAM (build 46, D): the export row takes 60, the last
         // chats slot; the content section shifts up by one (61...69)
         // to make room — section runs stay contiguous (the media
         // section still starts at 70).
-        case .exportChat: return 60
-        case .contentHeader: return 61
-        case .saveRestrictedBypass: return 62
-        case .keepDeletedMessages: return 63
-        case .keepEditedMessages: return 64
-        case .openArchive: return 65
-        case .openBookmarks: return 66
-        case .hideSponsored: return 67
-        case .hideChannelForwardButton: return 69
-        case .mediaHeader: return 70
-        case .defaultHDPhotos: return 71
-        case .downloadBoost: return 72
-        case .downloadBoostStrength: return 73
-        case .stickerSize: return 75
-        case .recentStickerLimit: return 76
-        case .showMediaMetadata: return 77
+        case .exportChat: return 62
+        case .contentHeader: return 63
+        case .saveRestrictedBypass: return 64
+        case .keepDeletedMessages: return 65
+        case .keepEditedMessages: return 66
+        case .openArchive: return 67
+        case .openBookmarks: return 68
+        case .hideSponsored: return 69
+        case .hideChannelForwardButton: return 71
+        case .mediaHeader: return 72
+        case .defaultHDPhotos: return 73
+        case .downloadBoost: return 74
+        case .downloadBoostStrength: return 75
+        case .stickerSize: return 77
+        case .recentStickerLimit: return 78
+        case .showMediaMetadata: return 79
         case .callsHeader: return 80
         case .callConfirmation: return 81
         case .forceTcpCalls: return 82
@@ -635,6 +641,12 @@ private enum UrgramSettingsControllerEntry: ItemListNodeEntry {
             return self.switchItem(presentationData: presentationData, arguments: arguments, title: urgramText(presentationData, "Show Original Time for Forwarded Messages", "إظهار الوقت الأصلي للرسائل المحوّلة"), value: value, keyPath: \.showOriginalForwardTime)
         case let .hideReactions(value):
             return self.switchItem(presentationData: presentationData, arguments: arguments, title: urgramText(presentationData, "Hide Reactions", "إخفاء التفاعلات"), value: value, keyPath: \.hideReactions)
+        case let .hideEditedLabel(value):
+            return self.switchItem(presentationData: presentationData, arguments: arguments, title: urgramText(presentationData, "Hide Edited Label", "إخفاء علامة «معدّلة»"), value: value, keyPath: \.hideEditedLabel)
+        case let .hideViewCount(value):
+            return self.switchItem(presentationData: presentationData, arguments: arguments, title: urgramText(presentationData, "Hide View Count", "إخفاء عدد المشاهدات"), value: value, keyPath: \.hideViewCount)
+        case let .hideOnlineMarker(value):
+            return self.switchItem(presentationData: presentationData, arguments: arguments, title: urgramText(presentationData, "Hide Online Marker", "إخفاء نقطة الاتصال"), value: value, keyPath: \.hideOnlineMarker)
         case let .confirmBeforeUnpin(value):
             return self.switchItem(presentationData: presentationData, arguments: arguments, title: urgramText(presentationData, "Confirm Before Unpinning", "التأكيد قبل إلغاء التثبيت"), value: value, keyPath: \.confirmBeforeUnpin)
         case let .disableSwipeToNextChannel(value):
@@ -1108,6 +1120,7 @@ private func urgramSettingsControllerEntries(settings: UrgramSettings, isArabic:
     entries.append(.largeProfileAvatar(settings.largeProfileAvatar))
     entries.append(.hideSettingsSearchButton(settings.hideSettingsSearchButton))
     entries.append(.homeHideProxy(settings.hideProxyButton))
+    entries.append(.hideOnlineMarker(settings.hideOnlineMarker))
 
     // (e) ambience — snow controls (the engine itself is unchanged).
     entries.append(.ambienceHeader)
@@ -1184,6 +1197,8 @@ private func urgramSettingsControllerEntries(settings: UrgramSettings, isArabic:
     entries.append(.showSecondsInTimestamps(settings.showSecondsInTimestamps))
     entries.append(.showOriginalForwardTime(settings.showOriginalForwardTime))
     entries.append(.hideReactions(settings.hideReactions))
+    entries.append(.hideEditedLabel(settings.hideEditedLabel))
+    entries.append(.hideViewCount(settings.hideViewCount))
     entries.append(.confirmBeforeUnpin(settings.confirmBeforeUnpin))
     entries.append(.disableSwipeToNextChannel(settings.disableSwipeToNextChannel))
     // URGRAM (build 43): message-behaviour rows (both editions).

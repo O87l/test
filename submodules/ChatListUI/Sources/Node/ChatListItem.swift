@@ -4293,7 +4293,7 @@ public class ChatListItemNode: ItemListRevealOptionsItemNode {
                 peerLeftRevealOptions = []
             }
             
-            let (onlineLayout, onlineApply) = onlineLayout(online, onlineIsVoiceChat)
+            let (onlineLayout, onlineApply) = onlineLayout(online && !UrgramFeatureHooks.hideOnlineMarker, onlineIsVoiceChat) // URGRAM: hide online marker
             var animateContent = false
             if let currentItem = currentItem, currentItem.content.chatLocation == item.content.chatLocation {
                 animateContent = true
