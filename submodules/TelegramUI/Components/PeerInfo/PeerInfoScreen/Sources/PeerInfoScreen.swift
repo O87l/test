@@ -126,103 +126,6 @@ import QrStudioScreen
 
 
 
-// URGRAM: the profile tab icon is the user's own SVG (24-grid,
-// stroke 1.5, round caps/joins), rendered as a template image so
-// the tab tint applies.
-private func urgramProfileTabIconImage() -> UIImage? {
-    let size = CGSize(width: 26.0, height: 26.0)
-    let scale = size.width / 24.0
-    func point(_ x: CGFloat, _ y: CGFloat) -> CGPoint {
-        return CGPoint(x: x * scale, y: y * scale)
-    }
-    let paths: [UIBezierPath] = [
-        {
-            let path = UIBezierPath()
-            path.move(to: point(12.16, 10.87))
-            path.addCurve(to: point(11.83, 10.87), controlPoint1: point(12.06, 10.86), controlPoint2: point(11.94, 10.86))
-            path.addCurve(to: point(7.56, 6.44), controlPoint1: point(9.45, 10.79), controlPoint2: point(7.56, 8.84))
-            path.addCurve(to: point(12.00, 2.00), controlPoint1: point(7.56, 3.99), controlPoint2: point(9.54, 2.00))
-            path.addCurve(to: point(16.44, 6.44), controlPoint1: point(14.45, 2.00), controlPoint2: point(16.44, 3.99))
-            path.addCurve(to: point(12.16, 10.87), controlPoint1: point(16.43, 8.84), controlPoint2: point(14.54, 10.79))
-            path.close()
-            return path
-        }(),
-        {
-            let path = UIBezierPath()
-            path.move(to: point(7.15, 14.56))
-            path.addCurve(to: point(7.15, 20.43), controlPoint1: point(4.73, 16.18), controlPoint2: point(4.73, 18.82))
-            path.addCurve(to: point(17.17, 20.43), controlPoint1: point(9.90, 22.27), controlPoint2: point(14.42, 22.27))
-            path.addCurve(to: point(17.17, 14.56), controlPoint1: point(19.59, 18.81), controlPoint2: point(19.59, 16.17))
-            path.addCurve(to: point(7.15, 14.56), controlPoint1: point(14.43, 12.73), controlPoint2: point(9.91, 12.73))
-            path.close()
-            return path
-        }()
-    ]
-    let renderer = UIGraphicsImageRenderer(size: size)
-    let image = renderer.image { _ in
-        for path in paths {
-            path.lineWidth = 1.5 * scale
-            path.lineCapStyle = .round
-            path.lineJoinStyle = .round
-            UIColor.black.setStroke()
-            path.stroke()
-        }
-    }
-    return image.withRenderingMode(.alwaysTemplate)
-}
-
-
-// URGRAM: the settings tab icon is the user's own SVG (24-grid,
-// stroke 1.5, round caps/joins), rendered as a template image.
-private func urgramSettingsTabIconImage() -> UIImage? {
-    let size = CGSize(width: 26.0, height: 26.0)
-    let scale = size.width / 24.0
-    func point(_ x: CGFloat, _ y: CGFloat) -> CGPoint {
-        return CGPoint(x: x * scale, y: y * scale)
-    }
-    let paths: [UIBezierPath] = [
-        {
-            let path = UIBezierPath()
-            path.move(to: point(3.00, 9.10))
-            path.addLine(to: point(3.00, 14.88))
-            path.addCurve(to: point(5.00, 18.35), controlPoint1: point(3.00, 17.00), controlPoint2: point(3.00, 17.00))
-            path.addLine(to: point(10.50, 21.53))
-            path.addCurve(to: point(13.50, 21.53), controlPoint1: point(11.33, 22.01), controlPoint2: point(12.68, 22.01))
-            path.addLine(to: point(19.00, 18.35))
-            path.addCurve(to: point(21.00, 14.89), controlPoint1: point(21.00, 17.00), controlPoint2: point(21.00, 17.00))
-            path.addLine(to: point(21.00, 9.10))
-            path.addCurve(to: point(19.00, 5.64), controlPoint1: point(21.00, 6.99), controlPoint2: point(21.00, 6.99))
-            path.addLine(to: point(13.50, 2.46))
-            path.addCurve(to: point(10.50, 2.46), controlPoint1: point(12.68, 1.98), controlPoint2: point(11.33, 1.98))
-            path.addLine(to: point(5.00, 5.64))
-            path.addCurve(to: point(3.00, 9.10), controlPoint1: point(3.00, 6.99), controlPoint2: point(3.00, 6.99))
-            path.close()
-            return path
-        }(),
-        {
-            let path = UIBezierPath()
-            path.move(to: point(15.00, 12.00))
-            path.addCurve(to: point(12.00, 15.00), controlPoint1: point(15.00, 13.65), controlPoint2: point(13.65, 15.00))
-            path.addCurve(to: point(9.00, 12.00), controlPoint1: point(10.34, 15.00), controlPoint2: point(9.00, 13.65))
-            path.addCurve(to: point(12.00, 9.00), controlPoint1: point(9.00, 10.34), controlPoint2: point(10.34, 9.00))
-            path.addCurve(to: point(15.00, 12.00), controlPoint1: point(13.65, 9.00), controlPoint2: point(15.00, 10.34))
-            path.close()
-            return path
-        }()
-    ]
-    let renderer = UIGraphicsImageRenderer(size: size)
-    let image = renderer.image { _ in
-        for path in paths {
-            path.lineWidth = 1.5 * scale
-            path.lineCapStyle = .round
-            path.lineJoinStyle = .round
-            UIColor.black.setStroke()
-            path.stroke()
-        }
-    }
-    return image.withRenderingMode(.alwaysTemplate)
-}
-
 public enum PeerInfoAvatarEditingMode {
     case generic
     case accept
@@ -7063,12 +6966,7 @@ public final class PeerInfoScreenImpl: ViewController, PeerInfoScreen, KeyShortc
                 )
             }
             
-            let icon: UIImage?
-            if useSpecialTabBarIcons() {
-                icon = UIImage(bundleImageName: "Chat List/Tabs/Holiday/IconSettings")
-            } else {
-                icon = UIImage(bundleImageName: "Chat List/Tabs/IconSettings")
-            }
+            let icon = UrgramTabIcon.settings.image()
             
             let tabBarItem: Signal<(String, UIImage?, UIImage?, String?, String?, Bool, Bool), NoError> = combineLatest(queue: .mainQueue(), self.context.sharedContext.presentationData, notificationsAuthorizationStatus.get(), notificationsWarningSuppressed.get(), context.engine.notices.getServerProvidedSuggestions(), accountTabBarAvatar, accountTabBarAvatarBadge)
             |> map { presentationData, notificationsAuthorizationStatus, notificationsWarningSuppressed, suggestions, accountTabBarAvatar, accountTabBarAvatarBadge -> (String, UIImage?, UIImage?, String?, String?, Bool, Bool) in
@@ -7082,7 +6980,7 @@ public final class PeerInfoScreenImpl: ViewController, PeerInfoScreen, KeyShortc
                 let hasWarning = notificationsWarning || phoneNumberWarning || passwordWarning
                 // The numeric badge of the other accounts is read as it shows; the warning mark is not.
                 let isProfileTab = isMyProfile && !isSettings
-                return (isProfileTab ? presentationData.strings.Settings_MyProfile : presentationData.strings.Settings_Title, isProfileTab ? (urgramProfileTabIconImage() ?? icon) : (urgramSettingsTabIconImage() ?? icon), isProfileTab ? (urgramProfileTabIconImage() ?? icon) : (urgramSettingsTabIconImage() ?? icon), isProfileTab ? nil : (hasWarning ? "!" : otherAccountsBadge), hasWarning ? presentationData.strings.VoiceOver_TabBar_AttentionRequired : nil, false, presentationData.reduceMotion)
+                return (isProfileTab ? presentationData.strings.Settings_MyProfile : presentationData.strings.Settings_Title, isProfileTab ? (UrgramTabIcon.profile.image()) : (icon), isProfileTab ? (UrgramTabIcon.profile.image()) : (icon), isProfileTab ? nil : (hasWarning ? "!" : otherAccountsBadge), hasWarning ? presentationData.strings.VoiceOver_TabBar_AttentionRequired : nil, false, presentationData.reduceMotion)
             }
             
             self.tabBarItemDisposable = (tabBarItem |> deliverOnMainQueue).startStrict(next: { [weak self] title, image, selectedImage, badgeValue, badgeAccessibilityValue, isAvatar, reduceMotion in
@@ -7090,7 +6988,7 @@ public final class PeerInfoScreenImpl: ViewController, PeerInfoScreen, KeyShortc
                     strongSelf.tabBarItem.title = title
                     strongSelf.tabBarItem.image = image
                     strongSelf.tabBarItem.selectedImage = selectedImage
-                    strongSelf.tabBarItem.animationName = isAvatar || reduceMotion || (strongSelf.isMyProfile && !strongSelf.isSettings) ? nil : "TabSettings"
+                    strongSelf.tabBarItem.animationName = nil
                     strongSelf.tabBarItem.ringSelection = isAvatar
                     strongSelf.tabBarItem.badgeValue = badgeValue
                     strongSelf.tabBarItem.accessibilityValue = badgeAccessibilityValue

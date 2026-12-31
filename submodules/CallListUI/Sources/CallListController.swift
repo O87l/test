@@ -139,18 +139,11 @@ public final class CallListController: TelegramBaseController {
         if case .tab = self.mode {
             self.navigationItem.rightBarButtonItem = self.tabCallBarButtonItem()
             
-            let icon: UIImage?
-            if useSpecialTabBarIcons() {
-                icon = UIImage(bundleImageName: "Chat List/Tabs/Holiday/IconCalls")
-            } else {
-                icon = UIImage(bundleImageName: "Chat List/Tabs/IconCalls")
-            }
+            let icon = UrgramTabIcon.calls.image()
             self.tabBarItem.title = self.presentationData.strings.Calls_TabTitle
             self.tabBarItem.image = icon
             self.tabBarItem.selectedImage = icon
-            if !self.presentationData.reduceMotion {
-                self.tabBarItem.animationName = "TabCalls"
-            }
+            self.tabBarItem.animationName = nil
         }
         
         self.segmentedTitleView.indexUpdated = { [weak self] index in
@@ -203,11 +196,10 @@ public final class CallListController: TelegramBaseController {
         self.segmentedTitleView.index = index
             
         self.tabBarItem.title = self.presentationData.strings.Calls_TabTitle
-        if !self.presentationData.reduceMotion {
-            self.tabBarItem.animationName = "TabCalls"
-        } else {
-            self.tabBarItem.animationName = nil
-        }
+        let icon = UrgramTabIcon.calls.image()
+        self.tabBarItem.image = icon
+        self.tabBarItem.selectedImage = icon
+        self.tabBarItem.animationName = nil
         self.navigationItem.backBarButtonItem = UIBarButtonItem(title: self.presentationData.strings.Common_Back, style: .plain, target: nil, action: nil)
         switch self.mode {
             case .tab:

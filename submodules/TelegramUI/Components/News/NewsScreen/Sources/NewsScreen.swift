@@ -55,13 +55,10 @@ public final class NewsScreen: ViewController {
         self.tabBarItem.title = activityTitle
         // A long press on the tab shows the "…" menu.
         self.tabBarItemContextActionType = .always
-        let icon = UIImage(bundleImageName: "Chat List/Tabs/IconNews")?.withRenderingMode(.alwaysTemplate)
+        let icon = UrgramTabIcon.activity.image()
         self.tabBarItem.image = icon
         self.tabBarItem.selectedImage = icon
-        if !self.presentationData.reduceMotion {
-            self.tabBarItem.animationName = "TabNews"
-            self.tabBarItem.animationOffset = CGPoint(x: 0.0, y: UIScreenPixel)
-        }
+        self.tabBarItem.animationName = nil
 
         self.scrollToTop = { [weak self] in
             guard let self, self.isNodeLoaded else {
