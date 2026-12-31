@@ -36,6 +36,7 @@ private final class UrgramSettingsControllerArguments {
     let openTemplates: () -> Void
     let openHiddenChats: () -> Void
     let openChannel: () -> Void
+    let openUrl: (String) -> Void
     let pickAutoReplyTemplate: () -> Void
     let cycleAutoArchive: () -> Void
     let markAllChatsAsRead: () -> Void
@@ -72,6 +73,7 @@ private final class UrgramSettingsControllerArguments {
         openTemplates: @escaping () -> Void,
         openHiddenChats: @escaping () -> Void,
         openChannel: @escaping () -> Void,
+        openUrl: @escaping (String) -> Void,
         pickAutoReplyTemplate: @escaping () -> Void,
         cycleAutoArchive: @escaping () -> Void,
         markAllChatsAsRead: @escaping () -> Void,
@@ -92,6 +94,7 @@ private final class UrgramSettingsControllerArguments {
         self.openTemplates = openTemplates
         self.openHiddenChats = openHiddenChats
         self.openChannel = openChannel
+        self.openUrl = openUrl
         self.pickAutoReplyTemplate = pickAutoReplyTemplate
         self.cycleAutoArchive = cycleAutoArchive
         self.markAllChatsAsRead = markAllChatsAsRead
@@ -150,6 +153,10 @@ private enum UrgramSettingsControllerEntry: ItemListNodeEntry {
     // to guarantee one card.
     case signature
     case signatureChannel
+    case signatureTikTok
+    case signatureInstagram
+    case signatureGitHub
+    case signatureWebsite
     case aboutDeveloper
 
     // URGRAM (2026-12-31): one row into the Design page. The quick
@@ -286,7 +293,7 @@ private enum UrgramSettingsControllerEntry: ItemListNodeEntry {
 
     var section: ItemListSectionId {
         switch self {
-        case .signature, .signatureChannel, .aboutDeveloper:
+        case .signature, .signatureChannel, .signatureTikTok, .signatureInstagram, .signatureGitHub, .signatureWebsite, .aboutDeveloper:
             return UrgramSettingsSection.signature.rawValue
         case .designHeader:
             return UrgramSettingsSection.quick.rawValue
@@ -334,7 +341,11 @@ private enum UrgramSettingsControllerEntry: ItemListNodeEntry {
         // ranges build 40 re-blocked — see the chats block below).
         case .signature: return -499999
         case .signatureChannel: return -499998
-        case .aboutDeveloper: return -499997
+        case .signatureTikTok: return -499997
+        case .signatureInstagram: return -499996
+        case .signatureGitHub: return -499995
+        case .signatureWebsite: return -499994
+        case .aboutDeveloper: return -499993
         case .designHeader: return -489995
         case let .identity(wrapped): return -400000 + wrapped.stableId
         case let .studio(wrapped): return -300000 + wrapped.stableId
@@ -485,6 +496,22 @@ private enum UrgramSettingsControllerEntry: ItemListNodeEntry {
             // order; the tap still opens the channel.
             return ItemListDisclosureItem(presentationData: presentationData, title: urgramText(presentationData, "The app's official channel", "القناة رسمية للتطبيق"), label: "", sectionId: self.section, style: .blocks, action: {
                 arguments.openChannel()
+            })
+        case .signatureTikTok:
+            return ItemListDisclosureItem(presentationData: presentationData, title: "TikTok", label: "@087.n", sectionId: self.section, style: .blocks, action: {
+                arguments.openUrl("https://www.tiktok.com/@087.n")
+            })
+        case .signatureInstagram:
+            return ItemListDisclosureItem(presentationData: presentationData, title: "Instagram", label: "@087.e", sectionId: self.section, style: .blocks, action: {
+                arguments.openUrl("https://www.instagram.com/087.e")
+            })
+        case .signatureGitHub:
+            return ItemListDisclosureItem(presentationData: presentationData, title: "GitHub", label: "O87l", sectionId: self.section, style: .blocks, action: {
+                arguments.openUrl("https://github.com/O87l")
+            })
+        case .signatureWebsite:
+            return ItemListDisclosureItem(presentationData: presentationData, title: urgramText(presentationData, "Official Website", "الموقع الرسمي"), label: "o87l.github.io", sectionId: self.section, style: .blocks, action: {
+                arguments.openUrl("https://o87l.github.io")
             })
         case .aboutDeveloper:
             return ItemListTextItem(presentationData: presentationData, text: .plain(urgramText(presentationData, "About — Urgram is designed and developed by Abdulbasit Khudair. All rights reserved © 2026. The design, features and identity of this app are his work; please do not copy or redistribute them without permission.", "حولي — Urgram من تصميم وتطوير عبدالباسط خضير. جميع الحقوق محفوظة © 2026. تصميم هذا التطبيق وميزاته وهويته من عمله؛ يُرجى عدم نسخها أو إعادة نشرها دون إذن.")), sectionId: self.section)
@@ -1087,6 +1114,10 @@ private func urgramSettingsControllerEntries(settings: UrgramSettings, isArabic:
     // entry — see the enum note.)
     entries.append(.signature)
     entries.append(.signatureChannel)
+    entries.append(.signatureTikTok)
+    entries.append(.signatureInstagram)
+    entries.append(.signatureGitHub)
+    entries.append(.signatureWebsite)
     entries.append(.aboutDeveloper)
 
     // URGRAM: one tidy row into the dedicated Design page (preview +
@@ -1376,6 +1407,9 @@ public func urgramSettingsController(context: AccountContext) -> ViewController 
             // URGRAM (build 39): developer channel link — opens the
             // channel; there is deliberately NO join gate in this build.
             context.sharedContext.applicationBindings.openUrl("https://t.me/ipafilesfor")
+        },
+        openUrl: { url in
+            context.sharedContext.applicationBindings.openUrl(url)
         },
         pickAutoReplyTemplate: {
             // URGRAM (auto-reply): the reply text is picked from the
