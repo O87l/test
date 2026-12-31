@@ -341,7 +341,7 @@ private enum UrgramSettingsControllerEntry: ItemListNodeEntry {
         // studio, home, ambience, then the classic sections (whose
         // ranges build 40 re-blocked — see the chats block below).
         case .signature: return -499999
-        case .aboutDeveloper: return -499998
+        case .aboutDeveloper: return -499985
         case .designHeader: return -489995
         case let .identity(wrapped): return -400000 + wrapped.stableId
         case let .studio(wrapped): return -300000 + wrapped.stableId
@@ -366,14 +366,15 @@ private enum UrgramSettingsControllerEntry: ItemListNodeEntry {
         case .hideMuteIcon: return -199982
         case .hidePinnedChatIcon: return -199981
         case .hideMessageTime: return -199980
-        // Right after the Design row, before the identity editor:
-        // buried at the end of Main Interface the user never found
-        // these switches (2026-12-31).
-        case .navHeader: return -480000
-        case .navShowCalls: return -479999
-        case .navShowActivity: return -479998
-        case .navShowProfile: return -479997
-        case .navFooter: return -479996
+        // Immediately after the signature card, at the very top of
+        // the page: below the about text and the Design row the
+        // user still could not find these switches and reported
+        // the section missing (2026-12-31, «وين ماكو»).
+        case .navHeader: return -499990
+        case .navShowCalls: return -499989
+        case .navShowActivity: return -499988
+        case .navShowProfile: return -499987
+        case .navFooter: return -499986
         case .ambienceHeader: return -190000
         case .snowEnabled: return -189999
         case .snowIntensity: return -189998
@@ -551,7 +552,7 @@ private enum UrgramSettingsControllerEntry: ItemListNodeEntry {
         case let .disableCameraPreview(value):
             return self.switchItem(presentationData: presentationData, arguments: arguments, title: urgramText(presentationData, "Disable Camera Preview", "تعطيل معاينة الكاميرا"), value: value, keyPath: \.disableCameraPreview)
         case .navHeader:
-            return ItemListSectionHeaderItem(presentationData: presentationData, text: urgramText(presentationData, "Navigation Bar", "شريط التنقل"), sectionId: self.section)
+            return ItemListSectionHeaderItem(presentationData: presentationData, text: urgramText(presentationData, "Delete from Navigation Bar", "حذف من شريط التنقل"), sectionId: self.section)
         case let .navShowCalls(value):
             return self.switchItem(presentationData: presentationData, arguments: arguments, title: urgramText(presentationData, "Calls in Navigation Bar", "الاتصال في شريط التنقل"), value: value, keyPath: \.navShowCalls)
         case let .navShowActivity(value):
@@ -1158,20 +1159,22 @@ private func urgramSettingsControllerEntries(settings: UrgramSettings, isArabic:
     // (build 45: name + «المطوّر» merged into the single .signature
     // entry — see the enum note.)
     entries.append(.signature)
+
+    // Navigation-bar tabs: FIRST section under the signature card
+    // so deleting Profile / Activity / Calls is impossible to
+    // miss (user, 2026-12-31: «وين ماكو»).
+    entries.append(.navHeader)
+    entries.append(.navShowCalls(settings.navShowCalls))
+    entries.append(.navShowActivity(settings.navShowActivity))
+    entries.append(.navShowProfile(settings.navShowProfile))
+    entries.append(.navFooter)
+
     entries.append(.aboutDeveloper)
 
     // URGRAM: one tidy row into the dedicated Design page (preview +
     // all design controls live there). Quick toggles were removed at
     // the user's order; each feature lives in its own section below.
     entries.append(.designHeader)
-
-    // Navigation-bar tabs: own section near the top so deleting
-    // Profile / Activity / Calls is findable (user, 2026-12-31).
-    entries.append(.navHeader)
-    entries.append(.navShowCalls(settings.navShowCalls))
-    entries.append(.navShowActivity(settings.navShowActivity))
-    entries.append(.navShowProfile(settings.navShowProfile))
-    entries.append(.navFooter)
 
     // (b) banner + identity — the full editor, inline (clean-legal,
     // shown in both editions).
