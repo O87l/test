@@ -1354,16 +1354,13 @@ private func urgramSettingsControllerEntries(settings: UrgramSettings, isArabic:
     return entries
 }
 
-// URGRAM (font family names stay in Latin as proper names; only the
+// URGRAM (built-in fonts show their Arabic display name; only the
 // System/Custom labels follow the app language.)
 func urgramFontChoiceLabel(_ settings: UrgramSettings, isArabic: Bool) -> String {
+    if let choice = UrgramFontManager.builtInChoices.first(where: { $0.id == settings.fontChoice }) {
+        return choice.displayName
+    }
     switch settings.fontChoice {
-    case "tajawal":
-        return "Tajawal"
-    case "cairo":
-        return "Cairo"
-    case "plexArabic":
-        return "IBM Plex Sans Arabic"
     case "custom":
         return settings.customFontName ?? (isArabic ? "مخصص" : "Custom")
     default:

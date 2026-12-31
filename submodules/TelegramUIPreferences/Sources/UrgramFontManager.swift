@@ -3,20 +3,35 @@ import CoreText
 import UIKit
 
 // URGRAM (item 22): font registration and resolution.
-// - Built-in choices (Tajawal, Cairo, IBM Plex Sans Arabic — all SIL OFL) ship
-//   in the app bundle under Resources/UrgramFonts (picked up by the existing
-//   AppResources filegroup glob in Telegram/BUILD) and are registered with
-//   CoreText for the process scope on first use.
+// - Built-in choices (Arabic families first — Almarai, Tajawal, Cairo,
+//   Readex Pro, IBM Plex Sans Arabic, Noto Kufi Arabic, El Messiri, Mada,
+//   Amiri, Aref Ruqaa, Changa — plus Google Sans Flex; all SIL OFL, license
+//   texts beside the fonts) ship in the app bundle under
+//   Resources/UrgramFonts (picked up by the existing AppResources filegroup
+//   glob in Telegram/BUILD) and are registered with CoreText for the process
+//   scope on first use. Variable fonts were instantiated to static
+//   Regular/Medium/Bold faces so every weight resolves on iOS.
 // - User-imported .ttf/.otf files are copied to Application Support/UrgramFonts
 //   and registered the same way.
 // The resolved family name is pushed into `Font.urgramCustomFamilyName`
 // (Display) from SharedAccountContext.
 public enum UrgramFontManager {
-    public static let builtInChoices: [(id: String, familyName: String, fileNames: [String])] = [
-        ("googleSansFlex", "Google Sans Flex", ["GoogleSansFlex.ttf"]),
-        ("tajawal", "Tajawal", ["Tajawal-Regular.ttf", "Tajawal-Medium.ttf", "Tajawal-Bold.ttf"]),
-        ("cairo", "Cairo", ["Cairo.ttf"]),
-        ("plexArabic", "IBM Plex Sans Arabic", ["IBMPlexSansArabic-Regular.ttf", "IBMPlexSansArabic-Bold.ttf"])
+    // URGRAM: displayName is what the picker shows (Arabic name first so it
+    // reads naturally in the Arabic UI); familyName must match the fonts'
+    // typographic family exactly or UIFont.fontNames(forFamilyName:) is empty.
+    public static let builtInChoices: [(id: String, familyName: String, displayName: String, fileNames: [String])] = [
+        ("almarai", "Almarai", "المراعي Almarai", ["Almarai-Regular.ttf", "Almarai-Bold.ttf", "Almarai-ExtraBold.ttf"]),
+        ("tajawal", "Tajawal", "تجوّل Tajawal", ["Tajawal-Regular.ttf", "Tajawal-Medium.ttf", "Tajawal-Bold.ttf"]),
+        ("cairo", "Cairo", "القاهرة Cairo", ["Cairo.ttf"]),
+        ("readexPro", "Readex Pro", "ريدكس برو Readex Pro", ["ReadexPro-Regular.ttf", "ReadexPro-Medium.ttf", "ReadexPro-Bold.ttf"]),
+        ("plexArabic", "IBM Plex Sans Arabic", "بلكس عربي IBM Plex", ["IBMPlexSansArabic-Regular.ttf", "IBMPlexSansArabic-Bold.ttf"]),
+        ("notoKufi", "Noto Kufi Arabic", "كوفي Noto Kufi", ["NotoKufiArabic-Regular.ttf", "NotoKufiArabic-Medium.ttf", "NotoKufiArabic-Bold.ttf"]),
+        ("elMessiri", "El Messiri", "المسيري El Messiri", ["ElMessiri-Regular.ttf", "ElMessiri-Medium.ttf", "ElMessiri-Bold.ttf"]),
+        ("mada", "Mada", "مدى Mada", ["Mada-Regular.ttf", "Mada-Medium.ttf", "Mada-Bold.ttf"]),
+        ("amiri", "Amiri", "أميري Amiri", ["Amiri-Regular.ttf", "Amiri-Bold.ttf"]),
+        ("arefRuqaa", "Aref Ruqaa", "عارف رقعة Aref Ruqaa", ["ArefRuqaa-Regular.ttf", "ArefRuqaa-Bold.ttf"]),
+        ("changa", "Changa", "شانغا Changa", ["Changa-Regular.ttf", "Changa-Medium.ttf", "Changa-Bold.ttf"]),
+        ("googleSansFlex", "Google Sans Flex", "Google Sans Flex", ["GoogleSansFlex.ttf"])
     ]
 
     private static var didRegisterBuiltInFonts = false

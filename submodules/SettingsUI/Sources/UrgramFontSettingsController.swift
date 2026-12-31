@@ -10,8 +10,10 @@ import ItemListUI
 import PresentationDataUtils
 import AccountContext
 
-// URGRAM (item 22): font picker — built-in OFL fonts (Tajawal, Cairo,
-// IBM Plex Sans Arabic) plus importing a user .ttf/.otf file.
+// URGRAM (item 22): font picker — built-in OFL Arabic fonts (Almarai,
+// Tajawal, Cairo, Readex Pro, IBM Plex Sans Arabic, Noto Kufi Arabic,
+// El Messiri, Mada, Amiri, Aref Ruqaa, Changa, Google Sans Flex) plus
+// importing a user .ttf/.otf file.
 
 private final class UrgramFontSettingsControllerArguments {
     let selectChoice: (String) -> Void
@@ -51,15 +53,14 @@ private enum UrgramFontSettingsControllerEntry: ItemListNodeEntry {
         case .header: return 0
         case .system: return 1
         case let .builtIn(id, _, _):
-            switch id {
-            case "tajawal": return 2
-            case "cairo": return 3
-            default: return 4
-            }
-        case .customHeader: return 10
-        case .custom: return 11
-        case .importAction: return 12
-        case .footer: return 13
+            // URGRAM: unique per font, in picker order (the old switch gave
+            // every font after Cairo the same stableId).
+            let index = UrgramFontManager.builtInChoices.firstIndex(where: { $0.id == id }) ?? 0
+            return Int32(2 + index)
+        case .customHeader: return 100
+        case .custom: return 101
+        case .importAction: return 102
+        case .footer: return 103
         }
     }
 
@@ -101,7 +102,7 @@ private func urgramFontSettingsControllerEntries(settings: UrgramSettings) -> [U
     entries.append(.header)
     entries.append(.system(settings.fontChoice == "system"))
     for choice in UrgramFontManager.builtInChoices {
-        entries.append(.builtIn(id: choice.id, title: choice.familyName, settings.fontChoice == choice.id))
+        entries.append(.builtIn(id: choice.id, title: choice.displayName, settings.fontChoice == choice.id))
     }
     entries.append(.customHeader)
     entries.append(.custom(settings.customFontName, settings.fontChoice == "custom"))
