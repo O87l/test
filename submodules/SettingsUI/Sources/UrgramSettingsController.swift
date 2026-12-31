@@ -156,11 +156,6 @@ private enum UrgramSettingsControllerEntry: ItemListNodeEntry {
     // whose item renders both lines inside one block is the only way
     // to guarantee one card.
     case signature
-    case signatureChannel
-    case signatureTikTok
-    case signatureInstagram
-    case signatureGitHub
-    case signatureWebsite
     case aboutDeveloper
 
     // URGRAM (2026-12-31): one row into the Design page. The quick
@@ -299,7 +294,7 @@ private enum UrgramSettingsControllerEntry: ItemListNodeEntry {
 
     var section: ItemListSectionId {
         switch self {
-        case .signature, .signatureChannel, .signatureTikTok, .signatureInstagram, .signatureGitHub, .signatureWebsite, .aboutDeveloper:
+        case .signature, .aboutDeveloper:
             return UrgramSettingsSection.signature.rawValue
         case .designHeader:
             return UrgramSettingsSection.quick.rawValue
@@ -346,12 +341,7 @@ private enum UrgramSettingsControllerEntry: ItemListNodeEntry {
         // studio, home, ambience, then the classic sections (whose
         // ranges build 40 re-blocked — see the chats block below).
         case .signature: return -499999
-        case .signatureChannel: return -499998
-        case .signatureTikTok: return -499997
-        case .signatureInstagram: return -499996
-        case .signatureGitHub: return -499995
-        case .signatureWebsite: return -499994
-        case .aboutDeveloper: return -499993
+        case .aboutDeveloper: return -499998
         case .designHeader: return -489995
         case let .identity(wrapped): return -400000 + wrapped.stableId
         case let .studio(wrapped): return -300000 + wrapped.stableId
@@ -496,40 +486,19 @@ private enum UrgramSettingsControllerEntry: ItemListNodeEntry {
             // item whose TextNode is laid out with .center alignment
             // across the full card width (see below).
             // URGRAM (2026-12-31): his accounts as circle icons
-            // directly under his name (user's order) — channel,
-            // TikTok, Instagram, GitHub, website. The disclosure
-            // rows that duplicated them are gone.
+            // directly under his name (user's order) — Telegram,
+            // Instagram, TikTok, GitHub, official website, in that
+            // order. The disclosure rows that duplicated them are
+            // gone. The circles are monochrome (user's order): a
+            // neutral disc with a primary-text symbol, no accent
+            // colour — see the circle layout below.
             return UrgramSignatureItem(presentationData: presentationData, name: "عبدالباسط خضير", subtitle: urgramText(presentationData, "The Developer", "المطوّر"), links: [
                 UrgramSignatureLink(symbol: "paperplane.fill", label: urgramText(presentationData, "Official channel", "القناة الرسمية"), action: { arguments.openChannel() }),
-                UrgramSignatureLink(symbol: "music.note", label: "TikTok @087.n", action: { arguments.openUrl("https://www.tiktok.com/@087.n") }),
                 UrgramSignatureLink(symbol: "camera.fill", label: "Instagram @087.e", action: { arguments.openUrl("https://www.instagram.com/087.e") }),
+                UrgramSignatureLink(symbol: "music.note", label: "TikTok @087.n", action: { arguments.openUrl("https://www.tiktok.com/@087.n") }),
                 UrgramSignatureLink(symbol: "chevron.left.forwardslash.chevron.right", label: "GitHub O87l", action: { arguments.openUrl("https://github.com/O87l") }),
                 UrgramSignatureLink(symbol: "globe", label: urgramText(presentationData, "Official website", "الموقع الرسمي"), action: { arguments.openUrl("https://o87l.github.io") })
             ], sectionId: self.section)
-        case .signatureChannel:
-            // URGRAM (build 45): the row's only text is «القناة رسمية
-            // للتطبيق» — the long build-44 label and the «ipafilesfor»
-            // username label beside it are deleted at the user's
-            // order; the tap still opens the channel.
-            return ItemListDisclosureItem(presentationData: presentationData, title: urgramText(presentationData, "The app's official channel", "القناة رسمية للتطبيق"), label: "", sectionId: self.section, style: .blocks, action: {
-                arguments.openChannel()
-            })
-        case .signatureTikTok:
-            return ItemListDisclosureItem(presentationData: presentationData, title: "TikTok", label: "@087.n", sectionId: self.section, style: .blocks, action: {
-                arguments.openUrl("https://www.tiktok.com/@087.n")
-            })
-        case .signatureInstagram:
-            return ItemListDisclosureItem(presentationData: presentationData, title: "Instagram", label: "@087.e", sectionId: self.section, style: .blocks, action: {
-                arguments.openUrl("https://www.instagram.com/087.e")
-            })
-        case .signatureGitHub:
-            return ItemListDisclosureItem(presentationData: presentationData, title: "GitHub", label: "O87l", sectionId: self.section, style: .blocks, action: {
-                arguments.openUrl("https://github.com/O87l")
-            })
-        case .signatureWebsite:
-            return ItemListDisclosureItem(presentationData: presentationData, title: urgramText(presentationData, "Official Website", "الموقع الرسمي"), label: "o87l.github.io", sectionId: self.section, style: .blocks, action: {
-                arguments.openUrl("https://o87l.github.io")
-            })
         case .aboutDeveloper:
             return ItemListTextItem(presentationData: presentationData, text: .plain(urgramText(presentationData, "About — Urgram is designed and developed by Abdulbasit Khudair. All rights reserved © 2026. The design, features and identity of this app are his work; please do not copy or redistribute them without permission.", "حولي — Urgram من تصميم وتطوير عبدالباسط خضير. جميع الحقوق محفوظة © 2026. تصميم هذا التطبيق وميزاته وهويته من عمله؛ يُرجى عدم نسخها أو إعادة نشرها دون إذن.")), sectionId: self.section)
         case let .identity(wrapped):
@@ -935,8 +904,8 @@ private func urgramExportPeerName(_ peer: Peer?) -> String {
     return ""
 }
 
-// URGRAM (2026-12-31): one account circle — soft accent disc with
-// the account's symbol centred on it.
+// URGRAM (2026-12-31): one account circle — neutral monochrome
+// disc (no colour, user's order) with the account's symbol centred.
 private func urgramSignatureCircleImage(symbol: String, diameter: CGFloat, fillColor: UIColor, iconColor: UIColor) -> UIImage? {
     let renderer = UIGraphicsImageRenderer(size: CGSize(width: diameter, height: diameter))
     return renderer.image { context in
@@ -1154,7 +1123,7 @@ private final class UrgramSignatureItemNode: ListViewItemNode {
                             circleNode.isHidden = false
                             circleNode.accessibilityLabel = link.label
                             circleNode.frame = CGRect(x: rowX + CGFloat(index) * (diameter + spacing), y: rowY, width: diameter, height: diameter)
-                            circleNode.setImage(urgramSignatureCircleImage(symbol: link.symbol, diameter: diameter, fillColor: theme.list.itemAccentColor.withAlphaComponent(0.16), iconColor: theme.list.itemAccentColor), for: .normal)
+                            circleNode.setImage(urgramSignatureCircleImage(symbol: link.symbol, diameter: diameter, fillColor: theme.list.itemSecondaryTextColor.withAlphaComponent(0.14), iconColor: theme.list.itemPrimaryTextColor), for: .normal)
                         } else {
                             circleNode.isHidden = true
                         }
