@@ -495,7 +495,17 @@ private enum UrgramSettingsControllerEntry: ItemListNodeEntry {
             // build-49 verdict). UrgramSignatureItem is a dedicated
             // item whose TextNode is laid out with .center alignment
             // across the full card width (see below).
-            return UrgramSignatureItem(presentationData: presentationData, name: "عبدالباسط خضير", subtitle: urgramText(presentationData, "The Developer", "المطوّر"), sectionId: self.section)
+            // URGRAM (2026-12-31): his accounts as circle icons
+            // directly under his name (user's order) — channel,
+            // TikTok, Instagram, GitHub, website. The disclosure
+            // rows that duplicated them are gone.
+            return UrgramSignatureItem(presentationData: presentationData, name: "عبدالباسط خضير", subtitle: urgramText(presentationData, "The Developer", "المطوّر"), links: [
+                UrgramSignatureLink(symbol: "paperplane.fill", label: urgramText(presentationData, "Official channel", "القناة الرسمية"), action: { arguments.openChannel() }),
+                UrgramSignatureLink(symbol: "music.note", label: "TikTok @087.n", action: { arguments.openUrl("https://www.tiktok.com/@087.n") }),
+                UrgramSignatureLink(symbol: "camera.fill", label: "Instagram @087.e", action: { arguments.openUrl("https://www.instagram.com/087.e") }),
+                UrgramSignatureLink(symbol: "chevron.left.forwardslash.chevron.right", label: "GitHub O87l", action: { arguments.openUrl("https://github.com/O87l") }),
+                UrgramSignatureLink(symbol: "globe", label: urgramText(presentationData, "Official website", "الموقع الرسمي"), action: { arguments.openUrl("https://o87l.github.io") })
+            ], sectionId: self.section)
         case .signatureChannel:
             // URGRAM (build 45): the row's only text is «القناة رسمية
             // للتطبيق» — the long build-44 label and the «ipafilesfor»
@@ -925,6 +935,20 @@ private func urgramExportPeerName(_ peer: Peer?) -> String {
     return ""
 }
 
+// URGRAM (2026-12-31): one account circle — soft accent disc with
+// the account's symbol centred on it.
+private func urgramSignatureCircleImage(symbol: String, diameter: CGFloat, fillColor: UIColor, iconColor: UIColor) -> UIImage? {
+    let renderer = UIGraphicsImageRenderer(size: CGSize(width: diameter, height: diameter))
+    return renderer.image { context in
+        fillColor.setFill()
+        context.cgContext.fillEllipse(in: CGRect(x: 0.0, y: 0.0, width: diameter, height: diameter))
+        if let icon = UIImage(systemName: symbol, withConfiguration: UIImage.SymbolConfiguration(pointSize: 19.0, weight: .semibold))?.withTintColor(iconColor, renderingMode: .alwaysOriginal) {
+            let iconSize = icon.size
+            icon.draw(in: CGRect(x: (diameter - iconSize.width) / 2.0, y: (diameter - iconSize.height) / 2.0, width: iconSize.width, height: iconSize.height))
+        }
+    }
+}
+
 // URGRAM (build 46): the developer-signature item — one card, the
 // name CENTRED with «المطوّر» CENTRED directly under it (the user's
 // picked mock variant). Modelled on UrgramBannerPreviewItem's blocks
@@ -934,16 +958,24 @@ private func urgramExportPeerName(_ peer: Peer?) -> String {
 // width, both paragraphs carrying a centred paragraph style — the
 // two mechanisms agree, so neither line can drift off-centre the
 // way the .natural ItemListMultilineTextItem did.
+private struct UrgramSignatureLink {
+    let symbol: String
+    let label: String
+    let action: () -> Void
+}
+
 private final class UrgramSignatureItem: ListViewItem, ItemListItem {
     let presentationData: ItemListPresentationData
     let name: String
     let subtitle: String
+    let links: [UrgramSignatureLink]
     let sectionId: ItemListSectionId
 
-    init(presentationData: ItemListPresentationData, name: String, subtitle: String, sectionId: ItemListSectionId) {
+    init(presentationData: ItemListPresentationData, name: String, subtitle: String, links: [UrgramSignatureLink], sectionId: ItemListSectionId) {
         self.presentationData = presentationData
         self.name = name
         self.subtitle = subtitle
+        self.links = links
         self.sectionId = sectionId
     }
 
@@ -992,8 +1024,16 @@ private final class UrgramSignatureItemNode: ListViewItemNode {
     private let bottomStripeNode: ASDisplayNode
     private let maskNode: ASImageNode
     private let textNode: TextNode
+    private var circleNodes: [ASButtonNode] = []
 
     private var item: UrgramSignatureItem?
+
+    @objc private func circleTapped(_ node: ASButtonNode) {
+        guard let item = self.item, let index = self.circleNodes.firstIndex(where: { $0 === node }), index < item.links.count else {
+            return
+        }
+        item.links[index].action()
+    }
 
     init() {
         self.backgroundNode = ASDisplayNode()
@@ -1035,7 +1075,8 @@ private final class UrgramSignatureItemNode: ListViewItemNode {
             let (textLayout, textApply) = makeTextLayout(TextNodeLayoutArguments(attributedString: string, backgroundColor: nil, maximumNumberOfLines: 0, truncationType: .end, constrainedSize: CGSize(width: contentWidth, height: CGFloat.greatestFiniteMagnitude), alignment: .center, cutout: nil, insets: UIEdgeInsets()))
 
             let insets = itemListNeighborsGroupedInsets(neighbors, params)
-            let contentSize = CGSize(width: params.width, height: textLayout.size.height + 22.0)
+            // Name + subtitle, then one centred row of circle icons.
+            let contentSize = CGSize(width: params.width, height: textLayout.size.height + 22.0 + 56.0)
             let layout = ListViewItemNodeLayout(contentSize: contentSize, insets: insets)
 
             var updatedTheme: PresentationTheme?
@@ -1094,6 +1135,30 @@ private final class UrgramSignatureItemNode: ListViewItemNode {
                     strongSelf.bottomStripeNode.frame = CGRect(origin: CGPoint(x: 0.0, y: contentSize.height - separatorHeight), size: CGSize(width: params.width, height: separatorHeight))
 
                     strongSelf.textNode.frame = CGRect(origin: CGPoint(x: params.leftInset, y: 11.0), size: CGSize(width: contentWidth, height: textLayout.size.height))
+
+                    while strongSelf.circleNodes.count < item.links.count {
+                        let circleNode = ASButtonNode()
+                        circleNode.displaysAsynchronously = false
+                        circleNode.addTarget(strongSelf, action: #selector(strongSelf.circleTapped(_:)), forControlEvents: .touchUpInside)
+                        strongSelf.addSubnode(circleNode)
+                        strongSelf.circleNodes.append(circleNode)
+                    }
+                    let diameter: CGFloat = 44.0
+                    let spacing: CGFloat = 14.0
+                    let rowWidth = CGFloat(item.links.count) * diameter + CGFloat(max(0, item.links.count - 1)) * spacing
+                    let rowX = params.leftInset + (contentWidth - rowWidth) / 2.0
+                    let rowY = 11.0 + textLayout.size.height + 12.0
+                    for (index, circleNode) in strongSelf.circleNodes.enumerated() {
+                        if index < item.links.count {
+                            let link = item.links[index]
+                            circleNode.isHidden = false
+                            circleNode.accessibilityLabel = link.label
+                            circleNode.frame = CGRect(x: rowX + CGFloat(index) * (diameter + spacing), y: rowY, width: diameter, height: diameter)
+                            circleNode.setImage(urgramSignatureCircleImage(symbol: link.symbol, diameter: diameter, fillColor: theme.list.itemAccentColor.withAlphaComponent(0.16), iconColor: theme.list.itemAccentColor), for: .normal)
+                        } else {
+                            circleNode.isHidden = true
+                        }
+                    }
                 }
             })
         }
@@ -1124,11 +1189,6 @@ private func urgramSettingsControllerEntries(settings: UrgramSettings, isArabic:
     // (build 45: name + «المطوّر» merged into the single .signature
     // entry — see the enum note.)
     entries.append(.signature)
-    entries.append(.signatureChannel)
-    entries.append(.signatureTikTok)
-    entries.append(.signatureInstagram)
-    entries.append(.signatureGitHub)
-    entries.append(.signatureWebsite)
     entries.append(.aboutDeveloper)
 
     // URGRAM: one tidy row into the dedicated Design page (preview +
