@@ -605,18 +605,49 @@ public final class SharedAccountContextImpl: SharedAccountContext {
         // can stick at dark, and a setAlternateIconName issued while
         // backgrounded fails silently with no retry. Re-check on every
         // theme change and every return to the foreground.
-        self.urgramAppIconDisposable = (combineLatest(UrgramSettingsStore.shared.settingsSignal, self.presentationData, self.applicationBindings.applicationInForeground)
-        |> deliverOnMainQueue).start(next: { settings, presentationData, inForeground in
-            let _ = settings
-            guard inForeground else {
+        // URGRAM: setAlternateIconName shows the system "icon changed"
+        // alert, so it must run ONLY when the appearance actually
+        // flips — never on unrelated settings changes (build 52 popped
+        // the alert when toggling options nowhere near the icon: the
+        // settings signal re-emitted and, while a change was still in
+        // flight, alternateIconName had not updated yet, so the same
+        // request went out again). Map to the target name first,
+        // drop repeats, and ignore emissions while a change runs.
+        var urgramIconChangeInFlight = false
+        var urgramLastRequestedIconName: String? = nil
+        self.urgramAppIconDisposable = (combineLatest(self.presentationData, self.applicationBindings.applicationInForeground)
+        |> map { presentationData, inForeground -> String in
+            if !inForeground {
+                return ""
+            }
+            // The primary icon IS the white one, so light appearance
+            // needs no alternate at all (nil) — no alert on first
+            // launch or when returning to light from a fresh install.
+            return presentationData.theme.overallDarkAppearance ? "UrgramDarkIcon" : "UrgramPrimaryIcon"
+        }
+        |> distinctUntilChanged
+        |> deliverOnMainQueue).start(next: { iconName in
+            guard !iconName.isEmpty, !urgramIconChangeInFlight else {
                 return
             }
-            let iconName: String = presentationData.theme.overallDarkAppearance ? "UrgramDarkIcon" : "UrgramIcon"
             let application = UIApplication.shared
-            if application.supportsAlternateIcons && application.alternateIconName != iconName {
-                application.setAlternateIconName(iconName, completionHandler: { _ in
-                })
+            let targetIconName: String? = iconName == "UrgramPrimaryIcon" ? nil : iconName
+            // The white alternate and the white primary look identical;
+            // never "change" between them just to show the alert.
+            let currentIsWhite = application.alternateIconName == nil || application.alternateIconName == "UrgramIcon"
+            guard application.supportsAlternateIcons, !(targetIconName == nil && currentIsWhite), application.alternateIconName != targetIconName, urgramLastRequestedIconName != iconName else {
+                return
             }
+            urgramIconChangeInFlight = true
+            urgramLastRequestedIconName = iconName
+            application.setAlternateIconName(targetIconName, completionHandler: { error in
+                urgramIconChangeInFlight = false
+                if error != nil {
+                    // Allow one retry on the next appearance flip or
+                    // foreground return instead of looping here.
+                    urgramLastRequestedIconName = nil
+                }
+            })
         })
 
         // URGRAM: automatic appearance (user order 2026-12-31) — the
