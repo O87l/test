@@ -54,8 +54,7 @@ private final class UrgramSettingsControllerArguments {
     // URGRAM (build 46, D): export a chat to a file — moved here from
     // the profile info card at the user's order.
     let exportChat: () -> Void
-    // URGRAM (XGram design): one-tap apply of the XGram look.
-    let applyXGramDesign: () -> Void
+    // URGRAM: opens the dedicated Design page (preview + colors).
     let openDesign: () -> Void
 
     // URGRAM (build 39): the unified page renders the Studio and the
@@ -83,7 +82,6 @@ private final class UrgramSettingsControllerArguments {
         cycleRecentStickerLimit: @escaping () -> Void,
         cycleTranslationProvider: @escaping () -> Void,
         exportChat: @escaping () -> Void,
-        applyXGramDesign: @escaping () -> Void,
         openDesign: @escaping () -> Void
     ) {
         self.update = update
@@ -104,7 +102,6 @@ private final class UrgramSettingsControllerArguments {
         self.cycleRecentStickerLimit = cycleRecentStickerLimit
         self.cycleTranslationProvider = cycleTranslationProvider
         self.exportChat = exportChat
-        self.applyXGramDesign = applyXGramDesign
         self.openDesign = openDesign
     }
 }
@@ -129,7 +126,7 @@ private enum UrgramSettingsSection: Int32 {
     case signature
     case home
     case ambience
-    // URGRAM (XGram-style design): quick-toggle card section at top.
+    // URGRAM: the single row linking to the Design page.
     case quick
 }
 
@@ -152,23 +149,12 @@ private enum UrgramSettingsControllerEntry: ItemListNodeEntry {
     case signatureChannel
     case aboutDeveloper
 
-    // URGRAM (XGram-style design): quick toggles card right under the
-    // signature — the most-used switches without scrolling. These write
-    // through the same UrgramSettings keyPaths as their full sections
-    // below, so both rows always agree.
-    case quickHeader
-    case quickGhost(Bool)
-    case quickSnow(Bool)
-    case quickCompactChatList(Bool)
-    case quickHideStoriesBar(Bool)
+    // URGRAM (2026-12-31): one row into the Design page. The quick
+    // toggles and the duplicated design controls that used to sit
+    // here are deleted at the user's order — design controls live
+    // only on the Design page, interface settings only in the Main
+    // Interface section below, each setting exactly once.
     case designHeader
-    case quickXGramDesign(Bool)
-    case applyXGramDesign
-    case xgramAccent(Int32)
-    case xgramBubbleRadius(Int32)
-    case xgramFrostedBars(Bool)
-    case xgramHolidayLook(Bool)
-    case xgramSettingsCards(Bool)
     case downloadBoostStrength(Int32)
 
     case identity(UrgramIdentityControllerEntry)
@@ -189,6 +175,16 @@ private enum UrgramSettingsControllerEntry: ItemListNodeEntry {
     case hideFolderUnreadCounts(Bool)
     case disableGalleryCamera(Bool)
     case disableCameraPreview(Bool)
+    // URGRAM (2026-12-31): moved here from the Design page — these are
+    // interface settings, not design. Navigation tabs (Messages and
+    // Settings are fixed and cannot be removed), profile photo size,
+    // and hiding non-main buttons.
+    case navShowCalls(Bool)
+    case navShowActivity(Bool)
+    case navShowProfile(Bool)
+    case largeProfileAvatar(Bool)
+    case hideSettingsSearchButton(Bool)
+    case homeHideProxy(Bool)
 
     case ambienceHeader
     case snowEnabled(Bool)
@@ -280,7 +276,7 @@ private enum UrgramSettingsControllerEntry: ItemListNodeEntry {
         switch self {
         case .signature, .signatureChannel, .aboutDeveloper:
             return UrgramSettingsSection.signature.rawValue
-        case .quickHeader, .quickGhost, .quickSnow, .quickCompactChatList, .quickHideStoriesBar, .designHeader, .quickXGramDesign, .applyXGramDesign, .xgramAccent, .xgramBubbleRadius, .xgramFrostedBars, .xgramHolidayLook, .xgramSettingsCards:
+        case .designHeader:
             return UrgramSettingsSection.quick.rawValue
         case let .identity(wrapped):
             // The wrapped enums return unified-page section ids
@@ -288,7 +284,7 @@ private enum UrgramSettingsControllerEntry: ItemListNodeEntry {
             return wrapped.section
         case let .studio(wrapped):
             return wrapped.section
-        case .homeHeader, .homeHideStoriesBar, .homeHideEdit, .homeHideCompose, .homeHideStory, .homeArchiveHidden, .openArchiveOnPull, .threeLineChatPreview, .compactChatListLayout, .hideSavedMessagesRow, .hideFolderUnreadCounts, .disableGalleryCamera, .disableCameraPreview:
+        case .homeHeader, .homeHideStoriesBar, .homeHideEdit, .homeHideCompose, .homeHideStory, .homeArchiveHidden, .openArchiveOnPull, .threeLineChatPreview, .compactChatListLayout, .hideSavedMessagesRow, .hideFolderUnreadCounts, .disableGalleryCamera, .disableCameraPreview, .navShowCalls, .navShowActivity, .navShowProfile, .largeProfileAvatar, .hideSettingsSearchButton, .homeHideProxy:
             return UrgramSettingsSection.home.rawValue
         case .ambienceHeader, .snowEnabled, .snowIntensity:
             return UrgramSettingsSection.ambience.rawValue
@@ -325,19 +321,7 @@ private enum UrgramSettingsControllerEntry: ItemListNodeEntry {
         case .signature: return -499999
         case .signatureChannel: return -499998
         case .aboutDeveloper: return -499997
-        case .quickHeader: return -490000
-        case .quickGhost: return -489999
-        case .quickSnow: return -489998
-        case .quickCompactChatList: return -489997
-        case .quickHideStoriesBar: return -489996
         case .designHeader: return -489995
-        case .quickXGramDesign: return -489994
-        case .applyXGramDesign: return -489993
-        case .xgramAccent: return -489992
-        case .xgramBubbleRadius: return -489991
-        case .xgramFrostedBars: return -489990
-        case .xgramHolidayLook: return -489989
-        case .xgramSettingsCards: return -489987
         case let .identity(wrapped): return -400000 + wrapped.stableId
         case let .studio(wrapped): return -300000 + wrapped.stableId
         case .homeHeader: return -200000
@@ -353,6 +337,12 @@ private enum UrgramSettingsControllerEntry: ItemListNodeEntry {
         case .hideFolderUnreadCounts: return -199990
         case .disableGalleryCamera: return -199989
         case .disableCameraPreview: return -199988
+        case .navShowCalls: return -199987
+        case .navShowActivity: return -199986
+        case .navShowProfile: return -199985
+        case .largeProfileAvatar: return -199984
+        case .hideSettingsSearchButton: return -199983
+        case .homeHideProxy: return -199982
         case .ambienceHeader: return -190000
         case .snowEnabled: return -189999
         case .snowIntensity: return -189998
@@ -482,46 +472,10 @@ private enum UrgramSettingsControllerEntry: ItemListNodeEntry {
                 return ItemListTextItem(presentationData: presentationData, text: .plain(""), sectionId: self.section)
             }
             return wrapped.item(presentationData: presentationData, arguments: studioArguments)
-        case .quickHeader:
-            return ItemListSectionHeaderItem(presentationData: presentationData, text: urgramText(presentationData, "Quick Toggles", "مفاتيح سريعة"), sectionId: self.section)
-        case let .quickGhost(value):
-            return self.switchItem(presentationData: presentationData, arguments: arguments, title: urgramText(presentationData, "Ghost Mode 👻", "وضع الشبح 👻"), value: value, keyPath: \.ghostHideRead)
-        case let .quickSnow(value):
-            return self.switchItem(presentationData: presentationData, arguments: arguments, title: urgramText(presentationData, "Snowfall", "تساقط الثلج"), value: value, keyPath: \.snowEnabled)
-        case let .quickCompactChatList(value):
-            return self.switchItem(presentationData: presentationData, arguments: arguments, title: urgramText(presentationData, "Compact Chat List", "قائمة محادثات مدمجة"), value: value, keyPath: \.compactChatListLayout)
-        case let .quickHideStoriesBar(value):
-            return self.switchItem(presentationData: presentationData, arguments: arguments, title: urgramText(presentationData, "Hide Stories Bar", "إخفاء شريط القصص"), value: value, keyPath: \.hideStoriesBar)
         case .designHeader:
             return ItemListDisclosureItem(presentationData: presentationData, title: urgramText(presentationData, "Design", "تصميم"), label: urgramText(presentationData, "Preview & Colors", "معاينة وألوان"), sectionId: self.section, style: .blocks, action: {
                 arguments.openDesign()
             })
-        case let .quickXGramDesign(value):
-            return self.switchItem(presentationData: presentationData, arguments: arguments, title: urgramText(presentationData, "Urgram Design", "تصميم Urgram"), value: value, keyPath: \.xgramDesignEnabled)
-        case .applyXGramDesign:
-            return ItemListDisclosureItem(presentationData: presentationData, title: urgramText(presentationData, "Apply Urgram Look (colors & bubbles)", "تطبيق مظهر Urgram (الألوان والفقاعات)"), label: "", sectionId: self.section, style: .blocks, action: {
-                arguments.applyXGramDesign()
-            })
-        case let .xgramAccent(value):
-            let names = [urgramText(presentationData, "Crimson", "قرمزي"), urgramText(presentationData, "Green", "أخضر"), urgramText(presentationData, "Blue", "أزرق"), urgramText(presentationData, "Purple", "بنفسجي"), urgramText(presentationData, "Orange", "برتقالي")]
-            return ItemListDisclosureItem(presentationData: presentationData, title: urgramText(presentationData, "Accent Color", "لون التمييز"), label: names[min(max(Int(value), 0), names.count - 1)], sectionId: self.section, style: .blocks, action: {
-                UrgramSettingsStore.shared.update { settings in
-                    settings.xgramAccent = (settings.xgramAccent + 1) % 5
-                }
-            })
-        case let .xgramBubbleRadius(value):
-            return UrgramStudioSliderItem(systemStyle: .glass, theme: presentationData.theme, title: urgramText(presentationData, "Message Corners", "زوايا الرسائل") + " — \(value)", value: CGFloat(value - 8) / 20.0, sectionId: self.section, updated: { newValue in
-                let radius = Int32(8 + (newValue * 20.0).rounded())
-                UrgramSettingsStore.shared.update { settings in
-                    settings.xgramBubbleRadius = min(28, max(8, radius))
-                }
-            })
-        case let .xgramFrostedBars(value):
-            return self.switchItem(presentationData: presentationData, arguments: arguments, title: urgramText(presentationData, "Frosted Bars", "أشرطة زجاجية"), value: value, keyPath: \.xgramFrostedBars)
-        case let .xgramHolidayLook(value):
-            return self.switchItem(presentationData: presentationData, arguments: arguments, title: urgramText(presentationData, "Holiday Look", "مظهر العطلة"), value: value, keyPath: \.xgramHolidayLook)
-        case let .xgramSettingsCards(value):
-            return self.switchItem(presentationData: presentationData, arguments: arguments, title: urgramText(presentationData, "Settings Page: Cards", "صفحة الإعدادات: كروت"), value: value, keyPath: \.xgramSettingsCards)
         case let .downloadBoostStrength(value):
             return UrgramStudioSliderItem(systemStyle: .glass, theme: presentationData.theme, title: urgramText(presentationData, "Download Boost Strength", "قوة تسريع التنزيل") + " — \(value)", value: CGFloat(value - 1) / 4.0, sectionId: self.section, updated: { newValue in
                 let strength = Int32(1 + (newValue * 4.0).rounded())
@@ -557,6 +511,18 @@ private enum UrgramSettingsControllerEntry: ItemListNodeEntry {
             return self.switchItem(presentationData: presentationData, arguments: arguments, title: urgramText(presentationData, "Disable Gallery Camera", "تعطيل كاميرا المعرض"), value: value, keyPath: \.disableGalleryCamera)
         case let .disableCameraPreview(value):
             return self.switchItem(presentationData: presentationData, arguments: arguments, title: urgramText(presentationData, "Disable Camera Preview", "تعطيل معاينة الكاميرا"), value: value, keyPath: \.disableCameraPreview)
+        case let .navShowCalls(value):
+            return self.switchItem(presentationData: presentationData, arguments: arguments, title: urgramText(presentationData, "Calls Tab", "تبويب المكالمات"), value: value, keyPath: \.navShowCalls)
+        case let .navShowActivity(value):
+            return self.switchItem(presentationData: presentationData, arguments: arguments, title: urgramText(presentationData, "Activity Tab", "تبويب النشاط"), value: value, keyPath: \.navShowActivity)
+        case let .navShowProfile(value):
+            return self.switchItem(presentationData: presentationData, arguments: arguments, title: urgramText(presentationData, "Profile Tab", "تبويب الملف الشخصي"), value: value, keyPath: \.navShowProfile)
+        case let .largeProfileAvatar(value):
+            return self.switchItem(presentationData: presentationData, arguments: arguments, title: urgramText(presentationData, "Large Profile Photo", "صورة بروفايل أكبر"), value: value, keyPath: \.largeProfileAvatar)
+        case let .hideSettingsSearchButton(value):
+            return self.switchItem(presentationData: presentationData, arguments: arguments, title: urgramText(presentationData, "Hide Settings Search Button", "إخفاء زر بحث الإعدادات"), value: value, keyPath: \.hideSettingsSearchButton)
+        case let .homeHideProxy(value):
+            return self.switchItem(presentationData: presentationData, arguments: arguments, title: urgramText(presentationData, "Hide Proxy Button", "إخفاء زر البروكسي"), value: value, keyPath: \.hideProxyButton)
         case .ambienceHeader:
             return ItemListSectionHeaderItem(presentationData: presentationData, text: urgramText(presentationData, "Ambience", "أجواء"), sectionId: self.section)
         case let .snowEnabled(value):
@@ -1114,6 +1080,13 @@ private func urgramSettingsControllerEntries(settings: UrgramSettings, isArabic:
     entries.append(.hideFolderUnreadCounts(settings.hideFolderUnreadCounts))
     entries.append(.disableGalleryCamera(settings.disableGalleryCamera))
     entries.append(.disableCameraPreview(settings.disableCameraPreview))
+    // URGRAM (2026-12-31): moved from the Design page (see enum note).
+    entries.append(.navShowCalls(settings.navShowCalls))
+    entries.append(.navShowActivity(settings.navShowActivity))
+    entries.append(.navShowProfile(settings.navShowProfile))
+    entries.append(.largeProfileAvatar(settings.largeProfileAvatar))
+    entries.append(.hideSettingsSearchButton(settings.hideSettingsSearchButton))
+    entries.append(.homeHideProxy(settings.hideProxyButton))
 
     // (e) ambience — snow controls (the engine itself is unchanged).
     entries.append(.ambienceHeader)
@@ -1518,13 +1491,6 @@ public func urgramSettingsController(context: AccountContext) -> ViewController 
                 })
             }
             pushImpl?(picker)
-        },
-        applyXGramDesign: {
-            UrgramSettingsStore.shared.update { settings in
-                settings.xgramDesignEnabled = true
-                settings.hideStoriesBar = false
-            }
-            urgramStudioApplyDesign(context: context, design: urgramXGramDesign)
         },
         openDesign: {
             pushImpl?(urgramDesignController(context: context))

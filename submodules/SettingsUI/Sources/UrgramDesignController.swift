@@ -14,8 +14,10 @@ import AccountContext
 // is a live preview of the design (chat-list card, chat bubbles, input
 // bar, navigation bar) rendered from the current settings; below it,
 // every design control: accent color, message corners, frosted bars,
-// holiday look, navigation icons, settings cards, compact
-// list, stories bar. Changing any control re-renders the preview.
+// holiday look, settings cards. Changing any control re-renders the
+// preview. Interface settings (navigation tabs, hiding buttons, chat
+// list layout) live in Urgram settings' Main Interface section, not
+// here — each setting has exactly one home (user order 2026-12-31).
 
 private func urgramDesignAccentColors(_ accent: Int32) -> (UIColor, UIColor) {
     let palette: [(UInt32, UInt32)] = [(0x920019, 0x68000f), (0x30d158, 0x1f9d4d), (0x0a84ff, 0x0060df), (0xbf5af2, 0x8e2de2), (0xff9f0a, 0xe07b00)]
@@ -217,17 +219,6 @@ private enum UrgramDesignControllerEntry: ItemListNodeEntry {
     case frostedBars(Bool)
     case holidayLook(Bool)
     case settingsCards(Bool)
-    case navShowCalls(Bool)
-    case navShowActivity(Bool)
-    case navShowProfile(Bool)
-    case largeProfileAvatar(Bool)
-    case hideSettingsSearchButton(Bool)
-    case compactChatList(Bool)
-    case hideStoriesBar(Bool)
-    case hideEditButton(Bool)
-    case hideProxyButton(Bool)
-    case hideComposeButton(Bool)
-    case hideStoryButton(Bool)
 
     var section: ItemListSectionId {
         switch self {
@@ -248,17 +239,6 @@ private enum UrgramDesignControllerEntry: ItemListNodeEntry {
         case .frostedBars: return 14
         case .holidayLook: return 15
         case .settingsCards: return 17
-        case .navShowCalls: return 22
-        case .navShowActivity: return 23
-        case .navShowProfile: return 24
-        case .largeProfileAvatar: return 18
-        case .hideSettingsSearchButton: return 29
-        case .compactChatList: return 19
-        case .hideStoriesBar: return 20
-        case .hideEditButton: return 25
-        case .hideProxyButton: return 26
-        case .hideComposeButton: return 27
-        case .hideStoryButton: return 28
         }
     }
 
@@ -285,29 +265,7 @@ private enum UrgramDesignControllerEntry: ItemListNodeEntry {
             return lhsValue == rhsValue
         case let (.holidayLook(lhsValue), .holidayLook(rhsValue)):
             return lhsValue == rhsValue
-        case let (.navShowCalls(lhsValue), .navShowCalls(rhsValue)):
-            return lhsValue == rhsValue
-        case let (.navShowActivity(lhsValue), .navShowActivity(rhsValue)):
-            return lhsValue == rhsValue
-        case let (.navShowProfile(lhsValue), .navShowProfile(rhsValue)):
-            return lhsValue == rhsValue
         case let (.settingsCards(lhsValue), .settingsCards(rhsValue)):
-            return lhsValue == rhsValue
-        case let (.largeProfileAvatar(lhsValue), .largeProfileAvatar(rhsValue)):
-            return lhsValue == rhsValue
-        case let (.hideSettingsSearchButton(lhsValue), .hideSettingsSearchButton(rhsValue)):
-            return lhsValue == rhsValue
-        case let (.compactChatList(lhsValue), .compactChatList(rhsValue)):
-            return lhsValue == rhsValue
-        case let (.hideStoriesBar(lhsValue), .hideStoriesBar(rhsValue)):
-            return lhsValue == rhsValue
-        case let (.hideEditButton(lhsValue), .hideEditButton(rhsValue)):
-            return lhsValue == rhsValue
-        case let (.hideProxyButton(lhsValue), .hideProxyButton(rhsValue)):
-            return lhsValue == rhsValue
-        case let (.hideComposeButton(lhsValue), .hideComposeButton(rhsValue)):
-            return lhsValue == rhsValue
-        case let (.hideStoryButton(lhsValue), .hideStoryButton(rhsValue)):
             return lhsValue == rhsValue
         default:
             return false
@@ -369,72 +327,6 @@ private enum UrgramDesignControllerEntry: ItemListNodeEntry {
                 }
                 refreshTheme()
             })
-        case let .navShowCalls(value):
-            return ItemListSwitchItem(presentationData: presentationData, systemStyle: .glass, title: urgramText(presentationData, "Calls Tab", "تبويب المكالمات"), value: value, sectionId: self.section, style: .blocks, updated: { value in
-                UrgramSettingsStore.shared.update { settings in
-                    settings.navShowCalls = value
-                }
-            })
-        case let .navShowActivity(value):
-            return ItemListSwitchItem(presentationData: presentationData, systemStyle: .glass, title: urgramText(presentationData, "Activity Tab", "تبويب النشاط"), value: value, sectionId: self.section, style: .blocks, updated: { value in
-                UrgramSettingsStore.shared.update { settings in
-                    settings.navShowActivity = value
-                }
-            })
-        case let .navShowProfile(value):
-            return ItemListSwitchItem(presentationData: presentationData, systemStyle: .glass, title: urgramText(presentationData, "Profile Tab", "تبويب الملف الشخصي"), value: value, sectionId: self.section, style: .blocks, updated: { value in
-                UrgramSettingsStore.shared.update { settings in
-                    settings.navShowProfile = value
-                }
-            })
-        case let .largeProfileAvatar(value):
-            return ItemListSwitchItem(presentationData: presentationData, systemStyle: .glass, title: urgramText(presentationData, "Large Profile Photo", "صورة بروفايل أكبر"), value: value, sectionId: self.section, style: .blocks, updated: { value in
-                UrgramSettingsStore.shared.update { settings in
-                    settings.largeProfileAvatar = value
-                }
-            })
-        case let .hideSettingsSearchButton(value):
-            return ItemListSwitchItem(presentationData: presentationData, systemStyle: .glass, title: urgramText(presentationData, "Hide Settings Search Button", "إخفاء زر بحث الإعدادات"), value: value, sectionId: self.section, style: .blocks, updated: { value in
-                UrgramSettingsStore.shared.update { settings in
-                    settings.hideSettingsSearchButton = value
-                }
-            })
-        case let .compactChatList(value):
-            return ItemListSwitchItem(presentationData: presentationData, systemStyle: .glass, title: urgramText(presentationData, "Compact Chat List", "قائمة محادثات مدمجة"), value: value, sectionId: self.section, style: .blocks, updated: { value in
-                UrgramSettingsStore.shared.update { settings in
-                    settings.compactChatListLayout = value
-                }
-            })
-        case let .hideStoriesBar(value):
-            return ItemListSwitchItem(presentationData: presentationData, systemStyle: .glass, title: urgramText(presentationData, "Hide Stories Bar", "إخفاء شريط القصص"), value: value, sectionId: self.section, style: .blocks, updated: { value in
-                UrgramSettingsStore.shared.update { settings in
-                    settings.hideStoriesBar = value
-                }
-            })
-        case let .hideEditButton(value):
-            return ItemListSwitchItem(presentationData: presentationData, systemStyle: .glass, title: urgramText(presentationData, "Hide Edit Button", "إخفاء زر تحرير"), value: value, sectionId: self.section, style: .blocks, updated: { value in
-                UrgramSettingsStore.shared.update { settings in
-                    settings.homeHideEditButton = value
-                }
-            })
-        case let .hideProxyButton(value):
-            return ItemListSwitchItem(presentationData: presentationData, systemStyle: .glass, title: urgramText(presentationData, "Hide Proxy Button", "إخفاء زر البروكسي"), value: value, sectionId: self.section, style: .blocks, updated: { value in
-                UrgramSettingsStore.shared.update { settings in
-                    settings.hideProxyButton = value
-                }
-            })
-        case let .hideComposeButton(value):
-            return ItemListSwitchItem(presentationData: presentationData, systemStyle: .glass, title: urgramText(presentationData, "Hide New Chat Button", "إخفاء زر محادثة جديدة"), value: value, sectionId: self.section, style: .blocks, updated: { value in
-                UrgramSettingsStore.shared.update { settings in
-                    settings.homeHideComposeButton = value
-                }
-            })
-        case let .hideStoryButton(value):
-            return ItemListSwitchItem(presentationData: presentationData, systemStyle: .glass, title: urgramText(presentationData, "Hide Story Button", "إخفاء زر القصة"), value: value, sectionId: self.section, style: .blocks, updated: { value in
-                UrgramSettingsStore.shared.update { settings in
-                    settings.homeHideStoryButton = value
-                }
-            })
         }
     }
 }
@@ -459,18 +351,7 @@ public func urgramDesignController(context: AccountContext) -> ViewController {
             .bubbleRadius(settings.xgramBubbleRadius),
             .frostedBars(settings.xgramFrostedBars),
             .holidayLook(settings.xgramHolidayLook),
-            .settingsCards(settings.xgramSettingsCards),
-            .navShowCalls(settings.navShowCalls),
-            .navShowActivity(settings.navShowActivity),
-            .navShowProfile(settings.navShowProfile),
-            .largeProfileAvatar(settings.largeProfileAvatar),
-            .hideSettingsSearchButton(settings.hideSettingsSearchButton),
-            .compactChatList(settings.compactChatListLayout),
-            .hideStoriesBar(settings.hideStoriesBar),
-            .hideEditButton(settings.homeHideEditButton),
-            .hideProxyButton(settings.hideProxyButton),
-            .hideComposeButton(settings.homeHideComposeButton),
-            .hideStoryButton(settings.homeHideStoryButton)
+            .settingsCards(settings.xgramSettingsCards)
         ]
         let listState = ItemListNodeState(presentationData: ItemListPresentationData(presentationData), entries: entries, style: .blocks, animateChanges: true)
         return (controllerState, (listState, context))
