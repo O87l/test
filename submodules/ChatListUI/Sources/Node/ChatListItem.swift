@@ -3656,7 +3656,7 @@ public class ChatListItemNode: ItemListRevealOptionsItemNode {
                 }
             }
             
-            if unreadCount.unread {
+            if unreadCount.unread && !UrgramFeatureHooks.hideChatUnreadBadges { // URGRAM: hide unread badges
                 let badgeTextColor: UIColor
                 if unreadCount.muted {
                     if unreadCount.isProvisonal, case .forum = item.chatListLocation {
@@ -3736,13 +3736,13 @@ public class ChatListItemNode: ItemListRevealOptionsItemNode {
                         currentMentionBadgeImage = PresentationResourcesChatList.badgeBackgroundPollVotes(item.presentationData.theme, diameter: badgeDiameter)
                     }
                     mentionBadgeContent = .mention
-                } else if item.isPinned, promoInfo == nil, currentBadgeBackgroundImage == nil {
+                } else if item.isPinned, promoInfo == nil, currentBadgeBackgroundImage == nil, !UrgramFeatureHooks.hidePinnedChatIcon { // URGRAM: hide pinned icon
                     currentPinnedIconImage = PresentationResourcesChatList.badgeBackgroundPinned(item.presentationData.theme, diameter: badgeDiameter)
                 }
             }
             
             let isMuted = isRemovedFromTotalUnreadCount
-            if isMuted {
+            if isMuted && !UrgramFeatureHooks.hideMuteIcon { // URGRAM: hide mute icon
                 currentMutedIconImage = PresentationResourcesChatList.mutedIcon(item.presentationData.theme)
             }
             if item.displayHiddenPeerIcon {

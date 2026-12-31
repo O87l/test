@@ -105,4 +105,9 @@ public enum UrgramFeatureHooks {
     public static var hideEditedLabel: Bool = false
     public static var hideViewCount: Bool = false
     public static var hideOnlineMarker: Bool = false
+    // New-client display features (2026-12-31, second wave).
+    public static var hideChatUnreadBadges: Bool = false
+    public static var hideMuteIcon: Bool = false
+    public static var hidePinnedChatIcon: Bool = false
+    public static var hideMessageTime: Bool = false
 }

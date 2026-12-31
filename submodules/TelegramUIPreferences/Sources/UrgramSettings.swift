@@ -367,6 +367,13 @@ public struct UrgramSettings: Codable, Equatable {
     public var hideEditedLabel: Bool
     public var hideViewCount: Bool
     public var hideOnlineMarker: Bool
+    // New-client display features (2026-12-31, second wave): hide
+    // chat-list unread badges / mute bell / pinned icon, and hide
+    // the time inside message bubbles. Display only, default off.
+    public var hideChatUnreadBadges: Bool
+    public var hideMuteIcon: Bool
+    public var hidePinnedChatIcon: Bool
+    public var hideMessageTime: Bool
 
     public init(
         ghostHideRead: Bool,
@@ -459,7 +466,11 @@ public struct UrgramSettings: Codable, Equatable {
         hideSettingsSearchButton: Bool = false,
         hideEditedLabel: Bool = false,
         hideViewCount: Bool = false,
-        hideOnlineMarker: Bool = false
+        hideOnlineMarker: Bool = false,
+        hideChatUnreadBadges: Bool = false,
+        hideMuteIcon: Bool = false,
+        hidePinnedChatIcon: Bool = false,
+        hideMessageTime: Bool = false
     ) {
         self.ghostHideRead = ghostHideRead
         self.ghostHideTyping = ghostHideTyping
@@ -552,6 +563,10 @@ public struct UrgramSettings: Codable, Equatable {
         self.hideEditedLabel = hideEditedLabel
         self.hideViewCount = hideViewCount
         self.hideOnlineMarker = hideOnlineMarker
+        self.hideChatUnreadBadges = hideChatUnreadBadges
+        self.hideMuteIcon = hideMuteIcon
+        self.hidePinnedChatIcon = hidePinnedChatIcon
+        self.hideMessageTime = hideMessageTime
     }
 
     public static var defaultSettings: UrgramSettings {
@@ -646,7 +661,11 @@ public struct UrgramSettings: Codable, Equatable {
             hideSettingsSearchButton: false,
             hideEditedLabel: false,
             hideViewCount: false,
-            hideOnlineMarker: false
+            hideOnlineMarker: false,
+            hideChatUnreadBadges: false,
+            hideMuteIcon: false,
+            hidePinnedChatIcon: false,
+            hideMessageTime: false
         )
     }
 
@@ -749,6 +768,10 @@ public struct UrgramSettings: Codable, Equatable {
         self.hideEditedLabel = urgramDecodeField({ try container.decodeIfPresent(Bool.self, forKey: "hideEditedLabel") }, fallback: false)
         self.hideViewCount = urgramDecodeField({ try container.decodeIfPresent(Bool.self, forKey: "hideViewCount") }, fallback: false)
         self.hideOnlineMarker = urgramDecodeField({ try container.decodeIfPresent(Bool.self, forKey: "hideOnlineMarker") }, fallback: false)
+        self.hideChatUnreadBadges = urgramDecodeField({ try container.decodeIfPresent(Bool.self, forKey: "hideChatUnreadBadges") }, fallback: false)
+        self.hideMuteIcon = urgramDecodeField({ try container.decodeIfPresent(Bool.self, forKey: "hideMuteIcon") }, fallback: false)
+        self.hidePinnedChatIcon = urgramDecodeField({ try container.decodeIfPresent(Bool.self, forKey: "hidePinnedChatIcon") }, fallback: false)
+        self.hideMessageTime = urgramDecodeField({ try container.decodeIfPresent(Bool.self, forKey: "hideMessageTime") }, fallback: false)
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -845,6 +868,10 @@ public struct UrgramSettings: Codable, Equatable {
         try container.encode(self.hideEditedLabel, forKey: "hideEditedLabel")
         try container.encode(self.hideViewCount, forKey: "hideViewCount")
         try container.encode(self.hideOnlineMarker, forKey: "hideOnlineMarker")
+        try container.encode(self.hideChatUnreadBadges, forKey: "hideChatUnreadBadges")
+        try container.encode(self.hideMuteIcon, forKey: "hideMuteIcon")
+        try container.encode(self.hidePinnedChatIcon, forKey: "hidePinnedChatIcon")
+        try container.encode(self.hideMessageTime, forKey: "hideMessageTime")
     }
 }
 
@@ -979,5 +1006,9 @@ public final class UrgramSettingsStore {
         UrgramFeatureHooks.hideEditedLabel = settings.hideEditedLabel
         UrgramFeatureHooks.hideViewCount = settings.hideViewCount
         UrgramFeatureHooks.hideOnlineMarker = settings.hideOnlineMarker
+        UrgramFeatureHooks.hideChatUnreadBadges = settings.hideChatUnreadBadges
+        UrgramFeatureHooks.hideMuteIcon = settings.hideMuteIcon
+        UrgramFeatureHooks.hidePinnedChatIcon = settings.hidePinnedChatIcon
+        UrgramFeatureHooks.hideMessageTime = settings.hideMessageTime
     }
 }

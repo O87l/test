@@ -302,7 +302,7 @@ public class ChatMessageDateAndStatusNode: ASDisplayNode {
             // URGRAM: hide the "edited" label / channel view count.
             self.edited = edited && !UrgramFeatureHooks.hideEditedLabel
             self.impressionCount = (impressionCount == 0 || UrgramFeatureHooks.hideViewCount) ? nil : impressionCount
-            self.dateText = dateText
+            self.dateText = UrgramFeatureHooks.hideMessageTime ? "" : dateText // URGRAM: hide message time
             self.type = type
             self.layoutInput = layoutInput
             self.availableReactions = availableReactions

@@ -191,6 +191,10 @@ private enum UrgramSettingsControllerEntry: ItemListNodeEntry {
     case hideSettingsSearchButton(Bool)
     case homeHideProxy(Bool)
     case hideOnlineMarker(Bool)
+    case hideChatUnreadBadges(Bool)
+    case hideMuteIcon(Bool)
+    case hidePinnedChatIcon(Bool)
+    case hideMessageTime(Bool)
 
     case ambienceHeader
     case snowEnabled(Bool)
@@ -292,7 +296,7 @@ private enum UrgramSettingsControllerEntry: ItemListNodeEntry {
             return wrapped.section
         case let .studio(wrapped):
             return wrapped.section
-        case .homeHeader, .homeHideStoriesBar, .homeHideEdit, .homeHideCompose, .homeHideStory, .homeArchiveHidden, .openArchiveOnPull, .threeLineChatPreview, .compactChatListLayout, .hideSavedMessagesRow, .hideFolderUnreadCounts, .disableGalleryCamera, .disableCameraPreview, .largeProfileAvatar, .hideSettingsSearchButton, .homeHideProxy, .hideOnlineMarker:
+        case .homeHeader, .homeHideStoriesBar, .homeHideEdit, .homeHideCompose, .homeHideStory, .homeArchiveHidden, .openArchiveOnPull, .threeLineChatPreview, .compactChatListLayout, .hideSavedMessagesRow, .hideFolderUnreadCounts, .disableGalleryCamera, .disableCameraPreview, .largeProfileAvatar, .hideSettingsSearchButton, .homeHideProxy, .hideOnlineMarker, .hideChatUnreadBadges, .hideMuteIcon, .hidePinnedChatIcon, .hideMessageTime:
             return UrgramSettingsSection.home.rawValue
         case .navHeader, .navShowCalls, .navShowActivity, .navShowProfile, .navFooter:
             return UrgramSettingsSection.navBar.rawValue
@@ -351,6 +355,10 @@ private enum UrgramSettingsControllerEntry: ItemListNodeEntry {
         case .hideSettingsSearchButton: return -199986
         case .homeHideProxy: return -199985
         case .hideOnlineMarker: return -199984
+        case .hideChatUnreadBadges: return -199983
+        case .hideMuteIcon: return -199982
+        case .hidePinnedChatIcon: return -199981
+        case .hideMessageTime: return -199980
         // Right after the Design row, before the identity editor:
         // buried at the end of Main Interface the user never found
         // these switches (2026-12-31).
@@ -647,6 +655,14 @@ private enum UrgramSettingsControllerEntry: ItemListNodeEntry {
             return self.switchItem(presentationData: presentationData, arguments: arguments, title: urgramText(presentationData, "Hide View Count", "إخفاء عدد المشاهدات"), value: value, keyPath: \.hideViewCount)
         case let .hideOnlineMarker(value):
             return self.switchItem(presentationData: presentationData, arguments: arguments, title: urgramText(presentationData, "Hide Online Marker", "إخفاء نقطة الاتصال"), value: value, keyPath: \.hideOnlineMarker)
+        case let .hideChatUnreadBadges(value):
+            return self.switchItem(presentationData: presentationData, arguments: arguments, title: urgramText(presentationData, "Hide Unread Badges", "إخفاء شارات غير المقروء"), value: value, keyPath: \.hideChatUnreadBadges)
+        case let .hideMuteIcon(value):
+            return self.switchItem(presentationData: presentationData, arguments: arguments, title: urgramText(presentationData, "Hide Mute Icon", "إخفاء أيقونة الكتم"), value: value, keyPath: \.hideMuteIcon)
+        case let .hidePinnedChatIcon(value):
+            return self.switchItem(presentationData: presentationData, arguments: arguments, title: urgramText(presentationData, "Hide Pinned Chat Icon", "إخفاء أيقونة تثبيت المحادثة"), value: value, keyPath: \.hidePinnedChatIcon)
+        case let .hideMessageTime(value):
+            return self.switchItem(presentationData: presentationData, arguments: arguments, title: urgramText(presentationData, "Hide Message Time", "إخفاء وقت الرسالة"), value: value, keyPath: \.hideMessageTime)
         case let .confirmBeforeUnpin(value):
             return self.switchItem(presentationData: presentationData, arguments: arguments, title: urgramText(presentationData, "Confirm Before Unpinning", "التأكيد قبل إلغاء التثبيت"), value: value, keyPath: \.confirmBeforeUnpin)
         case let .disableSwipeToNextChannel(value):
@@ -1121,6 +1137,10 @@ private func urgramSettingsControllerEntries(settings: UrgramSettings, isArabic:
     entries.append(.hideSettingsSearchButton(settings.hideSettingsSearchButton))
     entries.append(.homeHideProxy(settings.hideProxyButton))
     entries.append(.hideOnlineMarker(settings.hideOnlineMarker))
+    entries.append(.hideChatUnreadBadges(settings.hideChatUnreadBadges))
+    entries.append(.hideMuteIcon(settings.hideMuteIcon))
+    entries.append(.hidePinnedChatIcon(settings.hidePinnedChatIcon))
+    entries.append(.hideMessageTime(settings.hideMessageTime))
 
     // (e) ambience — snow controls (the engine itself is unchanged).
     entries.append(.ambienceHeader)
