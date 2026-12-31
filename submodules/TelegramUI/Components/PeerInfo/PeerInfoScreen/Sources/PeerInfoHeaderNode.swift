@@ -151,6 +151,14 @@ final class PeerInfoHeaderNode: ASDisplayNode {
     let titleNodeContainer: ASDisplayNode
     let titleNodeRawContainer: ASDisplayNode
     let titleNode: MultiScaleTextNode
+    // URGRAM: plain labels for the Settings/My Profile name and
+    // phone/username. The stock MultiScaleTextNode containers kept
+    // ending up cropped above the status bar on device (builds
+    // 49/52/57) despite repeated pinning, so in Settings/My Profile
+    // (photo not expanded) these labels draw the name/subtitle
+    // directly under the avatar and the stock containers are hidden.
+    let urgramSettingsTitleLabel = UILabel()
+    let urgramSettingsSubtitleLabel = UILabel()
     var standardTitle: ComponentView<Empty>?
     
     let titleCredibilityIconView: ComponentHostView<Empty>
@@ -441,6 +449,19 @@ final class PeerInfoHeaderNode: ASDisplayNode {
         self.regularContentNode.addSubnode(self.subtitleNodeRawContainer)
         self.regularContentNode.addSubnode(self.usernameNodeContainer)
         self.regularContentNode.addSubnode(self.usernameNodeRawContainer)
+
+        for label in [self.urgramSettingsTitleLabel, self.urgramSettingsSubtitleLabel] {
+            label.textAlignment = .center
+            label.isUserInteractionEnabled = false
+            label.isHidden = true
+            self.regularContentNode.view.addSubview(label)
+        }
+        self.urgramSettingsTitleLabel.font = Font.medium(28.0)
+        self.urgramSettingsTitleLabel.adjustsFontSizeToFitWidth = true
+        self.urgramSettingsTitleLabel.minimumScaleFactor = 0.6
+        self.urgramSettingsSubtitleLabel.font = Font.regular(17.0)
+        self.urgramSettingsSubtitleLabel.adjustsFontSizeToFitWidth = true
+        self.urgramSettingsSubtitleLabel.minimumScaleFactor = 0.7
         
         self.addSubnode(self.regularContentNode)
         
@@ -2981,65 +3002,45 @@ final class PeerInfoHeaderNode: ASDisplayNode {
             }
         }
 
-        // URGRAM: in Settings/My Profile (photo not expanded) the name and
-        // phone/username kept ending up cropped above the status bar at
-        // the top-left, with a blank gap under the avatar (builds 49/52),
-        // while the avatar and buttons laid out correctly. The build-52
-        // pin ran mid-layout, only at rest, and reset `transform` while
-        // the collapse scale lives in `sublayerTransform`. Pin here, last,
-        // on every layout: reattach the containers/text nodes to their
-        // homes (an expansion loan moves the text views into a wrapper),
-        // then set position/bounds/anchor/sublayerTransform directly from
-        // the frames computed above, honouring the scroll-collapse offset
-        // so the name still locks into the bar when scrolled.
-        if (self.isSettings || self.isMyProfile) && !self.isAvatarExpanded && !state.isEditing && !titleSize.width.isZero && !titleSize.height.isZero {
+        // URGRAM: in Settings/My Profile (photo not expanded) draw the
+        // name and phone/username with plain labels centred under the
+        // avatar, and hide the stock title/subtitle/username containers.
+        // Those containers kept ending up cropped above the status bar
+        // on device (builds 49/52/57) while the avatar and buttons laid
+        // out correctly, and pinning their position/bounds/transform at
+        // the end of layout did not hold. The labels follow the same
+        // scroll-collapse offset as the stock title, so scrolling still
+        // moves/fades them up into the bar.
+        if (self.isSettings || self.isMyProfile) && !self.isAvatarExpanded && !state.isEditing {
+            self.titleNodeContainer.isHidden = true
+            self.subtitleNodeContainer.isHidden = true
+            self.usernameNodeContainer.isHidden = true
+
+            let labelWidth = max(0.0, width - 32.0)
+            let titleLabelY = avatarFrame.maxY + 9.0 + titleOffset
+            self.urgramSettingsTitleLabel.isHidden = false
+            self.urgramSettingsTitleLabel.text = titleStringText
+            self.urgramSettingsTitleLabel.textColor = headerTitleColor
+            self.urgramSettingsTitleLabel.frame = CGRect(x: 16.0, y: titleLabelY, width: labelWidth, height: 34.0)
+            self.urgramSettingsTitleLabel.alpha = 1.0
             let pinTitleScale = (1.0 - titleCollapseFraction) * 1.0 + titleCollapseFraction * titleMinScale
-            let pinSubtitleScale = (1.0 - titleCollapseFraction) * 1.0 + titleCollapseFraction * subtitleMinScale
-            var pinSubtitleCenter = subtitleFrame.center
-            pinSubtitleCenter.x = titleFrame.center.x + (pinSubtitleCenter.x - titleFrame.center.x) * pinSubtitleScale
-            pinSubtitleCenter.y += titleCollapseFraction * -1.0 + titleOffset
-            var pinUsernameCenter = usernameFrame.center
-            pinUsernameCenter.x = titleFrame.center.x + (pinUsernameCenter.x - titleFrame.center.x) * pinSubtitleScale
-            pinUsernameCenter.y += titleOffset
-            let pinTitleCenter = CGPoint(x: titleFrame.center.x + titleHorizontalOffset * pinTitleScale, y: titleFrame.center.y + titleOffset + apparentTitleLockOffset)
+            self.urgramSettingsTitleLabel.transform = CGAffineTransform(scaleX: pinTitleScale, y: pinTitleScale)
 
-            for container in [self.titleNodeContainer, self.subtitleNodeContainer, self.usernameNodeContainer] {
-                if container.view.superview !== self.regularContentNode.view {
-                    self.regularContentNode.addSubnode(container)
-                }
-            }
-            if self.titleNode.view.superview !== self.titleNodeContainer.view {
-                self.titleNodeContainer.addSubnode(self.titleNode)
-            }
-            if self.subtitleNode.view.superview !== self.subtitleNodeContainer.view {
-                self.subtitleNodeContainer.addSubnode(self.subtitleNode)
-            }
-            if self.panelSubtitleNode.view.superview !== self.subtitleNodeContainer.view {
-                self.subtitleNodeContainer.addSubnode(self.panelSubtitleNode)
-            }
-            if self.usernameNode.view.superview !== self.usernameNodeContainer.view {
-                self.usernameNodeContainer.addSubnode(self.usernameNode)
-            }
+            self.urgramSettingsSubtitleLabel.isHidden = subtitleStringText.trimmingCharacters(in: .whitespaces).isEmpty
+            self.urgramSettingsSubtitleLabel.text = subtitleStringText
+            self.urgramSettingsSubtitleLabel.textColor = headerSubtitleColor
+            self.urgramSettingsSubtitleLabel.frame = CGRect(x: 16.0, y: titleLabelY + 35.0, width: labelWidth, height: 22.0)
+            self.urgramSettingsSubtitleLabel.alpha = 1.0 - titleCollapseFraction
+            self.urgramSettingsSubtitleLabel.transform = .identity
 
-            for (container, center, scale) in [(self.titleNodeContainer, pinTitleCenter, pinTitleScale), (self.subtitleNodeContainer, pinSubtitleCenter, pinSubtitleScale), (self.usernameNodeContainer, pinUsernameCenter, pinSubtitleScale)] {
-                container.layer.removeAllAnimations()
-                container.anchorPoint = CGPoint(x: 0.5, y: 0.5)
-                container.bounds = CGRect(origin: CGPoint(), size: CGSize())
-                container.position = center
-                container.transform = CATransform3DIdentity
-                container.layer.sublayerTransform = CATransform3DMakeScale(scale, scale, 1.0)
-                container.alpha = 1.0
-            }
-            for textNode in [self.titleNode, self.subtitleNode, self.usernameNode] {
-                textNode.layer.removeAllAnimations()
-                textNode.frame = CGRect(origin: CGPoint(), size: CGSize())
-                textNode.alpha = 1.0
-            }
-            self.panelSubtitleNode.layer.removeAllAnimations()
-            self.panelSubtitleNode.frame = CGRect(origin: CGPoint(x: 0.0, y: panelSubtitleOffset - 1.0), size: CGSize())
-            self.titleNodeRawContainer.frame = titleFrame.offsetBy(dx: titleHorizontalOffset * pinTitleScale, dy: titleOffset + apparentTitleLockOffset)
-            self.subtitleNodeRawContainer.frame = subtitleFrame.offsetBy(dx: 0.0, dy: titleOffset)
-            self.usernameNodeRawContainer.frame = usernameFrame.offsetBy(dx: 0.0, dy: titleOffset)
+            self.regularContentNode.view.bringSubviewToFront(self.urgramSettingsTitleLabel)
+            self.regularContentNode.view.bringSubviewToFront(self.urgramSettingsSubtitleLabel)
+        } else {
+            self.titleNodeContainer.isHidden = false
+            self.subtitleNodeContainer.isHidden = false
+            self.usernameNodeContainer.isHidden = false
+            self.urgramSettingsTitleLabel.isHidden = true
+            self.urgramSettingsSubtitleLabel.isHidden = true
         }
 
         if isFirstTime {
