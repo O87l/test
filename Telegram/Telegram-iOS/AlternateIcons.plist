@@ -1,20 +1,2 @@
 <dict>
-    <key>UrgramIcon</key>
-    <dict>
-        <key>CFBundleIconFiles</key>
-        <array>
-            <string>UrgramIcon</string>
-        </array>
-        <key>UIPrerenderedIcon</key>
-        <true/>
-    </dict>
-    <key>UrgramDarkIcon</key>
-    <dict>
-        <key>CFBundleIconFiles</key>
-        <array>
-            <string>UrgramDarkIcon</string>
-        </array>
-        <key>UIPrerenderedIcon</key>
-        <true/>
-    </dict>
 </dict>

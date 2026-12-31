@@ -326,10 +326,9 @@ filegroup(
     ]),
 )
 
-alternate_icon_folders = [
-    "UrgramIcon",
-    "UrgramDarkIcon",
-]
+# No alternate icons: a stuck white alternate is auto-darkened by iOS
+# into black-on-black. The primary .icon carries light+dark appearances.
+alternate_icon_folders = []
 
 composer_icon_folders = ["Telegram"]
 
