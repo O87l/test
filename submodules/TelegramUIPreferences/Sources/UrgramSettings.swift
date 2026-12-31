@@ -930,6 +930,13 @@ public final class UrgramSettingsStore {
     public func update(_ f: @escaping (inout UrgramSettings) -> Void) {
         var updated = self.current
         f(&updated)
+        // URGRAM: a no-op update (e.g. a continuous slider tick that
+        // rounds to the value already stored) must not emit or persist:
+        // every emission rebuilds the presentation data for the whole
+        // app, which made dragging the message-corners slider hang.
+        guard updated != self.current else {
+            return
+        }
         self.applyExternal(updated)
         if let accountManager = self.accountManager {
             self.updateDisposable?.dispose()

@@ -288,11 +288,18 @@ public final class SliderComponent: Component {
                 case let .continuous(continuous):
                     sliderView.minimumValue = Float(continuous.minValue ?? continuous.range.lowerBound)
                     sliderView.maximumValue = Float(continuous.range.upperBound)
-                    sliderView.value = Float(continuous.value)
+                    // URGRAM: never write the value back while the user is
+                    // dragging — the stored value is rounded, so resetting
+                    // it mid-drag fights the finger and the thumb stutters.
+                    if !sliderView.isTracking {
+                        sliderView.value = Float(continuous.value)
+                    }
                 case let .discrete(discrete):
                     sliderView.minimumValue = 0.0
                     sliderView.maximumValue = Float(discrete.valueCount - 1)
-                    sliderView.value = Float(discrete.value)
+                    if !sliderView.isTracking {
+                        sliderView.value = Float(discrete.value)
+                    }
                 }
                 if case let .discrete(discrete) = component.content {
                     self.nativeTapGestureRecognizer?.isEnabled = discrete.valueCount > 1

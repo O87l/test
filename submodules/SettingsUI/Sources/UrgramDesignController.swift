@@ -19,6 +19,48 @@ import AccountContext
 // list layout) live in Urgram settings' Main Interface section, not
 // here — each setting has exactly one home (user order 2026-12-31).
 
+// URGRAM: committing every slider tick to the settings store rebuilds
+// the presentation data (theme, bubble corners) for the whole app and
+// re-renders the preview image, so dragging the message-corners slider
+// hung. Throttle commits to at most one per 150 ms while dragging, with
+// a trailing commit so the final value always lands.
+private enum UrgramBubbleRadiusCommit {
+    private static var workItem: DispatchWorkItem?
+    private static var pendingRadius: Int32?
+    private static var lastCommitTime: TimeInterval = 0
+
+    static func schedule(_ radius: Int32) {
+        self.pendingRadius = radius
+        let now = Date().timeIntervalSince1970
+        if now - self.lastCommitTime >= 0.15 {
+            self.commit()
+            return
+        }
+        self.workItem?.cancel()
+        let item = DispatchWorkItem {
+            UrgramBubbleRadiusCommit.commit()
+        }
+        self.workItem = item
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.15, execute: item)
+    }
+
+    private static func commit() {
+        self.workItem?.cancel()
+        self.workItem = nil
+        guard let radius = self.pendingRadius else {
+            return
+        }
+        self.pendingRadius = nil
+        self.lastCommitTime = Date().timeIntervalSince1970
+        guard UrgramSettingsStore.shared.current.xgramBubbleRadius != radius else {
+            return
+        }
+        UrgramSettingsStore.shared.update { settings in
+            settings.xgramBubbleRadius = radius
+        }
+    }
+}
+
 private func urgramDesignAccentColors(_ accent: Int32) -> (UIColor, UIColor) {
     let palette: [(UInt32, UInt32)] = [(0x920019, 0x68000f), (0x30d158, 0x1f9d4d), (0x0a84ff, 0x0060df), (0xbf5af2, 0x8e2de2), (0xff9f0a, 0xe07b00)]
     let pair = palette[min(max(Int(accent), 0), palette.count - 1)]
@@ -303,9 +345,7 @@ private enum UrgramDesignControllerEntry: ItemListNodeEntry {
         case let .bubbleRadius(value):
             return UrgramStudioSliderItem(systemStyle: .glass, theme: presentationData.theme, title: urgramText(presentationData, "Message Corners", "زوايا الرسائل") + " — \(value)", value: CGFloat(value - 8) / 20.0, sectionId: self.section, updated: { newValue in
                 let radius = Int32(8 + (newValue * 20.0).rounded())
-                UrgramSettingsStore.shared.update { settings in
-                    settings.xgramBubbleRadius = min(28, max(8, radius))
-                }
+                UrgramBubbleRadiusCommit.schedule(min(28, max(8, radius)))
             })
         case let .frostedBars(value):
             return ItemListSwitchItem(presentationData: presentationData, systemStyle: .glass, title: urgramText(presentationData, "Frosted Bars", "أشرطة زجاجية"), value: value, sectionId: self.section, style: .blocks, updated: { value in
