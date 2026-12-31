@@ -886,7 +886,7 @@ final class AuthorizedApplicationContext {
                     strongSelf.showCallsTab = value
                     strongSelf.rootController.updateRootControllers(showCallsTab: value, showNewsTab: strongSelf.showNewsTab)
                 }
-                // URGRAM: keep the Design page's Calls-tab switch in
+                // URGRAM: keep the Urgram settings Calls-tab switch in
                 // sync with Telegram's own call-tab setting.
                 if UrgramSettingsStore.shared.current.navShowCalls != value {
                     UrgramSettingsStore.shared.update { settings in
@@ -896,7 +896,7 @@ final class AuthorizedApplicationContext {
             }
         })
 
-        // URGRAM: Design-page tab choices (Calls / Activity / Profile)
+        // URGRAM: Urgram-settings tab choices (Calls / Activity / Profile)
         // rebuild the tab bar live; Chats and Settings always stay.
         self.urgramNavDisposable = (UrgramSettingsStore.shared.settingsSignal
         |> deliverOnMainQueue).start(next: { [weak self] settings in

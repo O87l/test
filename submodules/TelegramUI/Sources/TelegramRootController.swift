@@ -215,7 +215,7 @@ public final class TelegramRootController: NavigationController, TelegramRootCon
         
         var controllers: [ViewController] = []
 
-        // URGRAM: the user chooses the optional tabs in Design
+        // URGRAM: the user chooses the optional tabs in the Urgram settings
         // (Calls / Activity / Profile); Chats and Settings are always
         // present and cannot be removed.
         if UrgramFeatureHooks.navShowCalls || showCallsTab {

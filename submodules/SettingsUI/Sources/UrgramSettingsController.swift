@@ -128,6 +128,9 @@ private enum UrgramSettingsSection: Int32 {
     case ambience
     // URGRAM: the single row linking to the Design page.
     case quick
+    // URGRAM (2026-12-31): navigation-bar tab switches live in the
+    // Urgram interface, NOT on the Design page (user's order).
+    case navBar
 }
 
 private enum UrgramSettingsControllerEntry: ItemListNodeEntry {
@@ -179,6 +182,7 @@ private enum UrgramSettingsControllerEntry: ItemListNodeEntry {
     // interface settings, not design. Navigation tabs (Messages and
     // Settings are fixed and cannot be removed), profile photo size,
     // and hiding non-main buttons.
+    case navHeader
     case navShowCalls(Bool)
     case navShowActivity(Bool)
     case navShowProfile(Bool)
@@ -284,8 +288,10 @@ private enum UrgramSettingsControllerEntry: ItemListNodeEntry {
             return wrapped.section
         case let .studio(wrapped):
             return wrapped.section
-        case .homeHeader, .homeHideStoriesBar, .homeHideEdit, .homeHideCompose, .homeHideStory, .homeArchiveHidden, .openArchiveOnPull, .threeLineChatPreview, .compactChatListLayout, .hideSavedMessagesRow, .hideFolderUnreadCounts, .disableGalleryCamera, .disableCameraPreview, .navShowCalls, .navShowActivity, .navShowProfile, .largeProfileAvatar, .hideSettingsSearchButton, .homeHideProxy:
+        case .homeHeader, .homeHideStoriesBar, .homeHideEdit, .homeHideCompose, .homeHideStory, .homeArchiveHidden, .openArchiveOnPull, .threeLineChatPreview, .compactChatListLayout, .hideSavedMessagesRow, .hideFolderUnreadCounts, .disableGalleryCamera, .disableCameraPreview, .largeProfileAvatar, .hideSettingsSearchButton, .homeHideProxy:
             return UrgramSettingsSection.home.rawValue
+        case .navHeader, .navShowCalls, .navShowActivity, .navShowProfile:
+            return UrgramSettingsSection.navBar.rawValue
         case .ambienceHeader, .snowEnabled, .snowIntensity:
             return UrgramSettingsSection.ambience.rawValue
         case .ghostHeader, .ghostHideRead, .ghostHideTyping, .ghostHideOnline, .ghostHideStoryViews:
@@ -337,12 +343,13 @@ private enum UrgramSettingsControllerEntry: ItemListNodeEntry {
         case .hideFolderUnreadCounts: return -199990
         case .disableGalleryCamera: return -199989
         case .disableCameraPreview: return -199988
-        case .navShowCalls: return -199987
-        case .navShowActivity: return -199986
-        case .navShowProfile: return -199985
-        case .largeProfileAvatar: return -199984
-        case .hideSettingsSearchButton: return -199983
-        case .homeHideProxy: return -199982
+        case .largeProfileAvatar: return -199987
+        case .hideSettingsSearchButton: return -199986
+        case .homeHideProxy: return -199985
+        case .navHeader: return -199984
+        case .navShowCalls: return -199983
+        case .navShowActivity: return -199982
+        case .navShowProfile: return -199981
         case .ambienceHeader: return -190000
         case .snowEnabled: return -189999
         case .snowIntensity: return -189998
@@ -511,6 +518,8 @@ private enum UrgramSettingsControllerEntry: ItemListNodeEntry {
             return self.switchItem(presentationData: presentationData, arguments: arguments, title: urgramText(presentationData, "Disable Gallery Camera", "تعطيل كاميرا المعرض"), value: value, keyPath: \.disableGalleryCamera)
         case let .disableCameraPreview(value):
             return self.switchItem(presentationData: presentationData, arguments: arguments, title: urgramText(presentationData, "Disable Camera Preview", "تعطيل معاينة الكاميرا"), value: value, keyPath: \.disableCameraPreview)
+        case .navHeader:
+            return ItemListSectionHeaderItem(presentationData: presentationData, text: urgramText(presentationData, "Navigation Bar", "شريط التنقل"), sectionId: self.section)
         case let .navShowCalls(value):
             return self.switchItem(presentationData: presentationData, arguments: arguments, title: urgramText(presentationData, "Calls Tab", "تبويب المكالمات"), value: value, keyPath: \.navShowCalls)
         case let .navShowActivity(value):
@@ -1081,12 +1090,13 @@ private func urgramSettingsControllerEntries(settings: UrgramSettings, isArabic:
     entries.append(.disableGalleryCamera(settings.disableGalleryCamera))
     entries.append(.disableCameraPreview(settings.disableCameraPreview))
     // URGRAM (2026-12-31): moved from the Design page (see enum note).
-    entries.append(.navShowCalls(settings.navShowCalls))
-    entries.append(.navShowActivity(settings.navShowActivity))
-    entries.append(.navShowProfile(settings.navShowProfile))
     entries.append(.largeProfileAvatar(settings.largeProfileAvatar))
     entries.append(.hideSettingsSearchButton(settings.hideSettingsSearchButton))
     entries.append(.homeHideProxy(settings.hideProxyButton))
+    entries.append(.navHeader)
+    entries.append(.navShowCalls(settings.navShowCalls))
+    entries.append(.navShowActivity(settings.navShowActivity))
+    entries.append(.navShowProfile(settings.navShowProfile))
 
     // (e) ambience — snow controls (the engine itself is unchanged).
     entries.append(.ambienceHeader)
