@@ -186,6 +186,7 @@ private enum UrgramSettingsControllerEntry: ItemListNodeEntry {
     case navShowCalls(Bool)
     case navShowActivity(Bool)
     case navShowProfile(Bool)
+    case navFooter
     case largeProfileAvatar(Bool)
     case hideSettingsSearchButton(Bool)
     case homeHideProxy(Bool)
@@ -290,7 +291,7 @@ private enum UrgramSettingsControllerEntry: ItemListNodeEntry {
             return wrapped.section
         case .homeHeader, .homeHideStoriesBar, .homeHideEdit, .homeHideCompose, .homeHideStory, .homeArchiveHidden, .openArchiveOnPull, .threeLineChatPreview, .compactChatListLayout, .hideSavedMessagesRow, .hideFolderUnreadCounts, .disableGalleryCamera, .disableCameraPreview, .largeProfileAvatar, .hideSettingsSearchButton, .homeHideProxy:
             return UrgramSettingsSection.home.rawValue
-        case .navHeader, .navShowCalls, .navShowActivity, .navShowProfile:
+        case .navHeader, .navShowCalls, .navShowActivity, .navShowProfile, .navFooter:
             return UrgramSettingsSection.navBar.rawValue
         case .ambienceHeader, .snowEnabled, .snowIntensity:
             return UrgramSettingsSection.ambience.rawValue
@@ -346,10 +347,14 @@ private enum UrgramSettingsControllerEntry: ItemListNodeEntry {
         case .largeProfileAvatar: return -199987
         case .hideSettingsSearchButton: return -199986
         case .homeHideProxy: return -199985
-        case .navHeader: return -199984
-        case .navShowCalls: return -199983
-        case .navShowActivity: return -199982
-        case .navShowProfile: return -199981
+        // Right after the Design row, before the identity editor:
+        // buried at the end of Main Interface the user never found
+        // these switches (2026-12-31).
+        case .navHeader: return -480000
+        case .navShowCalls: return -479999
+        case .navShowActivity: return -479998
+        case .navShowProfile: return -479997
+        case .navFooter: return -479996
         case .ambienceHeader: return -190000
         case .snowEnabled: return -189999
         case .snowIntensity: return -189998
@@ -521,11 +526,13 @@ private enum UrgramSettingsControllerEntry: ItemListNodeEntry {
         case .navHeader:
             return ItemListSectionHeaderItem(presentationData: presentationData, text: urgramText(presentationData, "Navigation Bar", "شريط التنقل"), sectionId: self.section)
         case let .navShowCalls(value):
-            return self.switchItem(presentationData: presentationData, arguments: arguments, title: urgramText(presentationData, "Calls Tab", "تبويب المكالمات"), value: value, keyPath: \.navShowCalls)
+            return self.switchItem(presentationData: presentationData, arguments: arguments, title: urgramText(presentationData, "Calls in Navigation Bar", "الاتصال في شريط التنقل"), value: value, keyPath: \.navShowCalls)
         case let .navShowActivity(value):
-            return self.switchItem(presentationData: presentationData, arguments: arguments, title: urgramText(presentationData, "Activity Tab", "تبويب النشاط"), value: value, keyPath: \.navShowActivity)
+            return self.switchItem(presentationData: presentationData, arguments: arguments, title: urgramText(presentationData, "Activity in Navigation Bar", "النشاط في شريط التنقل"), value: value, keyPath: \.navShowActivity)
         case let .navShowProfile(value):
-            return self.switchItem(presentationData: presentationData, arguments: arguments, title: urgramText(presentationData, "Profile Tab", "تبويب الملف الشخصي"), value: value, keyPath: \.navShowProfile)
+            return self.switchItem(presentationData: presentationData, arguments: arguments, title: urgramText(presentationData, "Profile in Navigation Bar", "البروفايل في شريط التنقل"), value: value, keyPath: \.navShowProfile)
+        case .navFooter:
+            return ItemListTextItem(presentationData: presentationData, text: .plain(urgramText(presentationData, "Turn a switch off to delete that tab from the navigation bar. Chats and Settings always stay.", "أطفئ المفتاح لحذف التبويب من شريط التنقل. الرسائل والإعدادات ثابتة ما تنحذف.")), sectionId: self.section)
         case let .largeProfileAvatar(value):
             return self.switchItem(presentationData: presentationData, arguments: arguments, title: urgramText(presentationData, "Large Profile Photo", "صورة بروفايل أكبر"), value: value, keyPath: \.largeProfileAvatar)
         case let .hideSettingsSearchButton(value):
@@ -1059,6 +1066,14 @@ private func urgramSettingsControllerEntries(settings: UrgramSettings, isArabic:
     // the user's order; each feature lives in its own section below.
     entries.append(.designHeader)
 
+    // Navigation-bar tabs: own section near the top so deleting
+    // Profile / Activity / Calls is findable (user, 2026-12-31).
+    entries.append(.navHeader)
+    entries.append(.navShowCalls(settings.navShowCalls))
+    entries.append(.navShowActivity(settings.navShowActivity))
+    entries.append(.navShowProfile(settings.navShowProfile))
+    entries.append(.navFooter)
+
     // (b) banner + identity — the full editor, inline (clean-legal,
     // shown in both editions).
     for entry in identityEntries {
@@ -1093,10 +1108,6 @@ private func urgramSettingsControllerEntries(settings: UrgramSettings, isArabic:
     entries.append(.largeProfileAvatar(settings.largeProfileAvatar))
     entries.append(.hideSettingsSearchButton(settings.hideSettingsSearchButton))
     entries.append(.homeHideProxy(settings.hideProxyButton))
-    entries.append(.navHeader)
-    entries.append(.navShowCalls(settings.navShowCalls))
-    entries.append(.navShowActivity(settings.navShowActivity))
-    entries.append(.navShowProfile(settings.navShowProfile))
 
     // (e) ambience — snow controls (the engine itself is unchanged).
     entries.append(.ambienceHeader)
