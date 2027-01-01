@@ -1048,7 +1048,7 @@ private func extractAccountManagerState(records: AccountRecordsView<TelegramAcco
                 // No alternate icons: a white alternate is auto-darkened
                 // by iOS into black-on-black.
                 let icons = [
-                    PresentationAppIcon(name: "UrgramIcon", imageName: "Telegram60x60", isDefault: true)
+                    PresentationAppIcon(name: "UrgramIcon", imageName: "Urgram60x60", isDefault: true)
                 ]
                 
                 return icons

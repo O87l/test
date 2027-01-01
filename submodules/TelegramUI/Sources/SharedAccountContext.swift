@@ -594,7 +594,7 @@ public final class SharedAccountContextImpl: SharedAccountContext {
 
         // URGRAM: the primary icon itself carries both appearances
         // (black plane on white in light, white plane on black in
-        // dark — see Telegram.icon dark specialization), so iOS
+        // dark — see Urgram.icon dark layer), so iOS
         // converts it automatically with the system appearance, no
         // alternate-icon switching and no "icon changed" alert.
         // Earlier builds set an alternate icon (white or dark);

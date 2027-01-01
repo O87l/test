@@ -327,10 +327,14 @@ filegroup(
 )
 
 # No alternate icons: a stuck white alternate is auto-darkened by iOS
-# into black-on-black. The primary .icon carries light+dark appearances.
+# into black-on-black. The primary Urgram.icon carries both of Abu
+# al-Abd's icons as opacity-swapped layers (white bg/black plane in
+# light, black bg/white plane in dark), so iOS converts automatically.
+# It is named Urgram (not Telegram) so devices drop the cached
+# black-on-black rendition of the old icon name.
 alternate_icon_folders = []
 
-composer_icon_folders = ["Telegram"]
+composer_icon_folders = ["Urgram"]
 
 [
     filegroup(
