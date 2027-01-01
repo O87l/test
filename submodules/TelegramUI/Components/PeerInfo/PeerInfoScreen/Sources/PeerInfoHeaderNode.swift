@@ -3002,33 +3002,40 @@ final class PeerInfoHeaderNode: ASDisplayNode {
             }
         }
 
-        // URGRAM: in Settings/My Profile (photo not expanded) draw the
-        // name and phone/username with plain labels centred under the
-        // avatar, and hide the stock title/subtitle/username containers.
-        // Those containers kept ending up cropped above the status bar
-        // on device (builds 49/52/57) while the avatar and buttons laid
-        // out correctly, and pinning their position/bounds/transform at
-        // the end of layout did not hold. The labels follow the same
-        // scroll-collapse offset as the stock title, so scrolling still
-        // moves/fades them up into the bar.
-        if (self.isSettings || self.isMyProfile) && !self.isAvatarExpanded && !state.isEditing {
+        // URGRAM: in Settings/My Profile draw the name and
+        // phone/username with plain labels, and hide the stock
+        // title/subtitle/username containers. Those containers kept
+        // ending up cropped above the status bar on device (builds
+        // 49/52/57, and expanded-photo build 69) while the avatar and
+        // buttons laid out correctly, and pinning their
+        // position/bounds/transform at the end of layout did not hold.
+        // Collapsed: centred under the avatar, following the
+        // scroll-collapse offset. Expanded: anchored to the foot of
+        // the apparent header (which shrinks as it collapses), so no
+        // extra titleOffset is applied. Either way the title is
+        // clamped below the status bar so it can never clip at the top.
+        if (self.isSettings || self.isMyProfile) && !state.isEditing {
             self.titleNodeContainer.isHidden = true
             self.subtitleNodeContainer.isHidden = true
             self.usernameNodeContainer.isHidden = true
 
             let labelWidth = max(0.0, width - 32.0)
-            let titleLabelY = avatarFrame.maxY + 9.0 + titleOffset
+            let restingTitleLabelY = self.isAvatarExpanded ? apparentBackgroundHeight - 78.0 : avatarFrame.maxY + 9.0 + titleOffset
+            let titleLabelY = max(statusBarHeight + 10.0, restingTitleLabelY)
             self.urgramSettingsTitleLabel.isHidden = false
             self.urgramSettingsTitleLabel.text = titleStringText
             self.urgramSettingsTitleLabel.textColor = headerTitleColor
+            self.urgramSettingsTitleLabel.textAlignment = self.isAvatarExpanded ? .left : .center
+            self.urgramSettingsTitleLabel.font = Font.medium(self.isAvatarExpanded ? 28.0 - 8.0 * titleCollapseFraction : 28.0)
             self.urgramSettingsTitleLabel.frame = CGRect(x: 16.0, y: titleLabelY, width: labelWidth, height: 34.0)
             self.urgramSettingsTitleLabel.alpha = 1.0
-            let pinTitleScale = (1.0 - titleCollapseFraction) * 1.0 + titleCollapseFraction * titleMinScale
+            let pinTitleScale = self.isAvatarExpanded ? 1.0 : (1.0 - titleCollapseFraction) * 1.0 + titleCollapseFraction * titleMinScale
             self.urgramSettingsTitleLabel.transform = CGAffineTransform(scaleX: pinTitleScale, y: pinTitleScale)
 
             self.urgramSettingsSubtitleLabel.isHidden = subtitleStringText.trimmingCharacters(in: .whitespaces).isEmpty
             self.urgramSettingsSubtitleLabel.text = subtitleStringText
             self.urgramSettingsSubtitleLabel.textColor = headerSubtitleColor
+            self.urgramSettingsSubtitleLabel.textAlignment = self.isAvatarExpanded ? .left : .center
             self.urgramSettingsSubtitleLabel.frame = CGRect(x: 16.0, y: titleLabelY + 35.0, width: labelWidth, height: 22.0)
             self.urgramSettingsSubtitleLabel.alpha = 1.0 - titleCollapseFraction
             self.urgramSettingsSubtitleLabel.transform = .identity
