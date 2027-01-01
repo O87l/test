@@ -106,6 +106,10 @@ private final class LegacyICloudFileController: LegacyController, UIDocumentPick
     func pickerDidDisappear() {
         self.pickerPresentation.pickerDidDisappear()
     }
+
+    var isFinished: Bool {
+        return self.pickerPresentation.isFinished
+    }
     
     private func cancelIfPickerLost(reason: String) {
         if self.pickerPresentation.isLost {
@@ -141,13 +145,12 @@ public enum LegacyICloudFilePickerMode {
     /// iOS 14 replaced `UIDocumentPickerMode` with an `asCopy` flag on the opening/exporting
     /// initializers: the old `.open` is `asCopy: false`, while `.import` and `.exportToService`
     /// are both `asCopy: true`.
+    ///
+    /// Urgram is re-signed without the iCloud entitlement, so an opened-in-place file can
+    /// come back without usable security-scoped access and the pick is silently dropped.
+    /// Always take a copy inside the app container instead; the upload reads that copy.
     var asCopy: Bool {
-        switch self {
-        case .default:
-            return false
-        case .import, .export:
-            return true
-        }
+        return true
     }
 }
 
@@ -158,7 +161,13 @@ public func legacyICloudFilePicker(theme: PresentationTheme, mode: LegacyICloudF
         completion(urls)
     })
     legacyController.statusBar.statusBarStyle = .Black
-    
+    // The picker's delegate is weak, and the host used to dismiss itself from the
+    // picker's viewDidDisappear. When that ran before UIKit delivered the pick,
+    // the delegate was gone and tapping Open did nothing. Retain the host until
+    // its outcome is delivered and dismiss has run.
+    var retainedLegacyController: LegacyICloudFileController? = legacyController
+    var didDismiss = false
+
     let controller: DocumentPickerViewController
     if case .export = mode, let url {
         controller = DocumentPickerViewController(forExporting: [url], asCopy: true)
@@ -173,7 +182,13 @@ public func legacyICloudFilePicker(theme: PresentationTheme, mode: LegacyICloudF
     controller.forceDarkTheme = forceDarkTheme || theme.overallDarkAppearance
     controller.didDisappear = { [weak legacyController] in
         legacyController?.pickerDidDisappear()
-        dismissImpl?()
+        // Give UIKit a moment to deliver the pick/cancel to the delegate before
+        // the host goes away; the delegate path dismisses immediately itself.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.0, execute: { [weak legacyController] in
+            if legacyController?.isFinished != true {
+                dismissImpl?()
+            }
+        })
     }
     controller.delegate = legacyController
     if #available(iOSApplicationExtension 11.0, iOS 11.0, *), hasMultiselection {
@@ -192,10 +207,13 @@ public func legacyICloudFilePicker(theme: PresentationTheme, mode: LegacyICloudF
         }
     }
     
-    dismissImpl = { [weak legacyController] in
-        if let legacyController = legacyController {
-            legacyController.dismiss()
+    dismissImpl = {
+        if didDismiss {
+            return
         }
+        didDismiss = true
+        retainedLegacyController?.dismiss()
+        retainedLegacyController = nil
         dismissed()
     }
     legacyController.bindHost(DocumentPickerHostViewController())

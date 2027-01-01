@@ -123,22 +123,50 @@ private func audioArtworkData(from asset: AVURLAsset) -> Data? {
 
 private func descriptionWithUrl(_ url: URL) -> ICloudFileDescription? {
     if #available(iOSApplicationExtension 9.0, iOS 9.0, *) {
-        guard url.startAccessingSecurityScopedResource() else {
+        // Urgram is re-signed without the iCloud entitlement, so a picked file can
+        // arrive without security-scoped access (or with a bookmark the system
+        // refuses to create). Treating either as fatal silently dropped the file:
+        // tapping Open in Files closed the picker and nothing was sent. Keep going
+        // while the file itself is readable, and fall back to a copy inside the
+        // app container that the upload can always read back.
+        let accessed = url.startAccessingSecurityScopedResource()
+        defer {
+            if accessed {
+                url.stopAccessingSecurityScopedResource()
+            }
+        }
+
+        let fileName = (url.lastPathComponent as NSString).removingPercentEncoding ?? url.lastPathComponent
+
+        var urlData = try? url.bookmarkData(options: URL.BookmarkCreationOptions.suitableForBookmarkFile, includingResourceValuesForKeys: nil, relativeTo: nil)
+        if urlData == nil {
+            urlData = try? url.bookmarkData(options: [], includingResourceValuesForKeys: nil, relativeTo: nil)
+        }
+        if urlData == nil {
+            let directory = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("UrgramPickedFiles", isDirectory: true).appendingPathComponent(UUID().uuidString, isDirectory: true)
+            let copyUrl = directory.appendingPathComponent(fileName)
+            do {
+                try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true, attributes: nil)
+                try FileManager.default.copyItem(at: url, to: copyUrl)
+                urlData = try? copyUrl.bookmarkData(options: [], includingResourceValuesForKeys: nil, relativeTo: nil)
+            } catch {
+                Logger.shared.log("ICloudResources", "could not copy picked file \(fileName): \(error)")
+            }
+        }
+        guard let urlData else {
+            Logger.shared.log("ICloudResources", "could not bookmark picked file \(fileName)")
             return nil
         }
-        
-        guard let urlData = try? url.bookmarkData(options: URL.BookmarkCreationOptions.suitableForBookmarkFile, includingResourceValuesForKeys: nil, relativeTo: nil) else {
+
+        var fileSize = (try? url.resourceValues(forKeys: Set([.fileSizeKey])))?.fileSize
+        if fileSize == nil, let attributes = try? FileManager.default.attributesOfItem(atPath: url.path) {
+            fileSize = (attributes[.size] as? NSNumber)?.intValue
+        }
+        guard let fileSize else {
+            Logger.shared.log("ICloudResources", "could not read size of picked file \(fileName)")
             return nil
         }
-        
-        guard let values = try? url.resourceValues(forKeys: Set([.fileSizeKey])), let fileSize = values.fileSize else {
-            return nil
-        }
-        
-        guard let fileName = (url.lastPathComponent as NSString).removingPercentEncoding else {
-            return nil
-        }
-        
+
         var audioMetadata: ICloudFileDescription.AudioMetadata?
         let fileExtension = url.pathExtension.lowercased()
         var hasAudioArtwork = false
@@ -184,8 +212,6 @@ private func descriptionWithUrl(_ url: URL) -> ICloudFileDescription? {
             fileSize: fileSize,
             audioMetadata: audioMetadata
         )
-        
-        url.stopAccessingSecurityScopedResource()
         
         return result
     } else {
@@ -253,13 +279,17 @@ public func iCloudFileDescription(_ url: URL) -> Signal<ICloudFileDescription?, 
 
 private final class ICloudFileResourceCopyItem: EngineRawMediaResourceDataFetchCopyLocalItem {
     private let url: URL
-    
-    init(url: URL) {
+    private let accessed: Bool
+
+    init(url: URL, accessed: Bool) {
         self.url = url
+        self.accessed = accessed
     }
-    
+
     deinit {
-        self.url.stopAccessingSecurityScopedResource()
+        if self.accessed {
+            self.url.stopAccessingSecurityScopedResource()
+        }
     }
     
     func copyTo(url: URL) -> Bool {
@@ -298,11 +328,10 @@ public func fetchICloudFileResource(resource: ICloudFileResource) -> Signal<Engi
             }
         }
         
-        guard url.startAccessingSecurityScopedResource() else {
-            subscriber.putCompletion()
-            return EmptyDisposable
-        }
-        
+        // A copy inside the app container is not security-scoped, so this can
+        // legitimately return false; the file is still readable and must upload.
+        let accessed = url.startAccessingSecurityScopedResource()
+
         let complete = {
             if resource.thumbnail {
                 let tempFile = EngineTempBox.shared.tempFile(fileName: "thumb.jpg")
@@ -322,8 +351,11 @@ public func fetchICloudFileResource(resource: ICloudFileResource) -> Signal<Engi
                 if let _ = try? data.write(to: URL(fileURLWithPath: tempFile.path)) {
                     subscriber.putNext(.moveTempFile(file: tempFile))
                 }
+                if accessed {
+                    url.stopAccessingSecurityScopedResource()
+                }
             } else {
-                subscriber.putNext(.copyLocalItem(ICloudFileResourceCopyItem(url: url)))
+                subscriber.putNext(.copyLocalItem(ICloudFileResourceCopyItem(url: url, accessed: accessed)))
             }
             subscriber.putCompletion()
         }
